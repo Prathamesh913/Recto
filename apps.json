@@ -16,12 +16,22 @@
       "iconURL": "https://raw.githubusercontent.com/Prathamesh913/Recto-releases/main/icon.png",
       "tintColor": "C84B31",
       "category": "productivity",
-      "size": 31223812,
+      "size": 31249804,
       "appPermissions": {
         "entitlements": [],
         "privacy": {}
       },
       "versions": [
+        {
+          "version": "1.0.3",
+          "buildVersion": "4",
+          "date": "2026-12-21",
+          "localizedDescription": "Recto 1.0.3 (4) — Pass 1 Library UI overhaul: Swiss-editorial surfaces and hairlines, restyled compact toolbar menu with Collections access, 32 pt filter chips, tactile CoverView with spine crease, contentHash archival-cloth fallback covers and compact monogram thumbnails, responsive 3-column grid, redesigned dense list with preserved swipe actions, editorial empty state, and Xcode preview fixtures. Includes the v1.0.2 sideloaded copy-mode bulk import fix.",
+          "downloadURL": "https://github.com/Prathamesh913/Recto-releases/releases/download/v1.0.3-b4/Recto.ipa",
+          "size": 31249804,
+          "sha256": "72da9faafb12f82bd083be2342420298f518a519ded49ec7301ffbccbf8dda77",
+          "minOSVersion": "17.0"
+        },
         {
           "version": "1.0.2",
           "buildVersion": "3",
