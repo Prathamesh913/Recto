@@ -16,12 +16,22 @@
       "iconURL": "https://raw.githubusercontent.com/Prathamesh913/Recto-releases/main/icon.png",
       "tintColor": "C84B31",
       "category": "productivity",
-      "size": 31249804,
+      "size": 31201484,
       "appPermissions": {
         "entitlements": [],
         "privacy": {}
       },
       "versions": [
+        {
+          "version": "1.0.4",
+          "buildVersion": "5",
+          "date": "2026-12-21",
+          "localizedDescription": "Recto 1.0.4 (5) — cover-only tight 3-column shelf grid matching the reference layout; reader content now sits above the progress footer with safe-area-aware bottom inset (no overlap); selection and highlight overlays no longer block native Readium selection handles, so text selection can be extended by dragging handles.",
+          "downloadURL": "https://github.com/Prathamesh913/Recto-releases/releases/download/v1.0.4-b5/Recto.ipa",
+          "size": 31201484,
+          "sha256": "7c1883ca9f288523b10c377b6d62fc67abe7f3c10ccb556385bcc082169c9442",
+          "minOSVersion": "17.0"
+        },
         {
           "version": "1.0.3",
           "buildVersion": "4",
