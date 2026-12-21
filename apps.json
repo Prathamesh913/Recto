@@ -16,12 +16,22 @@
       "iconURL": "https://raw.githubusercontent.com/Prathamesh913/Recto-releases/main/icon.png",
       "tintColor": "C84B31",
       "category": "productivity",
-      "size": 31197388,
+      "size": 31274604,
       "appPermissions": {
         "entitlements": [],
         "privacy": {}
       },
       "versions": [
+        {
+          "version": "1.0.1",
+          "buildVersion": "2",
+          "date": "2026-12-21",
+          "localizedDescription": "Recto 1.0.1 (2) fixes iOS 27 chrome and bulk imports. Large navigation titles render again with solid token backgrounds, restoring Library, Notes and Settings headers. Import now uses an in-place multi-file/folder picker, stages iCloud EPUBs with file coordination, refreshes the shelf after each book, and reports mixed import results.",
+          "downloadURL": "https://github.com/Prathamesh913/Recto-releases/releases/download/v1.0.1-b2/Recto.ipa",
+          "size": 31274604,
+          "sha256": "b728baa920ce5f5d8011c2bafde87206defd87f9ec5e0f5453940f36480e4a38",
+          "minOSVersion": "17.0"
+        },
         {
           "version": "1.0.0",
           "buildVersion": "1",
