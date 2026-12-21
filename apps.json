@@ -16,12 +16,22 @@
       "iconURL": "https://raw.githubusercontent.com/Prathamesh913/Recto-releases/main/icon.png",
       "tintColor": "C84B31",
       "category": "productivity",
-      "size": 31274604,
+      "size": 31223812,
       "appPermissions": {
         "entitlements": [],
         "privacy": {}
       },
       "versions": [
+        {
+          "version": "1.0.2",
+          "buildVersion": "3",
+          "date": "2026-12-21",
+          "localizedDescription": "Recto 1.0.2 (3) fixes bulk import in sideloaded installs. The Files picker now uses UIKit copy-mode import directly, avoiding the in-place File Provider identity failure caused by re-signing with an explicit provisioning profile. Multi-select EPUBs are copied into Recto, staged with file coordination, imported one by one with live shelf updates, and inbox copies are cleaned up.",
+          "downloadURL": "https://github.com/Prathamesh913/Recto-releases/releases/download/v1.0.2-b3/Recto.ipa",
+          "size": 31223812,
+          "sha256": "c0dd1f064778c6c3c7fcec963fea7199a9607672abed175acec0530c724ac081",
+          "minOSVersion": "17.0"
+        },
         {
           "version": "1.0.1",
           "buildVersion": "2",
