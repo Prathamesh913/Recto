@@ -1,0 +1,39 @@
+{
+  "name": "Recto",
+  "identifier": "com.recto.releases",
+  "subtitle": "Local-first EPUB reader. Your books. Just the page.",
+  "description": "Official FlareStore and AltStore release feed for Recto. Bring your own DRM-free EPUBs: import, organize, read, annotate without limits, and export Markdown, JSON, or CSV. No account, no storefront, no telemetry.",
+  "iconURL": "https://raw.githubusercontent.com/Prathamesh913/Recto-releases/main/icon.png",
+  "sourceURL": "https://raw.githubusercontent.com/Prathamesh913/Recto-releases/main/apps.json",
+  "tintColor": "C84B31",
+  "apps": [
+    {
+      "name": "Recto",
+      "bundleIdentifier": "com.recto.reader.ios",
+      "developerName": "Prathamesh Jadhav",
+      "subtitle": "Your books. Just the page.",
+      "localizedDescription": "Recto is a local-first, bring-your-own-EPUB reader for iOS. Import DRM-free EPUBs from Files or share sheets, organize large libraries with collections, tags, and FTS5 search, tune typography per book across four reading themes, highlight and annotate without limits, and export Markdown, JSON, or CSV. Everything stays on your device: no account, no storefront, no telemetry.",
+      "iconURL": "https://raw.githubusercontent.com/Prathamesh913/Recto-releases/main/icon.png",
+      "tintColor": "C84B31",
+      "category": "productivity",
+      "size": 31197388,
+      "appPermissions": {
+        "entitlements": [],
+        "privacy": {}
+      },
+      "versions": [
+        {
+          "version": "1.0.0",
+          "buildVersion": "1",
+          "date": "2026-12-21",
+          "localizedDescription": "Recto 1.0.0 (1) — local-first DRM-free EPUB reader for iOS. Your books. Just the page.",
+          "downloadURL": "https://github.com/Prathamesh913/Recto-releases/releases/download/v1.0.0-b1/Recto.ipa",
+          "size": 31197388,
+          "sha256": "f5f476bf787a692f88b58f0ffa03d75288e3a7ea95096835944b949be4e87efc",
+          "minOSVersion": "17.0"
+        }
+      ]
+    }
+  ],
+  "news": []
+}
