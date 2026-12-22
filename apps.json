@@ -16,12 +16,22 @@
       "iconURL": "https://raw.githubusercontent.com/Prathamesh913/Recto-releases/main/icon.png",
       "tintColor": "BC432B",
       "category": "productivity",
-      "size": 32255205,
+      "size": 32430702,
       "appPermissions": {
         "entitlements": [],
         "privacy": {}
       },
       "versions": [
+        {
+          "version": "1.0.10",
+          "buildVersion": "11",
+          "date": "2026-12-22",
+          "localizedDescription": "Recto 1.0.10 — Library and Reader focus polish (Open UI Passes 2 & 3). Status and Flip Jacket tabs now give subtle press feedback and a sliding selected indicator; overflowing tab strips scroll the active tab into view, and Jacket tabs have 44pt touch targets. Search and Index sheets handle focus reliably: Search keeps keyboard focus when clearing the field, Index opens at your current book, and choosing a result returns VoiceOver focus to the Reel cover. In the reader, Search focus is preserved across layout and clearing, and closing Search, Typography, or Contents and Annotations returns focus to the HUD button that opened it. Non-destructive update to existing libraries.",
+          "downloadURL": "https://github.com/Prathamesh913/Recto-releases/releases/download/v1.0.10-b11/Recto.ipa",
+          "size": 32430702,
+          "sha256": "e18bdee00b212d823300597470bfd15e6c14858f5d09574285024ea9afa57389",
+          "minOSVersion": "17.0"
+        },
         {
           "version": "1.0.9",
           "buildVersion": "10",
