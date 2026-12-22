@@ -16,12 +16,22 @@
       "iconURL": "https://raw.githubusercontent.com/Prathamesh913/Recto-releases/main/icon.png",
       "tintColor": "C84B31",
       "category": "productivity",
-      "size": 31201484,
+      "size": 31285092,
       "appPermissions": {
         "entitlements": [],
         "privacy": {}
       },
       "versions": [
+        {
+          "version": "1.0.5",
+          "buildVersion": "6",
+          "date": "2026-12-22",
+          "localizedDescription": "Recto 1.0.5 (6) — Import Kindle Notebook HTML exports directly into matching books in your library. Parses highlights, attached and standalone notes, chapters, page/location metadata, and bookmarks; maps Kindle colors to Recto inks; anchors quotes with Readium search with chapter fallback; deduplicates repeat imports; and surfaces results in Notes, in-book annotations, reader highlights, and exports. Also includes the promoted Cover First compact Library header (native Liquid Glass capsule, search/filter menus, no native large-title reflow) and the v1.0.4 reader/grid fixes.",
+          "downloadURL": "https://github.com/Prathamesh913/Recto-releases/releases/download/v1.0.5-b6/Recto.ipa",
+          "size": 31285092,
+          "sha256": "93a01c0fd4809f082304590be8305acf7ef060cdef64f2f56e244fab31fee90d",
+          "minOSVersion": "17.0"
+        },
         {
           "version": "1.0.4",
           "buildVersion": "5",
