@@ -16,12 +16,22 @@
       "iconURL": "https://raw.githubusercontent.com/Prathamesh913/Recto-releases/main/icon.png",
       "tintColor": "BC432B",
       "category": "productivity",
-      "size": 32612094,
+      "size": 32707926,
       "appPermissions": {
         "entitlements": [],
         "privacy": {}
       },
       "versions": [
+        {
+          "version": "1.0.12",
+          "buildVersion": "13",
+          "date": "2026-12-22",
+          "localizedDescription": "Recto 1.0.12 — Library Folio redesign. The panel below the cover is now a cardless editorial Folio: the repeated title, author and Start reading button are gone, letting the cover grow. A page-style four-segment progress row shows percent and status; About / Highlight / Details are always present as three consistent tabs, with Details now third after Highlight. The Highlight tab shows only the latest highlight and adds All highlights in Notes, which opens Notes with that book preselected; missing descriptions and highlights get neutral fallbacks. Non-destructive update to existing libraries.",
+          "downloadURL": "https://github.com/Prathamesh913/Recto-releases/releases/download/v1.0.12-b13/Recto.ipa",
+          "size": 32707926,
+          "sha256": "59a4c6c39000d5edbeab251ad61441267a500ff1d6948c989bb6a95438399db7",
+          "minOSVersion": "17.0"
+        },
         {
           "version": "1.0.11",
           "buildVersion": "12",
