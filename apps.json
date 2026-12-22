@@ -16,12 +16,22 @@
       "iconURL": "https://raw.githubusercontent.com/Prathamesh913/Recto-releases/main/icon.png",
       "tintColor": "C84B31",
       "category": "productivity",
-      "size": 31285092,
+      "size": 31290468,
       "appPermissions": {
         "entitlements": [],
         "privacy": {}
       },
       "versions": [
+        {
+          "version": "1.0.6",
+          "buildVersion": "7",
+          "date": "2026-12-22",
+          "localizedDescription": "Recto 1.0.6 — Consolidated Library header (filter/sort menu, direct grid/list toggle, + menu with Import Book, Import Kindle Highlights and Create Collection, full-width search replacement), grouped compact Settings with icon-led cards, and all 1.0.5 features.",
+          "downloadURL": "https://github.com/Prathamesh913/Recto-releases/releases/download/v1.0.6-b7/Recto.ipa",
+          "size": 31290468,
+          "sha256": "f2aaa3434e4d415fba2442a413dee6b146a9271918bacbf6857e76828b06916a",
+          "minOSVersion": "17.0"
+        },
         {
           "version": "1.0.5",
           "buildVersion": "6",
