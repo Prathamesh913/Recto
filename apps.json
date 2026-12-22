@@ -16,12 +16,22 @@
       "iconURL": "https://raw.githubusercontent.com/Prathamesh913/Recto-releases/main/icon.png",
       "tintColor": "BC432B",
       "category": "productivity",
-      "size": 32130452,
+      "size": 32255205,
       "appPermissions": {
         "entitlements": [],
         "privacy": {}
       },
       "versions": [
+        {
+          "version": "1.0.9",
+          "buildVersion": "10",
+          "date": "2026-12-22",
+          "localizedDescription": "Recto 1.0.9 — Library interaction polish. The cover Reel now snaps one book at a time on iOS 18+, recenters after rotation and layout changes, and exposes VoiceOver Previous/Next book actions with focus transfer. The bottom scrubber preview stays clear of screen edges and commits the exact book shown in the preview; interrupted touches cancel cleanly. Non-destructive update to existing libraries.",
+          "downloadURL": "https://github.com/Prathamesh913/Recto-releases/releases/download/v1.0.9-b10/Recto.ipa",
+          "size": 32255205,
+          "sha256": "0ff25e29b0e09c84d64ed8624516bc89dedf560f5c7340e51780846adcb66ca5",
+          "minOSVersion": "17.0"
+        },
         {
           "version": "1.0.8",
           "buildVersion": "9",
