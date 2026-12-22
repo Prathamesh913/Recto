@@ -16,12 +16,22 @@
       "iconURL": "https://raw.githubusercontent.com/Prathamesh913/Recto-releases/main/icon.png",
       "tintColor": "BC432B",
       "category": "productivity",
-      "size": 32430702,
+      "size": 32612094,
       "appPermissions": {
         "entitlements": [],
         "privacy": {}
       },
       "versions": [
+        {
+          "version": "1.0.11",
+          "buildVersion": "12",
+          "date": "2026-12-22",
+          "localizedDescription": "Recto 1.0.11 — Reader overlays and sheet focus polish (Open UI Pass 4). The selection toolbar now focuses its first highlight action for VoiceOver and returns focus to the reading surface after highlighting, copying, defining or deleting; the highlight edit popover focuses the current colour. Reader HUD and overlay buttons share the quiet press feedback used on tabs, and Library Search/Filter/Add sheets restore focus to their opener. Metadata validation moves focus to the invalid field, error messages in Metadata, Export and Collections are announced, and the in-reader progress scrubber commits exactly what you drag with clean cancellation. Non-destructive update to existing libraries.",
+          "downloadURL": "https://github.com/Prathamesh913/Recto-releases/releases/download/v1.0.11-b12/Recto.ipa",
+          "size": 32612094,
+          "sha256": "6f127f2303f6a239d8f50117d89a914d924f6db9b3a19f2a461387789028c30f",
+          "minOSVersion": "17.0"
+        },
         {
           "version": "1.0.10",
           "buildVersion": "11",
