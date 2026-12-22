@@ -12,16 +12,26 @@
       "bundleIdentifier": "com.recto.reader.ios",
       "developerName": "Prathamesh Jadhav",
       "subtitle": "Your books. Just the page.",
-      "localizedDescription": "Recto is a local-first, bring-your-own-EPUB reader for iOS. Import DRM-free EPUBs from Files or share sheets, organize large libraries with collections, tags, and FTS5 search, tune typography per book across four reading themes, highlight and annotate without limits, and export Markdown, JSON, or CSV. Everything stays on your device: no account, no storefront, no telemetry.",
+      "localizedDescription": "Recto is a local-first, bring-your-own-EPUB reader for iOS. Import DRM-free EPUBs from Files or share sheets, organize large libraries with collections, tags, and FTS5 search, tune typography per book across four reading themes, highlight and annotate without limits, and export Markdown, JSON, or CSV. Your library stays on your device: no account, no storefront, no telemetry. The only network request is an optional Open Library description lookup you trigger for a missing synopsis.",
       "iconURL": "https://raw.githubusercontent.com/Prathamesh913/Recto-releases/main/icon.png",
       "tintColor": "BC432B",
       "category": "productivity",
-      "size": 32725886,
+      "size": 32969078,
       "appPermissions": {
         "entitlements": [],
         "privacy": {}
       },
       "versions": [
+        {
+          "version": "1.0.14",
+          "buildVersion": "15",
+          "date": "2026-12-22",
+          "localizedDescription": "Recto 1.0.14 (15) — Folio & About polish. The metadata panel now reserves the tallest tab's height, so switching About / Highlight / Details never resizes the Folio card, moves the tab strip or squeezes the cover Reel. Status tabs use a native Liquid Glass switcher on iOS 26 (glass track with a brighter interactive selected lens; material-capsule fallback on earlier releases), and the redundant book-count line under the Recto masthead is removed. Missing About descriptions can be fetched on demand from the free, keyless Open Library API — opt-in only with no background requests — then saved locally to the book, with loading, not-found and retry states. Privacy copy updated to reflect the explicit lookup.",
+          "downloadURL": "https://github.com/Prathamesh913/Recto-releases/releases/download/v1.0.14-b15/Recto.ipa",
+          "size": 32969078,
+          "sha256": "fb530965a0fe833e113f8697d0cc50d80fc94151bf30d80be93c4981cd135e23",
+          "minOSVersion": "17.0"
+        },
         {
           "version": "1.0.13",
           "buildVersion": "14",
