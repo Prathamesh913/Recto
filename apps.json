@@ -16,12 +16,22 @@
       "iconURL": "https://raw.githubusercontent.com/Prathamesh913/Recto-releases/main/icon.png",
       "tintColor": "BC432B",
       "category": "productivity",
-      "size": 32707926,
+      "size": 32725886,
       "appPermissions": {
         "entitlements": [],
         "privacy": {}
       },
       "versions": [
+        {
+          "version": "1.0.13",
+          "buildVersion": "14",
+          "date": "2026-12-22",
+          "localizedDescription": "Recto 1.0.13 — Folio layout fixes. Removed the oversized vertical gap between the progress row and tabs, kept all three About / Highlight / Details tabs fully visible when a highlight has a long chapter title (context now truncates instead of squeezing Details), restored 44pt tab touch widths, and stopped horizontal tab strips from expanding at large Dynamic Type. Non-destructive update; includes the cardless Folio redesign and Notes book-preselection from 1.0.12.",
+          "downloadURL": "https://github.com/Prathamesh913/Recto-releases/releases/download/v1.0.13-b14/Recto.ipa",
+          "size": 32725886,
+          "sha256": "4d62f393f6cb7bfa8d33f5476de4285d1296e26a05ec7c5977f2bf342ae4f9f5",
+          "minOSVersion": "17.0"
+        },
         {
           "version": "1.0.12",
           "buildVersion": "13",
