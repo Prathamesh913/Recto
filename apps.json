@@ -5,7 +5,7 @@
   "description": "Official FlareStore and AltStore release feed for Recto. Bring your own DRM-free EPUBs: import, organize, read, annotate without limits, and export Markdown, JSON, or CSV. No account, no storefront, no telemetry.",
   "iconURL": "https://raw.githubusercontent.com/Prathamesh913/Recto-releases/main/icon.png",
   "sourceURL": "https://raw.githubusercontent.com/Prathamesh913/Recto-releases/main/apps.json",
-  "tintColor": "C84B31",
+  "tintColor": "BC432B",
   "apps": [
     {
       "name": "Recto",
@@ -14,14 +14,24 @@
       "subtitle": "Your books. Just the page.",
       "localizedDescription": "Recto is a local-first, bring-your-own-EPUB reader for iOS. Import DRM-free EPUBs from Files or share sheets, organize large libraries with collections, tags, and FTS5 search, tune typography per book across four reading themes, highlight and annotate without limits, and export Markdown, JSON, or CSV. Everything stays on your device: no account, no storefront, no telemetry.",
       "iconURL": "https://raw.githubusercontent.com/Prathamesh913/Recto-releases/main/icon.png",
-      "tintColor": "C84B31",
+      "tintColor": "BC432B",
       "category": "productivity",
-      "size": 32169260,
+      "size": 32130452,
       "appPermissions": {
         "entitlements": [],
         "privacy": {}
       },
       "versions": [
+        {
+          "version": "1.0.8",
+          "buildVersion": "9",
+          "date": "2026-12-22",
+          "localizedDescription": "Recto 1.0.8 — UI audit polish. Larger, Dynamic Type–aware text across the Library, Reel, Flip Jacket and sheets; improved light and dark contrast for status and accent text; 44pt tab targets; Reduce Motion–safe Reel transitions; flatter Jacket and Export layouts; clearer backup, export, metadata, Kindle import and Settings copy. Non-destructive update to existing libraries.",
+          "downloadURL": "https://github.com/Prathamesh913/Recto-releases/releases/download/v1.0.8-b9/Recto.ipa",
+          "size": 32130452,
+          "sha256": "6ab625df46fad3d0717ed51206626b754f8639e3e6b674bf8778d2a1c2b3096e",
+          "minOSVersion": "17.0"
+        },
         {
           "version": "1.0.7",
           "buildVersion": "8",
