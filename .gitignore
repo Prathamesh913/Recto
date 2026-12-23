@@ -1,0 +1,56 @@
+# Swift / SwiftPM
+.build/
+.swiftpm/
+DerivedData/
+*.swiftpm/
+.bsp/
+.codeatlas/
+.revyl/
+prototypes/
+
+# Xcode
+xcuserdata/
+*.xcuserstate
+*.xcodeproj/xcuserdata/
+*.xcodeproj/xcshareddata/
+*.xccheckout
+*.xcscmblueprint
+*.xccheckout
+
+# xtool build output and IPA artifacts
+/xtool/
+*.ipa
+*.app
+*.dSYM/
+*.dSYM.zip
+*.app.dSYM
+
+# Signing / provisioning — never commit
+*.mobileprovision
+*.provisionprofile
+*.developerprofile
+*.cer
+*.p12
+*.pem
+*.p8
+*.certSigningRequest
+.env
+.env.*
+secrets/
+
+# Darwin SDK archives
+*.xip
+*.dmg
+darwin-sdk/
+*.sdk/
+
+# macOS / editors
+.DS_Store
+.AppleDouble
+.LSOverride
+._*
+.idea/
+.vscode/
+*.swp
+*~
+*.log

@@ -1,0 +1,74 @@
+# Recto implementation status
+
+Verified on 2026-12-23 on the Linux build host with Swift 6.4.4, xtool, and the
+Darwin iPhoneOS 27.1 SDK.
+
+| PRD slice | Scope | Status | Verification |
+| --- | --- | --- | --- |
+| 1. Foundation & storage | SwiftPM app + `RectoCore` + `RectoData`, theme tokens, migrations, SHA-256 / partial-MD5, durable file store | Implemented | `swift test --package-path Packages/RectoCore` (76 tests), `swift test --package-path Packages/RectoData` (10 tests) |
+| 2. Ingestion & library UI | Copy-mode multi-file document picker via UIKit, coordinated staging, Open In, metadata/cover extraction, fallback covers, status tabs + cover Reel + cardless Folio panel, bottom scrubber with preview and haptics, grouped Index sheet, search sheet, collections/tags, sort, FTS5 search, inline editor | Implemented | Core/Data tests for hashing, duplicate identity, filters, sort, FTS5, collections/tags; app compiles arm64 iOS 17+ with zero warnings |
+| 3. Core EPUB reader | Readium navigator wrapper, auto-hiding HUD, dual footer, chapter scrubber, jump stack / Back Pill, tap zones, brightness edge, TOC, in-book search | Implemented | App compiles arm64 iOS 17+ (debug + release) with zero warnings; gesture and WebKit behavior requires on-device check |
+| 4. Typography & CSS engine | Global/per-book overrides, 4 themes, fonts, size/leading/margins/alignment/flow, 3 CSS tiers, table CSS, image lightbox, footnote sheet | Implemented | Core tests cover inheritance, clamping, theme/ink tokens, strict CSS generation; first-paint CSS injection via `TransformingContainer`; on-device rendering requires check |
+| 5. Annotations & export | Selection menu, 4 inks + underline + notes, Decoration API, in-book/global notes, FTS5, Markdown/JSON/CSV, `recto://` router, Kindle Notebook HTML import | Implemented | Core tests cover Markdown/JSON/CSV no-truncation, deep links, Kindle parser/matcher; Data tests cover annotation CRUD, FTS reindex, global filters; app compiles |
+| 6. Portability & polish | `.recto-backup.zip`, smart launch, Settings, DRM/corrupt states, Dynamic Type/VoiceOver labels, haptics | Implemented | Backup merge semantics covered by Data tests (empty restore + non-destructive merge); app compiles; physical-device install/run not executed because no device is attached |
+
+## Environment note
+
+The physical iPhone 14 is connected and paired over USB. Direct `xtool` USB
+signing is currently blocked by an expired Apple Developer session, so Recto
+uses the FlareStore/AltStore route instead:
+
+- Toolchain upgraded to xtool 1.26.0 with slim SDK `epoch=4,darwinTools=1.1.0,oam=1.4.1`.
+- `xtool dev build -c release --ipa` passed with zero warnings and produced a
+  33.02 MB unsigned `Recto.ipa` (version 1.0.22, build 23).
+- Published **v1.0.22 (23)** to `Prathamesh913/Recto` — **Reading
+  List cover loading fix**:
+  - Moved cover loading out of per-row `.task` modifiers into the
+    `ReadingListSheet` task as a coordinated bounded (3) task group, then
+    applying completed covers to the DB and local rows; stale/missing paths
+    are retried and overwritten.
+  - Added `Book.isbn` (migration `v5_isbn`), parsed Goodreads ISBN-13/ISBN-10
+    (including `="..."` wrappers), and carried ISBN through placeholders,
+    updates, export and backups.
+  - Cover lookup now tries Open Library Covers API directly by ISBN before
+    falling back to search by title/author; cover JPEGs are cached locally,
+    preserved on re-import/attach, and cleaned up with placeholder files.
+  - All `RectoCore` (64) and `RectoData` (8) tests pass.
+- Release SHA-256: `2add4d5219e51750de210d358194bae4ee888b2de5b141c2375dfc3bb06fc85a`;
+  FlareStore feed size and digest verified against the release asset.
+- Includes all 1.0.21 / 1.0.20 / 1.0.17–1.0.19 fixes and E-Ink & Reading
+  History features (summarized in the release notes on GitHub).
+- See `docs/OPEN_UI.md` for Open UI references, adopted mechanics and deferred
+  patterns.
+- Bulk import uses `UIDocumentPickerViewController(forOpeningContentTypes:asCopy: true)`
+  presented directly by UIKit, fixing the sideloaded-signing File Provider
+  identity failure that made in-place pickers spin or return nothing.
+- Official repository: `https://github.com/Prathamesh913/Recto`
+- FlareStore source URL:
+  `https://raw.githubusercontent.com/Prathamesh913/Recto/main/apps.json`
+
+Installing via FlareStore signs the IPA on-device; the final interactive pass
+(on-device reading, gestures, WebKit CSS paint timing, volume controls,
+Photos picker, share sheet, install/launch) remains outstanding and is called
+out in the README rather than claimed as verified.
+
+## Unreleased source after 1.0.22 (23)
+
+Reading activity tracking is implemented in the source tree and not yet
+published as an IPA:
+
+- `RectoCore`: immutable `ReadingSession` model, pure `ReadingActivityTracker`
+  state machine (10 s minimum session, 180 s idle cap, bounded forward
+  progression for words, jumps/backwards ignored), `DailyReadingGoal`, duration
+  formatters, and extended `ReadingStats`/`ReadingStatsCalculator` for time,
+  words, sessions, daily streaks, 30-day and monthly reading-time series.
+- `RectoData`: migration `v6_reading_activity` (`reading_sessions` with
+  `ON DELETE CASCADE`), repository persistence/aggregates, backup manifest
+  schema v2 with v1-compatible decoding and idempotent session merge.
+- App: reader foreground lifecycle tracking via `ReaderView` scene phase and
+  `ReaderViewModel` save queue; Year in Review activity cards/charts and
+  30-day strip; Daily Reading Goal in Settings; per-book Time read in Folio
+  Details; Settings reading stats rows.
+- Verified on the Linux host: `RectoCore` 76 tests pass, `RectoData` 10 tests
+  pass, and `xtool dev build` completes with zero warnings. Interactive
+  reader/device verification remains for the user.

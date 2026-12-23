@@ -1,0 +1,12 @@
+version: 1
+bundleID: com.recto.reader.ios
+iconPath: Assets/Icon/RectoIcon-1024.png
+infoPath: Sources/Recto/Config/Info.plist
+resources:
+  - Assets/Fonts/Literata.ttf
+  - Assets/Fonts/Literata-Italic.ttf
+  - Assets/Fonts/Inter.ttf
+  - Assets/Fonts/Inter-Italic.ttf
+  - Assets/Fonts/AtkinsonHyperlegibleNext.ttf
+  - Assets/Fonts/AtkinsonHyperlegibleNext-Italic.ttf
+  - Assets/Sample/alice.epub

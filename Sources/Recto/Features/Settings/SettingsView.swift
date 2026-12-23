@@ -1,0 +1,709 @@
+import SwiftUI
+import UniformTypeIdentifiers
+import UIKit
+import RectoCore
+import RectoData
+
+struct SettingsView: View {
+    @Environment(AppModel.self) private var appModel
+
+    @State private var showTypography = false
+    @State private var includeEPUBFiles = false
+    @State private var showBackupImporter = false
+    @State private var goodreadsPicker = CopyDocumentPicker()
+    @State private var isExportingBackup = false
+    @State private var isRestoringBackup = false
+    @State private var isImportingHistory = false
+    @State private var isExportingHistory = false
+    @State private var showReadingStats = false
+    @State private var showReadingList = false
+    @State private var shareItem: ShareItem?
+    @State private var bookCount = 0
+    @State private var annotationCount = 0
+    @State private var storageBytes: Int64 = 0
+    @State private var readingStats: ReadingStats = .empty
+    @State private var placeholderCount = 0
+
+    var body: some View {
+        ZStack {
+            RectoColors.bgPrimary.ignoresSafeArea()
+            VStack(spacing: 0) {
+                settingsHeader
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 24) {
+                        readingSection
+                        comfortSection
+                        readingHistorySection
+                        readingStatsSection
+                        storageSection
+                        backupSection
+                        aboutSection
+                    }
+                    .padding(.horizontal, 16)
+                    .padding(.top, 4)
+                    .padding(.bottom, 120)
+                }
+                .scrollIndicators(.hidden)
+            }
+        }
+        .tint(RectoColors.accent)
+        .sheet(isPresented: $showTypography) {
+            TypographySheet(bookID: nil, readerModel: nil)
+                .rectoAppGrayscale()
+        }
+        .sheet(item: $shareItem) { item in
+            ShareSheet(items: [item.url])
+                .rectoAppGrayscale()
+        }
+        .sheet(isPresented: $showReadingStats) {
+            ReadingStatsSheet()
+                .rectoAppGrayscale()
+        }
+        .sheet(isPresented: $showReadingList) {
+            ReadingListSheet()
+                .presentationDetents([.large])
+                .presentationDragIndicator(.visible)
+                .presentationCornerRadius(26)
+                .presentationBackground(RectoColors.bgPrimary)
+                .rectoAppGrayscale()
+        }
+        .fileImporter(
+            isPresented: $showBackupImporter,
+            allowedContentTypes: [.zip, .data],
+            allowsMultipleSelection: false
+        ) { result in
+            guard case let .success(urls) = result, let url = urls.first else { return }
+            Task { @MainActor in
+                isRestoringBackup = true
+                await appModel.restoreBackup(from: url)
+                isRestoringBackup = false
+            }
+        }
+        .task(id: appModel.dataRevision) {
+            await loadStats()
+        }
+    }
+
+    // MARK: Header
+
+    private var settingsHeader: some View {
+        HStack(alignment: .center, spacing: 8) {
+            Text("Settings")
+                .font(.system(size: 20, weight: .semibold))
+                .tracking(-0.4)
+                .foregroundStyle(RectoColors.textPrimary)
+                .lineLimit(1)
+
+            Spacer(minLength: 8)
+
+            HStack(spacing: 0) {
+                Button {
+                    showTypography = true
+                } label: {
+                    Image(systemName: "textformat.size")
+                        .font(.system(size: 16, weight: .regular))
+                        .foregroundStyle(RectoColors.textPrimary)
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Default typography")
+            }
+            .padding(.horizontal, 1)
+            .frame(height: 44)
+            .rectoGlassCapsule()
+        }
+        .padding(.leading, 16)
+        .padding(.trailing, 14)
+        .frame(height: 44)
+    }
+
+    // MARK: Reading
+
+    private var readingSection: some View {
+        settingsSection("Reading") {
+            disclosureRow(
+                icon: "textformat.size",
+                title: "Default Typography",
+                subtitle: typographySummary
+            ) {
+                showTypography = true
+            }
+
+            menuRow(
+                icon: "hand.tap",
+                title: "Tap Zones",
+                subtitle: appModel.defaults.tapZoneMode.label
+            ) {
+                ForEach(TapZoneMode.allCases) { mode in
+                    Button {
+                        appModel.updateDefaults { $0.tapZoneMode = mode }
+                    } label: {
+                        if appModel.defaults.tapZoneMode == mode {
+                            Label(mode.label, systemImage: "checkmark")
+                        } else {
+                            Text(mode.label)
+                        }
+                    }
+                }
+            }
+
+            menuRow(
+                icon: "play.circle",
+                title: "Smart Launch",
+                subtitle: appModel.defaults.launchDestination.label
+            ) {
+                ForEach(LaunchDestination.allCases) { destination in
+                    Button {
+                        appModel.updateDefaults { $0.launchDestination = destination }
+                    } label: {
+                        if appModel.defaults.launchDestination == destination {
+                            Label(destination.label, systemImage: "checkmark")
+                        } else {
+                            Text(destination.label)
+                        }
+                    }
+                }
+            }
+
+            toggleRow(
+                icon: "rectangle.split.2x1",
+                title: "Two-Page Spread",
+                isOn: Binding(
+                    get: { appModel.defaults.twoPageSpreadEnabled },
+                    set: { value in appModel.updateDefaults { $0.twoPageSpreadEnabled = value } }
+                )
+            )
+
+            toggleRow(
+                icon: "sun.max",
+                title: "Left-Edge Brightness Slide",
+                isOn: Binding(
+                    get: { appModel.defaults.brightnessEdgeEnabled },
+                    set: { value in appModel.updateDefaults { $0.brightnessEdgeEnabled = value } }
+                )
+            )
+
+            toggleRow(
+                icon: "iphone",
+                title: "Haptics",
+                isOn: Binding(
+                    get: { appModel.defaults.hapticsEnabled },
+                    set: { value in appModel.updateDefaults { $0.hapticsEnabled = value } }
+                )
+            )
+        }
+    }
+
+    private var typographySummary: String {
+        let t = appModel.defaults.typography
+        return "\(t.fontFamily.label) · \(t.themeId.label) · \(Int((t.fontSizeScale * 100).rounded()))% · \(t.cssMode.label)"
+    }
+
+    // MARK: E-Ink & Comfort
+
+    private var comfortSection: some View {
+        settingsSection("E-Ink & Comfort") {
+            toggleRow(
+                icon: "circle.lefthalf.filled",
+                title: "E-Ink Grayscale",
+                subtitle: "Monochrome across the whole app, including covers and the reader.",
+                isOn: Binding(
+                    get: { appModel.defaults.einkGrayscaleEnabled },
+                    set: { value in appModel.updateDefaults { $0.einkGrayscaleEnabled = value } }
+                )
+            )
+
+            toggleRow(
+                icon: "bold",
+                title: "High-Contrast Text",
+                subtitle: "Heavier reading text weight for e-ink clarity.",
+                isOn: Binding(
+                    get: { appModel.defaults.highContrastText },
+                    set: { value in appModel.updateDefaults { $0.highContrastText = value } }
+                )
+            )
+
+            toggleRow(
+                icon: "speaker.wave.3",
+                title: "Volume Buttons Turn Pages",
+                subtitle: "Volume up moves forward, volume down goes back. Restores volume on exit.",
+                isOn: Binding(
+                    get: { appModel.defaults.volumeButtonsPageTurn },
+                    set: { value in appModel.updateDefaults { $0.volumeButtonsPageTurn = value } }
+                )
+            )
+
+            toggleRow(
+                icon: "sun.max",
+                title: "Keep Screen Awake",
+                subtitle: "Prevents auto-lock while reading.",
+                isOn: Binding(
+                    get: { appModel.defaults.keepScreenAwake },
+                    set: { value in appModel.updateDefaults { $0.keepScreenAwake = value } }
+                )
+            )
+
+            menuRow(
+                icon: "photo",
+                title: "Image Rendering",
+                subtitle: appModel.defaults.imageFilter.label
+            ) {
+                ForEach(ReaderImageFilter.allCases) { option in
+                    Button {
+                        appModel.updateDefaults { $0.imageFilter = option }
+                    } label: {
+                        if appModel.defaults.imageFilter == option {
+                            Label(option.label, systemImage: "checkmark")
+                        } else {
+                            Text(option.label)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // MARK: Reading History
+
+    private var readingHistorySection: some View {
+        settingsSection("Reading History") {
+            Button {
+                presentGoodreadsImporter()
+            } label: {
+                actionRowLabel(
+                    icon: "star.circle",
+                    title: isImportingHistory ? "Importing Goodreads History…" : "Import Goodreads History",
+                    trailing: isImportingHistory ? .progress : .chevron
+                )
+            }
+            .buttonStyle(.plain)
+            .disabled(isImportingHistory || isExportingHistory || isExportingBackup || isRestoringBackup)
+            .opacity(isImportingHistory || isExportingHistory || isExportingBackup || isRestoringBackup ? 0.55 : 1)
+
+            Button {
+                exportReadingHistory()
+            } label: {
+                actionRowLabel(
+                    icon: "square.and.arrow.up",
+                    title: isExportingHistory ? "Preparing History CSV…" : "Export Goodreads History (CSV)",
+                    trailing: isExportingHistory ? .progress : .chevron
+                )
+            }
+            .buttonStyle(.plain)
+            .disabled(isImportingHistory || isExportingHistory || isExportingBackup || isRestoringBackup)
+            .opacity(isImportingHistory || isExportingHistory || isExportingBackup || isRestoringBackup ? 0.55 : 1)
+
+            Button {
+                showReadingList = true
+            } label: {
+                actionRowLabel(
+                    icon: "bookmark",
+                    title: placeholderCount > 0 ? "Reading List (\(placeholderCount))" : "Reading List",
+                    trailing: .chevron
+                )
+            }
+            .buttonStyle(.plain)
+
+            Text("Import a Goodreads export CSV to update matching books and save unmatched to-read titles in a separate Reading List — they don’t enter your EPUB Library until you attach an EPUB. Export writes your status, rating, completed date, review and shelf tags as a Goodreads-compatible CSV for Goodreads or StoryGraph.")
+                .font(.footnote)
+                .foregroundStyle(RectoColors.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 16)
+                .padding(.bottom, 14)
+        }
+    }
+
+    // MARK: Reading Stats
+
+    private var readingStatsSection: some View {
+        settingsSection("Reading Stats") {
+            statRow(
+                icon: "clock",
+                label: "Read this year",
+                value: ReadingDurationFormatter.compact(readingStats.readSecondsThisYear)
+            )
+            statRow(
+                icon: "flame",
+                label: "Reading streak",
+                value: "\(readingStats.currentReadingDayStreak) \(readingStats.currentReadingDayStreak == 1 ? "day" : "days")"
+            )
+            statRow(icon: "checkmark.circle", label: "Finished books", value: "\(readingStats.finishedBooks)")
+            statRow(icon: "calendar", label: "Finished this year", value: "\(readingStats.finishedThisYear)")
+            statRow(
+                icon: "star",
+                label: "Average rating",
+                value: readingStats.averageRating.map { String(format: "%.1f / 5", $0) } ?? "—"
+            )
+            statRow(
+                icon: "flag",
+                label: "Finish streak",
+                value: "\(readingStats.currentStreakMonths) \(readingStats.currentStreakMonths == 1 ? "month" : "months")"
+            )
+            menuRow(
+                icon: "target",
+                title: "Daily Reading Goal",
+                subtitle: appModel.defaults.dailyReadingGoal.label
+            ) {
+                ForEach(DailyReadingGoal.allCases) { goal in
+                    Button {
+                        appModel.updateDefaults { $0.dailyReadingGoal = goal }
+                    } label: {
+                        if appModel.defaults.dailyReadingGoal == goal {
+                            Label(goal.label, systemImage: "checkmark")
+                        } else {
+                            Text(goal.label)
+                        }
+                    }
+                }
+            }
+            Button {
+                showReadingStats = true
+            } label: {
+                actionRowLabel(
+                    icon: "chart.bar.doc.horizontal",
+                    title: "Open Year in Review",
+                    trailing: .chevron
+                )
+            }
+            .buttonStyle(.plain)
+        }
+    }
+
+    // MARK: Library & Storage
+
+    private var storageSection: some View {
+        settingsSection("Library & Storage") {
+            statRow(icon: "books.vertical", label: "Books in library", value: "\(bookCount)")
+            statRow(icon: "highlighter", label: "Highlights & notes", value: "\(annotationCount)")
+            statRow(icon: "internaldrive", label: "EPUB storage used", value: RectoFormatting.byteCount(storageBytes))
+        }
+    }
+
+    // MARK: Backup
+
+    private var backupSection: some View {
+        settingsSection("Backup") {
+            toggleRow(
+                icon: "doc.zipper",
+                title: "Include EPUB files",
+                subtitle: "Larger archive for full recovery.",
+                isOn: $includeEPUBFiles
+            )
+
+            Button {
+                exportBackup()
+            } label: {
+                actionRowLabel(
+                    icon: "archivebox",
+                    title: isExportingBackup ? "Preparing Backup…" : "Export Library Backup",
+                    trailing: isExportingBackup ? .progress : .chevron
+                )
+            }
+            .buttonStyle(.plain)
+            .disabled(isExportingBackup || isRestoringBackup)
+            .opacity(isExportingBackup || isRestoringBackup ? 0.55 : 1)
+
+            Button {
+                showBackupImporter = true
+            } label: {
+                actionRowLabel(
+                    icon: "square.and.arrow.down",
+                    title: isRestoringBackup ? "Restoring Backup…" : "Import Library Backup",
+                    trailing: isRestoringBackup ? .progress : .chevron
+                )
+            }
+            .buttonStyle(.plain)
+            .disabled(isExportingBackup || isRestoringBackup)
+            .opacity(isExportingBackup || isRestoringBackup ? 0.55 : 1)
+        }
+    }
+
+    // MARK: About
+
+    private var aboutSection: some View {
+        settingsSection("About") {
+            Text("Recto")
+                .font(RectoType.editorialTitle(24))
+                .foregroundStyle(RectoColors.textPrimary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.top, 14)
+                .padding(.bottom, 8)
+
+            statRow(icon: "info.circle", label: "Version", value: Self.versionString)
+
+            Text("No accounts. No storefront. No telemetry. Your library stays on this device. If a book has no description, Recto automatically sends its title to Open Library to fetch one and saves it locally.")
+                .font(.footnote)
+                .foregroundStyle(RectoColors.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.top, 4)
+                .padding(.bottom, 14)
+        }
+    }
+
+    private static var versionString: String {
+        let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.0.0"
+        return version
+    }
+
+    // MARK: Grouped card primitives
+
+    private func settingsSection<Content: View>(
+        _ title: String,
+        @ViewBuilder content: () -> Content
+    ) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(title)
+                .font(.system(size: 15, weight: .medium))
+                .foregroundStyle(RectoColors.textSecondary)
+                .padding(.leading, 8)
+            VStack(spacing: 0) {
+                content()
+            }
+            .padding(.horizontal, 16)
+            .background(RectoColors.bgElevated)
+            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    .strokeBorder(RectoColors.hairline, lineWidth: 0.5)
+            )
+        }
+    }
+
+    private func rowIcon(_ systemName: String) -> some View {
+        Image(systemName: systemName)
+            .font(.system(size: 18, weight: .regular))
+            .foregroundStyle(RectoColors.textPrimary)
+            .frame(width: 24, alignment: .leading)
+    }
+
+    private func rowTitle(_ title: String, subtitle: String? = nil) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(title)
+                .font(.system(size: 17))
+                .foregroundStyle(RectoColors.textPrimary)
+                .multilineTextAlignment(.leading)
+            if let subtitle {
+                Text(subtitle)
+                    .font(.system(size: 13))
+                    .foregroundStyle(RectoColors.textSecondary)
+                    .multilineTextAlignment(.leading)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func disclosureRow(
+        icon: String,
+        title: String,
+        subtitle: String? = nil,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            HStack(spacing: 12) {
+                rowIcon(icon)
+                rowTitle(title, subtitle: subtitle)
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(RectoColors.textSecondary)
+            }
+            .padding(.vertical, 12)
+            .frame(minHeight: 52)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func menuRow<MenuContent: View>(
+        icon: String,
+        title: String,
+        subtitle: String? = nil,
+        @ViewBuilder menu: @escaping () -> MenuContent
+    ) -> some View {
+        SettingsOptionMenuRow(
+            icon: icon,
+            title: title,
+            subtitle: subtitle,
+            menu: menu
+        )
+    }
+
+    private func toggleRow(icon: String, title: String, subtitle: String? = nil, isOn: Binding<Bool>) -> some View {
+        Toggle(isOn: isOn) {
+            HStack(spacing: 12) {
+                rowIcon(icon)
+                rowTitle(title, subtitle: subtitle)
+            }
+        }
+        .tint(RectoColors.accent)
+        .padding(.vertical, 10)
+        .frame(minHeight: 52)
+    }
+
+    private func statRow(icon: String, label: String, value: String) -> some View {
+        HStack(spacing: 12) {
+            rowIcon(icon)
+            Text(label)
+                .font(.system(size: 17))
+                .foregroundStyle(RectoColors.textPrimary)
+            Spacer(minLength: 12)
+            Text(value)
+                .font(.system(size: 15))
+                .monospacedDigit()
+                .foregroundStyle(RectoColors.textSecondary)
+        }
+        .padding(.vertical, 14)
+        .frame(minHeight: 52)
+    }
+
+    private enum RowTrailing {
+        case chevron
+        case progress
+    }
+
+    private func actionRowLabel(icon: String, title: String, trailing: RowTrailing) -> some View {
+        HStack(spacing: 12) {
+            rowIcon(icon)
+            rowTitle(title)
+            switch trailing {
+            case .chevron:
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(RectoColors.textSecondary)
+            case .progress:
+                ProgressView()
+                    .controlSize(.small)
+            }
+        }
+        .padding(.vertical, 12)
+        .frame(minHeight: 52)
+        .contentShape(Rectangle())
+    }
+
+    // MARK: Actions
+
+    @MainActor
+    private func loadStats() async {
+        let container = appModel.container
+        bookCount = (try? await container.bookRepo.countBooks()) ?? 0
+        placeholderCount = (try? await container.bookRepo.countPlaceholderBooks()) ?? 0
+        annotationCount = (try? await container.annotationRepo.countAnnotations()) ?? 0
+        storageBytes = container.fileStore.totalBytesUsed()
+        if let books = try? await container.bookRepo.allBooks() {
+            let sessions = (try? await container.bookRepo.allReadingSessions()) ?? []
+            readingStats = ReadingStatsCalculator.calculate(
+                books: books,
+                readingSessions: sessions,
+                placeholderCount: placeholderCount
+            )
+        }
+    }
+
+    @MainActor
+    private func presentGoodreadsImporter() {
+        guard !isImportingHistory, !isRestoringBackup else { return }
+        goodreadsPicker.present(contentTypes: [.data]) { urls in
+            guard let url = urls.first else { return }
+            Task { @MainActor in
+                isImportingHistory = true
+                await appModel.importGoodreadsHistory(from: url)
+                isImportingHistory = false
+            }
+        }
+    }
+
+    @MainActor
+    private func exportReadingHistory() {
+        guard !isExportingHistory else { return }
+        isExportingHistory = true
+        Task {
+            defer { isExportingHistory = false }
+            if let url = await appModel.exportGoodreadsHistoryCSV() {
+                shareItem = ShareItem(url: url)
+            }
+        }
+    }
+
+    @MainActor
+    private func exportBackup() {
+        guard !isExportingBackup else { return }
+        isExportingBackup = true
+        Task {
+            defer { isExportingBackup = false }
+            if let url = await appModel.createBackup(includeEPUBFiles: includeEPUBFiles) {
+                shareItem = ShareItem(url: url)
+            }
+        }
+    }
+}
+
+/// Settings option row with a native SwiftUI dropdown `Menu`.
+///
+/// On iOS 26 a bare `Menu` label inside a scrolling Settings list can detach
+/// and float over neighbouring rows while its selection animation settles.
+/// Grouping the menu in a `GlassEffectContainer` and giving the label an
+/// identity glass effect keeps the label anchored to its row; iOS 17–25 uses
+/// the plain button-style menu unchanged.
+private struct SettingsOptionMenuRow<MenuContent: View>: View {
+    let icon: String
+    let title: String
+    let subtitle: String?
+    let menu: () -> MenuContent
+
+    var body: some View {
+        Group {
+            if #available(iOS 26.0, *) {
+                GlassEffectContainer(spacing: 0) {
+                    Menu {
+                        menu()
+                    } label: {
+                        label
+                            .glassEffect(.identity)
+                    }
+                    .menuStyle(.button)
+                    .buttonStyle(.plain)
+                    .clipped()
+                }
+            } else {
+                Menu {
+                    menu()
+                } label: {
+                    label
+                }
+                .menuStyle(.button)
+                .buttonStyle(.plain)
+            }
+        }
+        .accessibilityLabel(subtitle.map { "\(title), \($0)" } ?? title)
+    }
+
+    private var label: some View {
+        HStack(spacing: 12) {
+            Image(systemName: icon)
+                .font(.system(size: 18, weight: .regular))
+                .foregroundStyle(RectoColors.textPrimary)
+                .frame(width: 24, alignment: .leading)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                    .font(.system(size: 17))
+                    .foregroundStyle(RectoColors.textPrimary)
+                    .multilineTextAlignment(.leading)
+                if let subtitle {
+                    Text(subtitle)
+                        .font(.system(size: 13))
+                        .foregroundStyle(RectoColors.textSecondary)
+                        .multilineTextAlignment(.leading)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            Image(systemName: "chevron.up.chevron.down")
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(RectoColors.textSecondary)
+        }
+        .padding(.vertical, 12)
+        .frame(minHeight: 52)
+        .contentShape(Rectangle())
+    }
+}

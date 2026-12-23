@@ -1,0 +1,447 @@
+import SwiftUI
+import UIKit
+import RectoCore
+
+struct ReaderView: View {
+    @Environment(AppModel.self) private var appModel
+    @Environment(\.scenePhase) private var scenePhase
+    let session: ReaderSession
+    @State private var model: ReaderViewModel?
+
+    var body: some View {
+        Group {
+            if let model {
+                ReaderContentView(model: model)
+            } else {
+                ZStack {
+                    RectoColors.bgPrimary.ignoresSafeArea()
+                    ProgressView()
+                        .tint(RectoColors.accent)
+                }
+            }
+        }
+        .task {
+            guard model == nil else { return }
+            let created = ReaderViewModel(session: session, appModel: appModel)
+            created.updateScenePhase(isActive: scenePhase == .active)
+            model = created
+            await created.load()
+        }
+        .onChange(of: scenePhase) { _, phase in
+            model?.updateScenePhase(isActive: phase == .active)
+        }
+        .onDisappear {
+            guard let model else { return }
+            Task { @MainActor in
+                await model.finishActivity()
+            }
+        }
+        .preferredColorScheme((model?.resolved.themeId.isDark ?? false) ? .dark : .light)
+    }
+}
+
+struct ReaderContentView: View {
+    @Environment(AppModel.self) private var appModel
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Bindable var model: ReaderViewModel
+
+    private enum HUDControl: Hashable {
+        case back
+        case search
+        case bookmark
+        case typography
+        case contents
+    }
+
+    @AccessibilityFocusState private var focusedHUDControl: HUDControl?
+    @AccessibilityFocusState private var readingAreaFocused: Bool
+    @State private var sheetOpener: HUDControl?
+
+    private var theme: ReadingThemeSpec { model.themeSpec }
+    private var overlayStyle: ReaderOverlayStyle { ReaderOverlayStyle(theme: model.themeSpec) }
+
+    var body: some View {
+        ZStack {
+            theme.backgroundColor.ignoresSafeArea()
+
+            if let navigator = model.navigator {
+                ReadiumEPUBContainer(navigator: navigator)
+                    .ignoresSafeArea()
+                    .accessibilityLabel("Reading area for \(model.book?.title ?? "book")")
+                    .accessibilityFocused($readingAreaFocused)
+            }
+
+            if model.isLoading && model.loadError == nil {
+                ProgressView()
+                    .tint(theme.bodyInkColor)
+            }
+
+            if let error = model.loadError {
+                errorView(message: error)
+            }
+
+            if model.loadError == nil, !model.hudVisible, model.footerMode != .hidden {
+                VStack(spacing: 0) {
+                    Spacer()
+                    footer
+                }
+                .transition(.opacity)
+            }
+
+            if model.hudVisible, model.loadError == nil {
+                VStack(spacing: 0) {
+                    topBar
+                    Spacer()
+                    bottomBar
+                }
+                .transition(.opacity)
+            }
+
+            if let pill = model.backPill, model.loadError == nil {
+                VStack {
+                    Spacer()
+                    HStack {
+                        JumpBackPillView(pill: pill, style: overlayStyle) {
+                            model.popJump()
+                        } onDismiss: {
+                            model.dismissBackPill()
+                        }
+                        Spacer()
+                    }
+                    .padding(.leading, RectoSpacing.md)
+                    .padding(.bottom, model.hudVisible ? 132 : 64)
+                }
+                .transition(.opacity)
+            }
+
+            if let value = model.brightnessFeedback {
+                brightnessIndicator(value: value)
+                    .transition(.opacity)
+            }
+
+            if let draft = model.selectionDraft {
+                GeometryReader { geometry in
+                    SelectionOverlayView(
+                        model: model,
+                        draft: draft,
+                        containerSize: geometry.size,
+                        onReturnToReading: { readingAreaFocused = true }
+                    )
+                        .frame(width: geometry.size.width, height: geometry.size.height)
+                }
+                .ignoresSafeArea()
+            } else if let annotation = model.activeHighlightAnnotation {
+                GeometryReader { geometry in
+                    HighlightEditOverlayView(
+                        model: model,
+                        annotation: annotation,
+                        frame: model.activeHighlightFrame ?? .zero,
+                        containerSize: geometry.size,
+                        onReturnToReading: { readingAreaFocused = true }
+                    )
+                    .frame(width: geometry.size.width, height: geometry.size.height)
+                }
+                .ignoresSafeArea()
+            }
+        }
+        .background(theme.backgroundColor)
+        .background(
+            VolumePageTurnOverlay(
+                isEnabled: appModel.defaults.volumeButtonsPageTurn
+            ) { forward in
+                model.handleVolumePageTurn(forward: forward)
+            }
+            .frame(width: 1, height: 1)
+            .allowsHitTesting(false)
+        )
+        .onAppear {
+            syncIdleTimer()
+        }
+        .onDisappear {
+            UIApplication.shared.isIdleTimerDisabled = false
+        }
+        .onChange(of: appModel.defaults.keepScreenAwake) { _, _ in
+            syncIdleTimer()
+        }
+        .animation(.easeInOut(duration: 0.2), value: model.hudVisible)
+        .animation(.easeInOut(duration: 0.2), value: model.backPill?.id)
+        .animation(.easeInOut(duration: 0.15), value: model.brightnessFeedback == nil)
+        .fullScreenCover(item: $model.lightbox) { payload in
+            ImageLightboxView(payload: payload) {
+                model.lightbox = nil
+            }
+            .rectoAppGrayscale()
+        }
+        .sheet(item: $model.activeSheet, onDismiss: restoreFocusAfterReaderSheet) { sheet in
+            sheetView(sheet)
+                .rectoAppGrayscale()
+        }
+    }
+
+    private func syncIdleTimer() {
+        UIApplication.shared.isIdleTimerDisabled = appModel.defaults.keepScreenAwake
+    }
+
+    // MARK: Top bar
+
+    private var topBar: some View {
+        HStack(spacing: 0) {
+            hudButton("chevron.left", label: "Back to Library", control: .back) {
+                Task { @MainActor in await model.close() }
+            }
+            Spacer(minLength: 0)
+            hudButton("magnifyingglass", label: "Search in book", control: .search) {
+                sheetOpener = .search
+                model.activeSheet = .search
+            }
+            hudButton(
+                model.isCurrentLocationBookmarked ? "bookmark.fill" : "bookmark",
+                label: model.isCurrentLocationBookmarked ? "Remove bookmark" : "Add bookmark",
+                control: .bookmark,
+                tint: model.isCurrentLocationBookmarked ? Color(hex: theme.linkHex) : theme.bodyInkColor
+            ) {
+                Task { @MainActor in await model.toggleBookmark() }
+            }
+            hudButton("textformat.size", label: "Typography", control: .typography) {
+                sheetOpener = .typography
+                model.activeSheet = .typography
+            }
+            hudButton("list.bullet", label: "Contents and annotations", control: .contents) {
+                sheetOpener = .contents
+                model.activeSheet = .inBook
+            }
+        }
+        .padding(.horizontal, RectoSpacing.xs)
+        .frame(height: 48)
+        .background(theme.backgroundColor.opacity(0.97))
+        .overlay(alignment: .bottom) {
+            Rectangle()
+                .fill(theme.hairlineColor)
+                .frame(height: 0.5)
+        }
+    }
+
+    private func hudButton(_ systemName: String, label: String, control: HUDControl, tint: Color? = nil, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: systemName)
+                .font(.system(size: 17, weight: .regular))
+                .foregroundStyle(tint ?? theme.bodyInkColor)
+                .frame(width: 44, height: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(RectoTactileButtonStyle(reduceMotion: reduceMotion))
+        .accessibilityLabel(label)
+        .accessibilityFocused($focusedHUDControl, equals: control)
+    }
+
+    /// Returns VoiceOver focus to the HUD opener on dismissal, or to the
+    /// reading surface when the sheet came from a selection/annotation flow.
+    private func restoreFocusAfterReaderSheet() {
+        if let opener = sheetOpener {
+            sheetOpener = nil
+            DispatchQueue.main.async {
+                focusedHUDControl = opener
+            }
+        } else {
+            DispatchQueue.main.async {
+                readingAreaFocused = true
+            }
+        }
+    }
+
+    // MARK: Footer
+
+    private var footer: some View {
+        HStack(spacing: RectoSpacing.xs) {
+            Text(model.chapterTitle.isEmpty ? " " : model.chapterTitle)
+                .font(.system(size: 11, weight: .regular))
+                .foregroundStyle(theme.mutedInkColor)
+                .lineLimit(1)
+                .truncationMode(.tail)
+            Spacer(minLength: RectoSpacing.xs)
+            Button {
+                model.cycleFooterMode()
+            } label: {
+                Text(model.footerRightText)
+                    .font(.system(size: 11, weight: .regular))
+                    .monospacedDigit()
+                    .foregroundStyle(theme.mutedInkColor)
+                    .lineLimit(1)
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Reading position. Tap to change display.")
+        }
+        .padding(.horizontal, RectoSpacing.md)
+        .padding(.bottom, 2)
+    }
+
+    // MARK: Bottom HUD
+
+    private var bottomBar: some View {
+        VStack(spacing: 0) {
+            ScrubberView(
+                progress: model.totalProgression,
+                chapterMarks: model.chapterMarks,
+                accent: Color(hex: theme.linkHex),
+                track: Color(hex: theme.bodyInkHex).opacity(0.18),
+                onSeek: { fraction in
+                    Task { @MainActor in await model.seek(toFraction: fraction) }
+                },
+                onCycleFooter: nil
+            )
+            .padding(.horizontal, RectoSpacing.xs)
+
+            HStack(spacing: RectoSpacing.xs) {
+                Text(model.chapterTitle.isEmpty ? " " : model.chapterTitle)
+                    .font(.footnote.weight(.medium))
+                    .foregroundStyle(theme.bodyInkColor)
+                    .lineLimit(1)
+                Spacer(minLength: RectoSpacing.xs)
+                Button {
+                    model.cycleFooterMode()
+                } label: {
+                    Text(model.footerRightText)
+                        .font(.caption)
+                        .monospacedDigit()
+                        .foregroundStyle(theme.mutedInkColor)
+                        .frame(minHeight: 36)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Reading position. Tap to change display.")
+            }
+            .padding(.horizontal, RectoSpacing.md)
+            .padding(.bottom, RectoSpacing.xs)
+        }
+        .background(theme.backgroundColor.opacity(0.97))
+        .overlay(alignment: .top) {
+            Rectangle()
+                .fill(theme.hairlineColor)
+                .frame(height: 0.5)
+        }
+    }
+
+    // MARK: Brightness indicator
+
+    private func brightnessIndicator(value: CGFloat) -> some View {
+        HStack {
+            ZStack(alignment: .bottom) {
+                Capsule()
+                    .fill(theme.bodyInkColor.opacity(0.22))
+                Capsule()
+                    .fill(theme.bodyInkColor)
+                    .frame(height: max(120 * min(max(value, 0), 1), 3))
+            }
+            .frame(width: 3, height: 120)
+            Spacer()
+        }
+        .padding(.leading, 14)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+
+    // MARK: Error
+
+    private func errorView(message: String) -> some View {
+        VStack(spacing: RectoSpacing.md) {
+            Text("Could not open this book.")
+                .font(.title3.weight(.semibold))
+                .foregroundStyle(theme.bodyInkColor)
+            Text(message)
+                .font(.subheadline)
+                .foregroundStyle(theme.mutedInkColor)
+                .multilineTextAlignment(.center)
+            Button("Back to Library") {
+                Task { @MainActor in await model.close() }
+            }
+            .buttonStyle(RectoPrimaryButtonStyle())
+            .padding(.top, RectoSpacing.xs)
+        }
+        .padding(RectoSpacing.xl)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(theme.backgroundColor)
+    }
+
+    // MARK: Sheets
+
+    @ViewBuilder
+    private func sheetView(_ sheet: ReaderSheet) -> some View {
+        switch sheet {
+        case .search:
+            if let publication = model.publication {
+                SearchSheet(
+                    publication: publication,
+                    bookTitle: model.book?.title ?? ""
+                ) { locator in
+                    model.activeSheet = nil
+                    Task { @MainActor in await model.jump(to: locator) }
+                }
+            }
+        case .inBook:
+            BookAnnotationsSheet(model: model) { locator in
+                model.activeSheet = nil
+                Task { @MainActor in await model.jump(to: locator) }
+            }
+        case .typography:
+            TypographySheet(bookID: model.book?.id, readerModel: model)
+        case let .note(annotation):
+            NoteEditorSheet(annotation: annotation) { noteBody in
+                Task { @MainActor in
+                    await model.updateNote(annotationID: annotation.id, noteBody: noteBody)
+                }
+            }
+        case let .footnote(payload):
+            FootnoteSheet(payload: payload) {
+                model.activeSheet = nil
+                Task { @MainActor in await model.jump(toLink: payload.link) }
+            }
+        }
+    }
+}
+
+// MARK: - Jump back pill
+
+struct JumpBackPillView: View {
+    let pill: JumpPoint
+    let style: ReaderOverlayStyle
+    let onTap: () -> Void
+    let onDismiss: () -> Void
+
+    var body: some View {
+        Button(action: onTap) {
+            HStack(spacing: 6) {
+                Image(systemName: "arrow.uturn.backward")
+                    .font(.system(size: 12, weight: .semibold))
+                Text("Back to \(shortChapter) \(RectoFormatting.percent(pill.progression))")
+                    .font(.footnote.weight(.medium))
+                    .lineLimit(1)
+            }
+            .foregroundStyle(style.ink)
+            .padding(.horizontal, 14)
+            .frame(minHeight: 44)
+            .background(style.surface)
+            .clipShape(Capsule())
+            .overlay(Capsule().strokeBorder(style.hairline, lineWidth: 0.5))
+            .shadow(color: style.shadow, radius: 10, y: 3)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Back to \(pill.chapterTitle), \(RectoFormatting.percent(pill.progression))")
+        .simultaneousGesture(
+            DragGesture(minimumDistance: 16)
+                .onEnded { value in
+                    if abs(value.translation.width) > 24 || abs(value.translation.height) > 24 {
+                        onDismiss()
+                    }
+                }
+        )
+    }
+
+    private var shortChapter: String {
+        let trimmed = pill.chapterTitle.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return "previous page" }
+        if trimmed.count <= 22 { return trimmed }
+        return String(trimmed.prefix(20)) + "…"
+    }
+}

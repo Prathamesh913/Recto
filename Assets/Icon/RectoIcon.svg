@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="gutter" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#181715" stop-opacity="0.16"/>
+      <stop offset="0.55" stop-color="#181715" stop-opacity="0.05"/>
+      <stop offset="1" stop-color="#181715" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="ribbon" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#D45A3E"/>
+      <stop offset="1" stop-color="#C84B31"/>
+    </linearGradient>
+  </defs>
+  <rect width="1024" height="1024" rx="224" fill="#F6F2E9"/>
+  <rect width="150" height="1024" fill="url(#gutter)"/>
+  <rect x="176" y="356" width="672" height="10" rx="5" fill="#181715" fill-opacity="0.12"/>
+  <rect x="176" y="658" width="672" height="10" rx="5" fill="#181715" fill-opacity="0.12"/>
+  <rect x="176" y="508" width="440" height="10" rx="5" fill="#181715" fill-opacity="0.12"/>
+  <path d="M820 0 H944 V566 L882 492 L820 566 Z" fill="url(#ribbon)"/>
+  <rect x="0.75" y="0.75" width="1022.5" height="1022.5" rx="223.25" fill="none" stroke="#181715" stroke-opacity="0.10" stroke-width="1.5"/>
+</svg>

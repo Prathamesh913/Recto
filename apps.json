@@ -3,8 +3,8 @@
   "identifier": "com.recto.releases",
   "subtitle": "Local-first EPUB reader. Your books. Just the page.",
   "description": "Official FlareStore and AltStore release feed for Recto. Bring your own DRM-free EPUBs: import, organize, read, annotate without limits, and export Markdown, JSON, or CSV. No account, no storefront, no telemetry.",
-  "iconURL": "https://raw.githubusercontent.com/Prathamesh913/Recto-releases/main/icon.png",
-  "sourceURL": "https://raw.githubusercontent.com/Prathamesh913/Recto-releases/main/apps.json",
+  "iconURL": "https://raw.githubusercontent.com/Prathamesh913/Recto/main/icon.png",
+  "sourceURL": "https://raw.githubusercontent.com/Prathamesh913/Recto/main/apps.json",
   "tintColor": "BC432B",
   "apps": [
     {
@@ -13,7 +13,7 @@
       "developerName": "Prathamesh Jadhav",
       "subtitle": "Your books. Just the page.",
       "localizedDescription": "Recto is a local-first, bring-your-own-EPUB reader for iOS. Import DRM-free EPUBs from Files or share sheets, organize large libraries with collections, tags, smart rating/completion/review filters, bulk edit, and FTS5 search, tune typography per book across five reading themes, highlight and annotate without limits, and export Markdown, JSON, or CSV. E-Ink comfort controls include app-wide grayscale, a pure white/black theme, high-contrast text, volume-button page turns, keep-screen-awake and image rendering. Bring Goodreads history in or export it back out, keep unmatched to-read titles in a separate attachable Reading List with Open Library covers, and view local Reading Stats / Year in Review. Your library stays on your device: no account, no storefront, no telemetry. If a book has no description, Recto automatically sends only its title to Open Library to fetch and save one locally; that is the only network request.",
-      "iconURL": "https://raw.githubusercontent.com/Prathamesh913/Recto-releases/main/icon.png",
+      "iconURL": "https://raw.githubusercontent.com/Prathamesh913/Recto/main/icon.png",
       "tintColor": "BC432B",
       "category": "productivity",
       "size": 34628950,
@@ -27,7 +27,7 @@
           "buildVersion": "23",
           "date": "2026-12-23",
           "localizedDescription": "Recto 1.0.22 (23) — Reading List covers fixed. Cover downloading now runs as a coordinated batch from the Reading List sheet task (3 concurrent lookups) instead of per-row tasks, and refreshes entries even if a stale cover path exists. Goodreads import now stores ISBN-10/ISBN-13, enabling direct Open Library Covers API lookups with the existing conservative title/author search fallback; re-importing Goodreads also backfills ISBNs on existing Reading List entries. Covers are cached locally, preserved on re-import and attach, and cleaned up on remove.",
-          "downloadURL": "https://github.com/Prathamesh913/Recto-releases/releases/download/v1.0.22-b23/Recto.ipa",
+          "downloadURL": "https://github.com/Prathamesh913/Recto/releases/download/v1.0.22-b23/Recto.ipa",
           "size": 34628950,
           "sha256": "2add4d5219e51750de210d358194bae4ee888b2de5b141c2375dfc3bb06fc85a",
           "minOSVersion": "17.0"
@@ -37,7 +37,7 @@
           "buildVersion": "22",
           "date": "2026-12-23",
           "localizedDescription": "Recto 1.0.21 (22) — Reading List polish. Renamed the separate want-to-read collection to Reading List and fixed the literal interpolation text in the Library Add menu. Redesigned its sheet to match the rest of Recto with the standard sheet header, compact rows, subtle paperclip attach action, tap-to-attach, rating preview and Remove context action. Missing covers are fetched lazily from the free keyless Open Library Covers API using conservative title/author matching, cached locally, and preserved when attaching an EPUB or refreshing a Goodreads import; typographic fallback covers remain until a cover loads.",
-          "downloadURL": "https://github.com/Prathamesh913/Recto-releases/releases/download/v1.0.21-b22/Recto.ipa",
+          "downloadURL": "https://github.com/Prathamesh913/Recto/releases/download/v1.0.21-b22/Recto.ipa",
           "size": 34631086,
           "sha256": "b4584518561732e31fc345c4d251f1cfa253143cafddfd517595cfd6b85a4a15",
           "minOSVersion": "17.0"
@@ -47,7 +47,7 @@
           "buildVersion": "21",
           "date": "2026-12-23",
           "localizedDescription": "Recto 1.0.20 (21) — Separate Want to Read list. Unmatched Goodreads to-read placeholders no longer enter the Library, Reel, Index, scrubber or status counts; the Library is strictly imported EPUBs. Want to Read now lives in its own sheet, available from Library Add → Want to Read and Settings → Reading History → Want to Read List, with Attach EPUB and Remove actions. Attaching converts an entry into a real library book while preserving rating, review, history, tags and collections. Existing placeholders disappear from the Library automatically after updating.",
-          "downloadURL": "https://github.com/Prathamesh913/Recto-releases/releases/download/v1.0.20-b21/Recto.ipa",
+          "downloadURL": "https://github.com/Prathamesh913/Recto/releases/download/v1.0.20-b21/Recto.ipa",
           "size": 34620918,
           "sha256": "29d06ce3635f211e82573c52a7b97217ca41ec5877946ebec7b1412f0ea8e676",
           "minOSVersion": "17.0"
@@ -57,7 +57,7 @@
           "buildVersion": "20",
           "date": "2026-12-23",
           "localizedDescription": "Recto 1.0.19 (20) — Settings dropdown & Goodreads picker fixes. Image Rendering, Tap Zones and Smart Launch are native dropdown Menus again (no action sheet): on iOS 26 each menu label is pinned inside a GlassEffectContainer with an identity glass effect so it stays anchored to its row instead of floating/jittering while scrolling. Goodreads CSV import now uses a UIKit copy-mode document picker accepting any file type and presenting reliably under FlareStore sideloading, with decimal rating support, placeholder refresh, and delayed summary alerts retained.",
-          "downloadURL": "https://github.com/Prathamesh913/Recto-releases/releases/download/v1.0.19-b20/Recto.ipa",
+          "downloadURL": "https://github.com/Prathamesh913/Recto/releases/download/v1.0.19-b20/Recto.ipa",
           "size": 34350398,
           "sha256": "1b39147fb806ac2add47a6b46c0e88c0496657b4815832c9ef7b39771827ec87",
           "minOSVersion": "17.0"
@@ -67,7 +67,7 @@
           "buildVersion": "19",
           "date": "2026-12-23",
           "localizedDescription": "Recto 1.0.18 (19) — Three targeted fixes. Volume-down now turns pages reliably: the reader tracks successive hardware volume changes instead of resetting system volume after every press, and still restores your original volume on exit. Settings option rows no longer float or jitter over neighbouring rows while scrolling on iOS 26 — Image Rendering, Tap Zones and Smart Launch now use native action-sheet pickers instead of SwiftUI Menu labels. Goodreads CSV import now accepts decimal ratings (4.0/5.0), refreshes the library when new want-to-read placeholders are created, separates its file picker from backup import, and waits for the picker to dismiss before showing the summary alert.",
-          "downloadURL": "https://github.com/Prathamesh913/Recto-releases/releases/download/v1.0.18-b19/Recto.ipa",
+          "downloadURL": "https://github.com/Prathamesh913/Recto/releases/download/v1.0.18-b19/Recto.ipa",
           "size": 34375718,
           "sha256": "254eb8ddf7b5f67f27eb7faabac4472c1ffbec00f90e4cd401ce23a2d90935cc",
           "minOSVersion": "17.0"
@@ -77,7 +77,7 @@
           "buildVersion": "18",
           "date": "2026-12-23",
           "localizedDescription": "Recto 1.0.17 (18) — E-Ink & Reading History. Adds default-on E-Ink Grayscale across the whole app, a pure white/black E-Ink reading theme, high-contrast text weight, volume-button page turns, keep-screen-awake, and image rendering options. Brings Goodreads history in and out: import a Goodreads library CSV to update matching books (status, rating, completed date, review, shelf tags), keep unmatched to-read titles as attachable want-to-read placeholders, and export a Goodreads/StoryGraph-compatible CSV. Adds smart Rating / Completed / Review filters and sorts, Index Select mode with bulk status/rating/collection/tag/export/delete actions, and local Reading Stats with Year in Review. No accounts, storefront or telemetry.",
-          "downloadURL": "https://github.com/Prathamesh913/Recto-releases/releases/download/v1.0.17-b18/Recto.ipa",
+          "downloadURL": "https://github.com/Prathamesh913/Recto/releases/download/v1.0.17-b18/Recto.ipa",
           "size": 34377654,
           "sha256": "478d3f6a394d137c3207c118fcdf9fdf4a59ec638ac2a317cae642757715539b",
           "minOSVersion": "17.0"
@@ -87,7 +87,7 @@
           "buildVersion": "17",
           "date": "2026-12-23",
           "localizedDescription": "Recto 1.0.16 (17) — Notes header and filter polish. The Notes tab now uses the same custom header pattern as Library/Settings — Notes title on the left and import/export actions in a shared Liquid Glass capsule on the right — instead of the broken native large-title bar, with a dedicated inline search field below. Filter chips and filter dropdowns in Notes and the in-book panel now use interactive Liquid Glass capsules: All Books and Date menus, All Colors and highlight color chips, and All / Has Note chips, with a quiet accent tint on selected pills and the shared material fallback before iOS 26.",
-          "downloadURL": "https://github.com/Prathamesh913/Recto-releases/releases/download/v1.0.16-b17/Recto.ipa",
+          "downloadURL": "https://github.com/Prathamesh913/Recto/releases/download/v1.0.16-b17/Recto.ipa",
           "size": 32932358,
           "sha256": "184dedaf11d62ec881fc7c39129fbc01564f795e967fa1d2e013c7e5193d327b",
           "minOSVersion": "17.0"
@@ -97,7 +97,7 @@
           "buildVersion": "16",
           "date": "2026-12-23",
           "localizedDescription": "Recto 1.0.15 (16) — Fixed the status tab switcher so All / Reading / Up next / Finished labels and counts stay visible above the Liquid Glass track and sliding selected lens (glass shapes now live in a background-only GlassEffectContainer; labels and buttons are outside it). Missing About descriptions now load automatically: when a book without a synopsis is focused, Recto sends only its title to Open Library, saves the returned description locally, and shows loading / not-found / retry states. Books Open Library has no description for are remembered locally so automatic lookups do not repeat; manual Try again still works. Privacy copy updated to reflect the automatic lookup.",
-          "downloadURL": "https://github.com/Prathamesh913/Recto-releases/releases/download/v1.0.15-b16/Recto.ipa",
+          "downloadURL": "https://github.com/Prathamesh913/Recto/releases/download/v1.0.15-b16/Recto.ipa",
           "size": 33028502,
           "sha256": "c32e5734e1e317069133a3fdd4734d7b98438408b12f1e7555cb1458bffcf87f",
           "minOSVersion": "17.0"
@@ -107,7 +107,7 @@
           "buildVersion": "15",
           "date": "2026-12-22",
           "localizedDescription": "Recto 1.0.14 (15) — Folio & About polish. The metadata panel now reserves the tallest tab's height, so switching About / Highlight / Details never resizes the Folio card, moves the tab strip or squeezes the cover Reel. Status tabs use a native Liquid Glass switcher on iOS 26 (glass track with a brighter interactive selected lens; material-capsule fallback on earlier releases), and the redundant book-count line under the Recto masthead is removed. Missing About descriptions can be fetched on demand from the free, keyless Open Library API — opt-in only with no background requests — then saved locally to the book, with loading, not-found and retry states. Privacy copy updated to reflect the explicit lookup.",
-          "downloadURL": "https://github.com/Prathamesh913/Recto-releases/releases/download/v1.0.14-b15/Recto.ipa",
+          "downloadURL": "https://github.com/Prathamesh913/Recto/releases/download/v1.0.14-b15/Recto.ipa",
           "size": 32969078,
           "sha256": "fb530965a0fe833e113f8697d0cc50d80fc94151bf30d80be93c4981cd135e23",
           "minOSVersion": "17.0"
@@ -117,7 +117,7 @@
           "buildVersion": "14",
           "date": "2026-12-22",
           "localizedDescription": "Recto 1.0.13 — Folio layout fixes. Removed the oversized vertical gap between the progress row and tabs, kept all three About / Highlight / Details tabs fully visible when a highlight has a long chapter title (context now truncates instead of squeezing Details), restored 44pt tab touch widths, and stopped horizontal tab strips from expanding at large Dynamic Type. Non-destructive update; includes the cardless Folio redesign and Notes book-preselection from 1.0.12.",
-          "downloadURL": "https://github.com/Prathamesh913/Recto-releases/releases/download/v1.0.13-b14/Recto.ipa",
+          "downloadURL": "https://github.com/Prathamesh913/Recto/releases/download/v1.0.13-b14/Recto.ipa",
           "size": 32725886,
           "sha256": "4d62f393f6cb7bfa8d33f5476de4285d1296e26a05ec7c5977f2bf342ae4f9f5",
           "minOSVersion": "17.0"
@@ -127,7 +127,7 @@
           "buildVersion": "13",
           "date": "2026-12-22",
           "localizedDescription": "Recto 1.0.12 — Library Folio redesign. The panel below the cover is now a cardless editorial Folio: the repeated title, author and Start reading button are gone, letting the cover grow. A page-style four-segment progress row shows percent and status; About / Highlight / Details are always present as three consistent tabs, with Details now third after Highlight. The Highlight tab shows only the latest highlight and adds All highlights in Notes, which opens Notes with that book preselected; missing descriptions and highlights get neutral fallbacks. Non-destructive update to existing libraries.",
-          "downloadURL": "https://github.com/Prathamesh913/Recto-releases/releases/download/v1.0.12-b13/Recto.ipa",
+          "downloadURL": "https://github.com/Prathamesh913/Recto/releases/download/v1.0.12-b13/Recto.ipa",
           "size": 32707926,
           "sha256": "59a4c6c39000d5edbeab251ad61441267a500ff1d6948c989bb6a95438399db7",
           "minOSVersion": "17.0"
@@ -137,7 +137,7 @@
           "buildVersion": "12",
           "date": "2026-12-22",
           "localizedDescription": "Recto 1.0.11 — Reader overlays and sheet focus polish (Open UI Pass 4). The selection toolbar now focuses its first highlight action for VoiceOver and returns focus to the reading surface after highlighting, copying, defining or deleting; the highlight edit popover focuses the current colour. Reader HUD and overlay buttons share the quiet press feedback used on tabs, and Library Search/Filter/Add sheets restore focus to their opener. Metadata validation moves focus to the invalid field, error messages in Metadata, Export and Collections are announced, and the in-reader progress scrubber commits exactly what you drag with clean cancellation. Non-destructive update to existing libraries.",
-          "downloadURL": "https://github.com/Prathamesh913/Recto-releases/releases/download/v1.0.11-b12/Recto.ipa",
+          "downloadURL": "https://github.com/Prathamesh913/Recto/releases/download/v1.0.11-b12/Recto.ipa",
           "size": 32612094,
           "sha256": "6f127f2303f6a239d8f50117d89a914d924f6db9b3a19f2a461387789028c30f",
           "minOSVersion": "17.0"
@@ -147,7 +147,7 @@
           "buildVersion": "11",
           "date": "2026-12-22",
           "localizedDescription": "Recto 1.0.10 — Library and Reader focus polish (Open UI Passes 2 & 3). Status and Flip Jacket tabs now give subtle press feedback and a sliding selected indicator; overflowing tab strips scroll the active tab into view, and Jacket tabs have 44pt touch targets. Search and Index sheets handle focus reliably: Search keeps keyboard focus when clearing the field, Index opens at your current book, and choosing a result returns VoiceOver focus to the Reel cover. In the reader, Search focus is preserved across layout and clearing, and closing Search, Typography, or Contents and Annotations returns focus to the HUD button that opened it. Non-destructive update to existing libraries.",
-          "downloadURL": "https://github.com/Prathamesh913/Recto-releases/releases/download/v1.0.10-b11/Recto.ipa",
+          "downloadURL": "https://github.com/Prathamesh913/Recto/releases/download/v1.0.10-b11/Recto.ipa",
           "size": 32430702,
           "sha256": "e18bdee00b212d823300597470bfd15e6c14858f5d09574285024ea9afa57389",
           "minOSVersion": "17.0"
@@ -157,7 +157,7 @@
           "buildVersion": "10",
           "date": "2026-12-22",
           "localizedDescription": "Recto 1.0.9 — Library interaction polish. The cover Reel now snaps one book at a time on iOS 18+, recenters after rotation and layout changes, and exposes VoiceOver Previous/Next book actions with focus transfer. The bottom scrubber preview stays clear of screen edges and commits the exact book shown in the preview; interrupted touches cancel cleanly. Non-destructive update to existing libraries.",
-          "downloadURL": "https://github.com/Prathamesh913/Recto-releases/releases/download/v1.0.9-b10/Recto.ipa",
+          "downloadURL": "https://github.com/Prathamesh913/Recto/releases/download/v1.0.9-b10/Recto.ipa",
           "size": 32255205,
           "sha256": "0ff25e29b0e09c84d64ed8624516bc89dedf560f5c7340e51780846adcb66ca5",
           "minOSVersion": "17.0"
@@ -167,7 +167,7 @@
           "buildVersion": "9",
           "date": "2026-12-22",
           "localizedDescription": "Recto 1.0.8 — UI audit polish. Larger, Dynamic Type–aware text across the Library, Reel, Flip Jacket and sheets; improved light and dark contrast for status and accent text; 44pt tab targets; Reduce Motion–safe Reel transitions; flatter Jacket and Export layouts; clearer backup, export, metadata, Kindle import and Settings copy. Non-destructive update to existing libraries.",
-          "downloadURL": "https://github.com/Prathamesh913/Recto-releases/releases/download/v1.0.8-b9/Recto.ipa",
+          "downloadURL": "https://github.com/Prathamesh913/Recto/releases/download/v1.0.8-b9/Recto.ipa",
           "size": 32130452,
           "sha256": "6ab625df46fad3d0717ed51206626b754f8639e3e6b674bf8778d2a1c2b3096e",
           "minOSVersion": "17.0"
@@ -177,7 +177,7 @@
           "buildVersion": "8",
           "date": "2026-12-22",
           "localizedDescription": "Recto 1.0.7 — New Library built around Tabs, a large-cover Reel and the Flip Jacket card. Status tabs with live counts, bottom timeline scrubber with a floating cover preview and haptic ticks, Index sheet, search sheet, and evidence-aware Jacket tabs (Your highlight, About from metadata, Details). Non-destructive updates to existing libraries.",
-          "downloadURL": "https://github.com/Prathamesh913/Recto-releases/releases/download/v1.0.7-b8/Recto.ipa",
+          "downloadURL": "https://github.com/Prathamesh913/Recto/releases/download/v1.0.7-b8/Recto.ipa",
           "size": 32169260,
           "sha256": "d60ac5b63aaaa6126d806ffbf0d787e42fa84f7e3f52307695ad825eec09c3ee",
           "minOSVersion": "17.0"
@@ -187,7 +187,7 @@
           "buildVersion": "7",
           "date": "2026-12-22",
           "localizedDescription": "Recto 1.0.6 — Consolidated Library header (filter/sort menu, direct grid/list toggle, + menu with Import Book, Import Kindle Highlights and Create Collection, full-width search replacement), grouped compact Settings with icon-led cards, and all 1.0.5 features.",
-          "downloadURL": "https://github.com/Prathamesh913/Recto-releases/releases/download/v1.0.6-b7/Recto.ipa",
+          "downloadURL": "https://github.com/Prathamesh913/Recto/releases/download/v1.0.6-b7/Recto.ipa",
           "size": 31290468,
           "sha256": "f2aaa3434e4d415fba2442a413dee6b146a9271918bacbf6857e76828b06916a",
           "minOSVersion": "17.0"
@@ -197,7 +197,7 @@
           "buildVersion": "6",
           "date": "2026-12-22",
           "localizedDescription": "Recto 1.0.5 (6) — Import Kindle Notebook HTML exports directly into matching books in your library. Parses highlights, attached and standalone notes, chapters, page/location metadata, and bookmarks; maps Kindle colors to Recto inks; anchors quotes with Readium search with chapter fallback; deduplicates repeat imports; and surfaces results in Notes, in-book annotations, reader highlights, and exports. Also includes the promoted Cover First compact Library header (native Liquid Glass capsule, search/filter menus, no native large-title reflow) and the v1.0.4 reader/grid fixes.",
-          "downloadURL": "https://github.com/Prathamesh913/Recto-releases/releases/download/v1.0.5-b6/Recto.ipa",
+          "downloadURL": "https://github.com/Prathamesh913/Recto/releases/download/v1.0.5-b6/Recto.ipa",
           "size": 31285092,
           "sha256": "93a01c0fd4809f082304590be8305acf7ef060cdef64f2f56e244fab31fee90d",
           "minOSVersion": "17.0"
@@ -207,7 +207,7 @@
           "buildVersion": "5",
           "date": "2026-12-21",
           "localizedDescription": "Recto 1.0.4 (5) — cover-only tight 3-column shelf grid matching the reference layout; reader content now sits above the progress footer with safe-area-aware bottom inset (no overlap); selection and highlight overlays no longer block native Readium selection handles, so text selection can be extended by dragging handles.",
-          "downloadURL": "https://github.com/Prathamesh913/Recto-releases/releases/download/v1.0.4-b5/Recto.ipa",
+          "downloadURL": "https://github.com/Prathamesh913/Recto/releases/download/v1.0.4-b5/Recto.ipa",
           "size": 31201484,
           "sha256": "7c1883ca9f288523b10c377b6d62fc67abe7f3c10ccb556385bcc082169c9442",
           "minOSVersion": "17.0"
@@ -217,7 +217,7 @@
           "buildVersion": "4",
           "date": "2026-12-21",
           "localizedDescription": "Recto 1.0.3 (4) — Pass 1 Library UI overhaul: Swiss-editorial surfaces and hairlines, restyled compact toolbar menu with Collections access, 32 pt filter chips, tactile CoverView with spine crease, contentHash archival-cloth fallback covers and compact monogram thumbnails, responsive 3-column grid, redesigned dense list with preserved swipe actions, editorial empty state, and Xcode preview fixtures. Includes the v1.0.2 sideloaded copy-mode bulk import fix.",
-          "downloadURL": "https://github.com/Prathamesh913/Recto-releases/releases/download/v1.0.3-b4/Recto.ipa",
+          "downloadURL": "https://github.com/Prathamesh913/Recto/releases/download/v1.0.3-b4/Recto.ipa",
           "size": 31249804,
           "sha256": "72da9faafb12f82bd083be2342420298f518a519ded49ec7301ffbccbf8dda77",
           "minOSVersion": "17.0"
@@ -227,7 +227,7 @@
           "buildVersion": "3",
           "date": "2026-12-21",
           "localizedDescription": "Recto 1.0.2 (3) fixes bulk import in sideloaded installs. The Files picker now uses UIKit copy-mode import directly, avoiding the in-place File Provider identity failure caused by re-signing with an explicit provisioning profile. Multi-select EPUBs are copied into Recto, staged with file coordination, imported one by one with live shelf updates, and inbox copies are cleaned up.",
-          "downloadURL": "https://github.com/Prathamesh913/Recto-releases/releases/download/v1.0.2-b3/Recto.ipa",
+          "downloadURL": "https://github.com/Prathamesh913/Recto/releases/download/v1.0.2-b3/Recto.ipa",
           "size": 31223812,
           "sha256": "c0dd1f064778c6c3c7fcec963fea7199a9607672abed175acec0530c724ac081",
           "minOSVersion": "17.0"
@@ -237,7 +237,7 @@
           "buildVersion": "2",
           "date": "2026-12-21",
           "localizedDescription": "Recto 1.0.1 (2) fixes iOS 27 chrome and bulk imports. Large navigation titles render again with solid token backgrounds, restoring Library, Notes and Settings headers. Import now uses an in-place multi-file/folder picker, stages iCloud EPUBs with file coordination, refreshes the shelf after each book, and reports mixed import results.",
-          "downloadURL": "https://github.com/Prathamesh913/Recto-releases/releases/download/v1.0.1-b2/Recto.ipa",
+          "downloadURL": "https://github.com/Prathamesh913/Recto/releases/download/v1.0.1-b2/Recto.ipa",
           "size": 31274604,
           "sha256": "b728baa920ce5f5d8011c2bafde87206defd87f9ec5e0f5453940f36480e4a38",
           "minOSVersion": "17.0"
@@ -247,7 +247,7 @@
           "buildVersion": "1",
           "date": "2026-12-21",
           "localizedDescription": "Recto 1.0.0 (1) — local-first DRM-free EPUB reader for iOS. Your books. Just the page.",
-          "downloadURL": "https://github.com/Prathamesh913/Recto-releases/releases/download/v1.0.0-b1/Recto.ipa",
+          "downloadURL": "https://github.com/Prathamesh913/Recto/releases/download/v1.0.0-b1/Recto.ipa",
           "size": 31197388,
           "sha256": "f5f476bf787a692f88b58f0ffa03d75288e3a7ea95096835944b949be4e87efc",
           "minOSVersion": "17.0"
