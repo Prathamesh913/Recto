@@ -20,9 +20,19 @@ uses the FlareStore/AltStore route instead:
 
 - Toolchain upgraded to xtool 1.26.0 with slim SDK `epoch=4,darwinTools=1.1.0,oam=1.4.1`.
 - `xtool dev build -c release --ipa` passed with zero warnings and produced a
-  33.28 MB unsigned `Recto.ipa` (version 1.0.23, build 24).
-- Published **v1.0.23 (24)** to `Prathamesh913/Recto` — **Reading Activity &
-  Daily Goal**:
+  35.78 MB unsigned `Recto.ipa` (version 1.0.24, build 25).
+- Published **v1.0.24 (25)** to `Prathamesh913/Recto` — **Alternate App Icons
+  & Better Goodreads Matching**:
+  - Added three selectable app icons (Terracotta Cloth default, Paper & Ribbon,
+    Classic) in Settings with alternate icon resources in `Info.plist`.
+  - Shared title normalization strips trailing balanced series/edition
+    parentheses for Goodreads history, Kindle notebook and placeholder
+    matching, plus Open Library description and Reading List cover lookups.
+  - `RectoCore` (79) and `RectoData` (10) tests pass; debug and release builds
+    zero warnings.
+  - Release SHA-256: `fe40e841b1ee507547a3ffb4c54617c2b8c9f2a77cf2b08493e806b6aa6cb0f0`;
+    FlareStore feed size and digest verified against the release asset.
+- Previous release: **v1.0.23 (24)**, 33.28 MB, Reading Activity & Daily Goal:
   - Added local foreground reading sessions: time read, estimated words from
     accepted forward page progress, sessions, daily reading streaks, Last 30
     days strip, monthly reading-time chart, and per-book Time read in Folio
