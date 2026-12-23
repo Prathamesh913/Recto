@@ -3,4 +3,4 @@
 Public FlareStore / AltStore source feed and release IPAs for Recto.
 
 - Source URL: `https://raw.githubusercontent.com/Prathamesh913/Recto-releases/main/apps.json`
-- Latest: `1.0.21 (22)`
+- Latest: `1.0.22 (23)`
