@@ -16,12 +16,22 @@
       "iconURL": "https://raw.githubusercontent.com/Prathamesh913/Recto/main/icon.png",
       "tintColor": "BC432B",
       "category": "productivity",
-      "size": 34891334,
+      "size": 37517032,
       "appPermissions": {
         "entitlements": [],
         "privacy": {}
       },
       "versions": [
+        {
+          "version": "1.0.24",
+          "buildVersion": "25",
+          "date": "2026-12-23",
+          "localizedDescription": "Recto 1.0.24 (25) — Alternate App Icons & Better Goodreads Matching. Choose between three app icons in Settings: Terracotta Cloth (default), Paper & Ribbon, and Classic. Goodreads and Kindle title matching now strips trailing series and edition notes in parentheses, so titles like The Housemaid (The Housemaid, #1) match the plain EPUB title; re-import your Goodreads CSV once to apply ratings, dates, reviews and shelves to previously missed books. The same cleanup improves Open Library description and Reading List cover lookups.",
+          "downloadURL": "https://github.com/Prathamesh913/Recto/releases/download/v1.0.24-b25/Recto.ipa",
+          "size": 37517032,
+          "sha256": "fe40e841b1ee507547a3ffb4c54617c2b8c9f2a77cf2b08493e806b6aa6cb0f0",
+          "minOSVersion": "17.0"
+        },
         {
           "version": "1.0.23",
           "buildVersion": "24",
