@@ -29,7 +29,7 @@
           "localizedDescription": "Recto 1.0.15 (16) — Fixed the status tab switcher so All / Reading / Up next / Finished labels and counts stay visible above the Liquid Glass track and sliding selected lens (glass shapes now live in a background-only GlassEffectContainer; labels and buttons are outside it). Missing About descriptions now load automatically: when a book without a synopsis is focused, Recto sends only its title to Open Library, saves the returned description locally, and shows loading / not-found / retry states. Books Open Library has no description for are remembered locally so automatic lookups do not repeat; manual Try again still works. Privacy copy updated to reflect the automatic lookup.",
           "downloadURL": "https://github.com/Prathamesh913/Recto-releases/releases/download/v1.0.15-b16/Recto.ipa",
           "size": 33028502,
-          "sha256": "f4ff07fb1420d87ac0291b59f89470f8df17598893061340eb970bd0e31bc27b",
+          "sha256": "c32e5734e1e317069133a3fdd4734d7b98438408b12f1e7555cb1458bffcf87f",
           "minOSVersion": "17.0"
         },
         {
