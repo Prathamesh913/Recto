@@ -16,12 +16,22 @@
       "iconURL": "https://raw.githubusercontent.com/Prathamesh913/Recto-releases/main/icon.png",
       "tintColor": "BC432B",
       "category": "productivity",
-      "size": 33028502,
+      "size": 32932358,
       "appPermissions": {
         "entitlements": [],
         "privacy": {}
       },
       "versions": [
+        {
+          "version": "1.0.16",
+          "buildVersion": "17",
+          "date": "2026-12-23",
+          "localizedDescription": "Recto 1.0.16 (17) — Notes header and filter polish. The Notes tab now uses the same custom header pattern as Library/Settings — Notes title on the left and import/export actions in a shared Liquid Glass capsule on the right — instead of the broken native large-title bar, with a dedicated inline search field below. Filter chips and filter dropdowns in Notes and the in-book panel now use interactive Liquid Glass capsules: All Books and Date menus, All Colors and highlight color chips, and All / Has Note chips, with a quiet accent tint on selected pills and the shared material fallback before iOS 26.",
+          "downloadURL": "https://github.com/Prathamesh913/Recto-releases/releases/download/v1.0.16-b17/Recto.ipa",
+          "size": 32932358,
+          "sha256": "184dedaf11d62ec881fc7c39129fbc01564f795e967fa1d2e013c7e5193d327b",
+          "minOSVersion": "17.0"
+        },
         {
           "version": "1.0.15",
           "buildVersion": "16",
