@@ -16,12 +16,22 @@
       "iconURL": "https://raw.githubusercontent.com/Prathamesh913/Recto-releases/main/icon.png",
       "tintColor": "BC432B",
       "category": "productivity",
-      "size": 34375718,
+      "size": 34350398,
       "appPermissions": {
         "entitlements": [],
         "privacy": {}
       },
       "versions": [
+        {
+          "version": "1.0.19",
+          "buildVersion": "20",
+          "date": "2026-12-23",
+          "localizedDescription": "Recto 1.0.19 (20) — Settings dropdown & Goodreads picker fixes. Image Rendering, Tap Zones and Smart Launch are native dropdown Menus again (no action sheet): on iOS 26 each menu label is pinned inside a GlassEffectContainer with an identity glass effect so it stays anchored to its row instead of floating/jittering while scrolling. Goodreads CSV import now uses a UIKit copy-mode document picker accepting any file type and presenting reliably under FlareStore sideloading, with decimal rating support, placeholder refresh, and delayed summary alerts retained.",
+          "downloadURL": "https://github.com/Prathamesh913/Recto-releases/releases/download/v1.0.19-b20/Recto.ipa",
+          "size": 34350398,
+          "sha256": "1b39147fb806ac2add47a6b46c0e88c0496657b4815832c9ef7b39771827ec87",
+          "minOSVersion": "17.0"
+        },
         {
           "version": "1.0.18",
           "buildVersion": "19",
