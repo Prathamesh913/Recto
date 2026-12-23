@@ -12,16 +12,26 @@
       "bundleIdentifier": "com.recto.reader.ios",
       "developerName": "Prathamesh Jadhav",
       "subtitle": "Your books. Just the page.",
-      "localizedDescription": "Recto is a local-first, bring-your-own-EPUB reader for iOS. Import DRM-free EPUBs from Files or share sheets, organize large libraries with collections, tags, and FTS5 search, tune typography per book across four reading themes, highlight and annotate without limits, and export Markdown, JSON, or CSV. Your library stays on your device: no account, no storefront, no telemetry. The only network request is an optional Open Library description lookup you trigger for a missing synopsis.",
+      "localizedDescription": "Recto is a local-first, bring-your-own-EPUB reader for iOS. Import DRM-free EPUBs from Files or share sheets, organize large libraries with collections, tags, and FTS5 search, tune typography per book across four reading themes, highlight and annotate without limits, and export Markdown, JSON, or CSV. Your library stays on your device: no account, no storefront, no telemetry. If a book has no description, Recto automatically sends only its title to Open Library to fetch and save one locally; that is the only network request.",
       "iconURL": "https://raw.githubusercontent.com/Prathamesh913/Recto-releases/main/icon.png",
       "tintColor": "BC432B",
       "category": "productivity",
-      "size": 32969078,
+      "size": 33028502,
       "appPermissions": {
         "entitlements": [],
         "privacy": {}
       },
       "versions": [
+        {
+          "version": "1.0.15",
+          "buildVersion": "16",
+          "date": "2026-12-23",
+          "localizedDescription": "Recto 1.0.15 (16) — Fixed the status tab switcher so All / Reading / Up next / Finished labels and counts stay visible above the Liquid Glass track and sliding selected lens (glass shapes now live in a background-only GlassEffectContainer; labels and buttons are outside it). Missing About descriptions now load automatically: when a book without a synopsis is focused, Recto sends only its title to Open Library, saves the returned description locally, and shows loading / not-found / retry states. Books Open Library has no description for are remembered locally so automatic lookups do not repeat; manual Try again still works. Privacy copy updated to reflect the automatic lookup.",
+          "downloadURL": "https://github.com/Prathamesh913/Recto-releases/releases/download/v1.0.15-b16/Recto.ipa",
+          "size": 33028502,
+          "sha256": "f4ff07fb1420d87ac0291b59f89470f8df17598893061340eb970bd0e31bc27b",
+          "minOSVersion": "17.0"
+        },
         {
           "version": "1.0.14",
           "buildVersion": "15",
