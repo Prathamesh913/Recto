@@ -504,7 +504,7 @@ public enum KindleBookMatcher {
         guard let rawTitle = title?.trimmingCharacters(in: .whitespacesAndNewlines), !rawTitle.isEmpty else {
             return .none
         }
-        let titleVariants = titleKeys(rawTitle)
+        let titleVariants = BookTitleMatching.keys(for: rawTitle)
         guard !titleVariants.isEmpty else { return .none }
 
         struct Candidate {
@@ -515,7 +515,7 @@ public enum KindleBookMatcher {
 
         var candidates: [Candidate] = []
         for book in books {
-            let bookKeys = titleKeys(book.title)
+            let bookKeys = BookTitleMatching.keys(for: book.title)
             guard let titleScore = titleMatchScore(kindle: titleVariants, book: bookKeys, rawKindleTitle: rawTitle, rawBookTitle: book.title) else {
                 continue
             }
@@ -553,8 +553,8 @@ public enum KindleBookMatcher {
         rawKindleTitle: String,
         rawBookTitle: String
     ) -> Int? {
-        let normalizedKindle = baseTitle(rawKindleTitle)
-        let normalizedBook = baseTitle(rawBookTitle)
+        let normalizedKindle = BookTitleMatching.normalized(rawKindleTitle)
+        let normalizedBook = BookTitleMatching.normalized(rawBookTitle)
         if normalizedKindle == normalizedBook {
             return 3
         }
@@ -562,40 +562,6 @@ public enum KindleBookMatcher {
             return 2
         }
         return nil
-    }
-
-    private static func titleKeys(_ title: String) -> Set<String> {
-        var variants: Set<String> = []
-        func add(_ value: String) {
-            let normalized = baseTitle(value)
-            guard !normalized.isEmpty else { return }
-            variants.insert(normalized)
-            let words = normalized.split(separator: " ")
-            if let first = words.first, ["the", "a", "an"].contains(String(first)), words.count > 1 {
-                variants.insert(words.dropFirst().joined(separator: " "))
-            }
-        }
-
-        add(title)
-        if let colon = title.firstIndex(of: ":") {
-            add(String(title[..<colon]))
-        }
-        for separator in [" - ", " – ", " — "] {
-            if let range = title.range(of: separator) {
-                add(String(title[..<range.lowerBound]))
-            }
-        }
-        return variants
-    }
-
-    private static func baseTitle(_ value: String) -> String {
-        let folded = value
-            .folding(options: [.caseInsensitive, .diacriticInsensitive, .widthInsensitive], locale: Locale(identifier: "en_US_POSIX"))
-            .lowercased()
-        let words = folded
-            .split(whereSeparator: { !$0.isLetter && !$0.isNumber })
-            .map(String.init)
-        return words.joined(separator: " ")
     }
 
     private static func authorMatchScore(kindle: String?, book: String) -> Int {

@@ -236,4 +236,43 @@ struct KindleBookMatcherTests {
         default: Issue.record("Expected an unknown book to return none")
         }
     }
+
+    @Test("Matches trailing series and edition parentheses without cross-matching sequels")
+    func seriesParentheticalTitles() {
+        let housemaid = book(id: "housemaid", title: "The Housemaid", authors: "Freida McFadden")
+        let secret = book(id: "secret", title: "The Housemaid's Secret", authors: "Freida McFadden")
+        let dune = book(id: "dune", title: "Dune (Dune Chronicles, #1)", authors: "Frank Herbert")
+
+        switch KindleBookMatcher.bestMatch(
+            title: "The Housemaid (The Housemaid, #1)",
+            authors: "Freida McFadden",
+            in: [housemaid, secret, dune]
+        ) {
+        case let .match(matched): #expect(matched.id == "housemaid")
+        default: Issue.record("Expected series-suffixed Housemaid to match the plain library title")
+        }
+
+        switch KindleBookMatcher.bestMatch(
+            title: "The Housemaid (The Housemaid, #1) (Hardcover)",
+            authors: "Freida McFadden",
+            in: [housemaid, secret, dune]
+        ) {
+        case let .match(matched): #expect(matched.id == "housemaid")
+        default: Issue.record("Expected multiple trailing parentheticals to strip")
+        }
+
+        switch KindleBookMatcher.bestMatch(
+            title: "The Housemaid's Secret (The Housemaid, #2)",
+            authors: "Freida McFadden",
+            in: [housemaid, secret, dune]
+        ) {
+        case let .match(matched): #expect(matched.id == "secret")
+        default: Issue.record("Expected sequel to match its own title, not the first book")
+        }
+
+        switch KindleBookMatcher.bestMatch(title: "Dune", authors: "Frank Herbert", in: [dune]) {
+        case let .match(matched): #expect(matched.id == "dune")
+        default: Issue.record("Expected plain title to match a library title with series suffix")
+        }
+    }
 }

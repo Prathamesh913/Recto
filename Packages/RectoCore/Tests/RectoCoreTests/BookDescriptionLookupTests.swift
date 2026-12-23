@@ -18,6 +18,11 @@ struct BookDescriptionLookupTests {
         #expect(items["fields"] == "key,title,author_name,first_publish_year,cover_i")
         #expect(items["author"] == nil)
         #expect(BookDescriptionLookup.searchURL(title: "   ") == nil)
+
+        let seriesURL = try #require(BookDescriptionLookup.searchURL(title: "The Housemaid (The Housemaid, #1)"))
+        let seriesComponents = try #require(URLComponents(url: seriesURL, resolvingAgainstBaseURL: false))
+        let seriesItems = Dictionary(uniqueKeysWithValues: (seriesComponents.queryItems ?? []).map { ($0.name, $0.value) })
+        #expect(seriesItems["title"] == "The Housemaid")
         let coverURL = try #require(BookDescriptionLookup.coverURL(forID: 9267242))
         #expect(coverURL.absoluteString == "https://covers.openlibrary.org/b/id/9267242-L.jpg?default=false")
         #expect(BookDescriptionLookup.coverURL(forID: 0) == nil)
@@ -119,6 +124,32 @@ struct BookDescriptionLookupTests {
             authors: "Osamu Dazai",
             candidates: settingSun
         )?.key == "/works/en")
+    }
+
+    @Test("Matching strips trailing series parentheses and still rejects sequels")
+    func matchingSeriesParentheticalTitles() {
+        let housemaid = [
+            BookDescriptionCandidate(key: "/works/housemaid", title: "The Housemaid", authors: ["Freida McFadden"]),
+        ]
+        #expect(BookDescriptionLookup.bestCandidate(
+            title: "The Housemaid (The Housemaid, #1)",
+            authors: "Freida McFadden",
+            candidates: housemaid
+        )?.key == "/works/housemaid")
+        #expect(BookDescriptionLookup.bestCandidate(
+            title: "The Housemaid's Secret (The Housemaid, #2)",
+            authors: "Freida McFadden",
+            candidates: housemaid
+        ) == nil)
+
+        let suffixedDune = [
+            BookDescriptionCandidate(key: "/works/dune", title: "Dune (Dune Chronicles, #1)", authors: ["Frank Herbert"]),
+        ]
+        #expect(BookDescriptionLookup.bestCandidate(
+            title: "Dune",
+            authors: "Frank Herbert",
+            candidates: suffixedDune
+        )?.key == "/works/dune")
     }
 
     @Test("Matching rejects same-title books by a different known author")

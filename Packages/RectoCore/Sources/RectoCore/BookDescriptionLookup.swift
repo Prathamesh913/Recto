@@ -72,13 +72,14 @@ public enum BookDescriptionLookup {
             .replacingOccurrences(of: "\\s+", with: " ", options: .regularExpression)
             .trimmingCharacters(in: .whitespacesAndNewlines)
         guard !cleaned.isEmpty else { return nil }
+        let lookupTitle = BookTitleMatching.rawForms(cleaned).last ?? cleaned
 
         var components = URLComponents()
         components.scheme = "https"
         components.host = "openlibrary.org"
         components.path = "/search.json"
         components.queryItems = [
-            URLQueryItem(name: "title", value: cleaned),
+            URLQueryItem(name: "title", value: lookupTitle),
             URLQueryItem(name: "limit", value: String(min(max(limit, 1), 20))),
             URLQueryItem(name: "fields", value: "key,title,author_name,first_publish_year,cover_i"),
         ]
@@ -226,6 +227,28 @@ public enum BookDescriptionLookup {
     // MARK: - Matching
 
     private static func titleScore(query: String, candidate: String) -> Int {
+        let queryForms = BookTitleMatching.rawForms(query)
+        let candidateForms = BookTitleMatching.rawForms(candidate)
+        guard let queryFull = queryForms.first, let candidateFull = candidateForms.first else { return 0 }
+
+        var best = normalizedTitleScore(query: queryFull, candidate: candidateFull)
+        for (queryIndex, queryForm) in queryForms.enumerated() {
+            for (candidateIndex, candidateForm) in candidateForms.enumerated()
+            where queryIndex > 0 || candidateIndex > 0 {
+                let raw = normalizedTitleScore(query: queryForm, candidate: candidateForm)
+                let adjusted: Int
+                switch raw {
+                case 100: adjusted = 90
+                case 95: adjusted = 85
+                default: adjusted = raw
+                }
+                best = max(best, adjusted)
+            }
+        }
+        return best
+    }
+
+    private static func normalizedTitleScore(query: String, candidate: String) -> Int {
         let queryNormalized = normalized(query)
         let candidateNormalized = normalized(candidate)
         guard !queryNormalized.isEmpty, !candidateNormalized.isEmpty else { return 0 }

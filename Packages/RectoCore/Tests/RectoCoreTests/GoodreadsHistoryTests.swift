@@ -181,6 +181,53 @@ struct GoodreadsHistoryTests {
         #expect(blueUpdate.rating == nil)
     }
 
+    @Test("Matcher strips trailing series and edition parentheses without cross-matching sequels")
+    func matchesSeriesParentheticalTitles() {
+        let housemaid = book(id: "housemaid", title: "The Housemaid", authors: "Freida McFadden")
+        let secret = book(id: "secret", title: "The Housemaid's Secret", authors: "Freida McFadden")
+        let dune = book(id: "dune", title: "Dune (Dune Chronicles, #1)", authors: "Frank Herbert")
+
+        let records = [
+            GoodreadsBookRecord(
+                title: "The Housemaid (The Housemaid, #1)",
+                author: "Freida McFadden",
+                rating: 4,
+                dateRead: "2026-01-07",
+                exclusiveShelf: "read"
+            ),
+            GoodreadsBookRecord(
+                title: "The Housemaid's Secret (The Housemaid, #2)",
+                author: "Freida McFadden",
+                rating: 5,
+                exclusiveShelf: "read"
+            ),
+            GoodreadsBookRecord(
+                title: "Dune (Dune Chronicles, #1)",
+                author: "Herbert, Frank",
+                rating: 5,
+                exclusiveShelf: "read"
+            ),
+        ]
+
+        let plan = GoodreadsHistoryPlanner.plan(records: records, books: [housemaid, secret, dune])
+
+        #expect(plan.updates.map(\.bookID) == ["housemaid", "secret", "dune"])
+        #expect(plan.updates.first?.status == .finished)
+        #expect(plan.updates.first?.rating == 4)
+        #expect(plan.updates.first?.dateRead == "2026-01-07")
+        #expect(plan.updates[1].rating == 5)
+        #expect(plan.unmatched.isEmpty)
+        #expect(plan.ambiguous.isEmpty)
+
+        // A standalone Goodreads title also matches a library title that
+        // carries its own series suffix.
+        let plainPlan = GoodreadsHistoryPlanner.plan(
+            records: [GoodreadsBookRecord(title: "Dune", author: "Frank Herbert", exclusiveShelf: "read")],
+            books: [dune]
+        )
+        #expect(plainPlan.updates.map(\.bookID) == ["dune"])
+    }
+
     @Test("Exporter emits a Goodreads-compatible CSV that round-trips through the parser")
     func exportRoundTrip() throws {
         let book = Book(
