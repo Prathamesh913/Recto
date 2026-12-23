@@ -23,6 +23,7 @@ struct SettingsView: View {
     @State private var storageBytes: Int64 = 0
     @State private var readingStats: ReadingStats = .empty
     @State private var placeholderCount = 0
+    @State private var selectedAppIcon: RectoAppIcon = .current
 
     var body: some View {
         ZStack {
@@ -33,6 +34,9 @@ struct SettingsView: View {
                     VStack(alignment: .leading, spacing: 24) {
                         readingSection
                         comfortSection
+                        if UIApplication.shared.supportsAlternateIcons {
+                            appIconSection
+                        }
                         readingHistorySection
                         readingStatsSection
                         storageSection
@@ -81,6 +85,9 @@ struct SettingsView: View {
         }
         .task(id: appModel.dataRevision) {
             await loadStats()
+        }
+        .onAppear {
+            selectedAppIcon = .current
         }
     }
 
@@ -262,6 +269,67 @@ struct SettingsView: View {
                 }
             }
         }
+    }
+
+    // MARK: App Icon
+
+    private var appIconSection: some View {
+        settingsSection("App Icon") {
+            HStack(spacing: 12) {
+                ForEach(RectoAppIcon.allCases) { option in
+                    let isSelected = selectedAppIcon == option
+                    Button {
+                        selectAppIcon(option)
+                    } label: {
+                        VStack(spacing: 8) {
+                            appIconPreview(option, isSelected: isSelected)
+                            HStack(spacing: 4) {
+                                if isSelected {
+                                    Image(systemName: "checkmark.circle.fill")
+                                        .font(.system(size: 12, weight: .semibold))
+                                        .foregroundStyle(RectoColors.accent)
+                                }
+                                Text(option.label)
+                                    .font(.system(size: 13, weight: isSelected ? .semibold : .regular))
+                                    .foregroundStyle(isSelected ? RectoColors.textPrimary : RectoColors.textSecondary)
+                                    .lineLimit(1)
+                                    .minimumScaleFactor(0.85)
+                            }
+                        }
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 14)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("\(option.accessibilityName) app icon")
+                    .accessibilityAddTraits(isSelected ? .isSelected : [])
+                }
+            }
+        }
+    }
+
+    private func appIconPreview(_ option: RectoAppIcon, isSelected: Bool) -> some View {
+        let size: CGFloat = 58
+        let cornerRadius: CGFloat = size * 0.2237
+        let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+        return Group {
+            if let image = option.previewImage {
+                Image(uiImage: image)
+                    .resizable()
+                    .interpolation(.high)
+                    .scaledToFill()
+            } else {
+                RectoColors.bgSubtle
+            }
+        }
+        .frame(width: size, height: size)
+        .clipShape(shape)
+        .overlay(
+            shape.strokeBorder(
+                isSelected ? RectoColors.accent : RectoColors.hairline,
+                lineWidth: isSelected ? 2 : 0.5
+            )
+        )
     }
 
     // MARK: Reading History
@@ -627,6 +695,26 @@ struct SettingsView: View {
     }
 
     @MainActor
+    private func selectAppIcon(_ option: RectoAppIcon) {
+        guard UIApplication.shared.supportsAlternateIcons else { return }
+        guard UIApplication.shared.alternateIconName != option.alternateIconName else {
+            selectedAppIcon = option
+            return
+        }
+        RectoHaptics.selection(enabled: appModel.defaults.hapticsEnabled)
+        UIApplication.shared.setAlternateIconName(option.alternateIconName) { error in
+            Task { @MainActor in
+                if let error {
+                    selectedAppIcon = .current
+                    appModel.showToast("Could not change app icon: \(error.localizedDescription)")
+                } else {
+                    selectedAppIcon = option
+                }
+            }
+        }
+    }
+
+    @MainActor
     private func exportBackup() {
         guard !isExportingBackup else { return }
         isExportingBackup = true
@@ -705,5 +793,63 @@ private struct SettingsOptionMenuRow<MenuContent: View>: View {
         .padding(.vertical, 12)
         .frame(minHeight: 52)
         .contentShape(Rectangle())
+    }
+}
+
+private enum RectoAppIcon: String, CaseIterable, Identifiable {
+    case terracottaCloth
+    case paperRibbon
+    case classic
+
+    var id: String { rawValue }
+
+    /// Matches `CFBundleAlternateIcons` keys in `Info.plist`; `nil` selects the
+    /// default primary icon (`AppIconTerracottaCloth`).
+    var alternateIconName: String? {
+        switch self {
+        case .terracottaCloth: return nil
+        case .paperRibbon: return "PaperRibbon"
+        case .classic: return "Classic"
+        }
+    }
+
+    var label: String {
+        switch self {
+        case .terracottaCloth: return "Terracotta"
+        case .paperRibbon: return "Paper"
+        case .classic: return "Classic"
+        }
+    }
+
+    var accessibilityName: String {
+        switch self {
+        case .terracottaCloth: return "Terracotta Cloth"
+        case .paperRibbon: return "Paper and Ribbon"
+        case .classic: return "Classic"
+        }
+    }
+
+    var previewResourceName: String {
+        switch self {
+        case .terracottaCloth: return "AppIconTerracottaCloth@3x"
+        case .paperRibbon: return "AppIconPaperRibbon@3x"
+        case .classic: return "AppIconClassic@3x"
+        }
+    }
+
+    var previewImage: UIImage? {
+        guard let url = Bundle.main.url(forResource: previewResourceName, withExtension: "png") else {
+            return nil
+        }
+        return UIImage(contentsOfFile: url.path)
+    }
+
+    @MainActor
+    static var current: RectoAppIcon {
+        switch UIApplication.shared.alternateIconName {
+        case "PaperRibbon": return .paperRibbon
+        case "Classic": return .classic
+        default: return .terracottaCloth
+        }
     }
 }

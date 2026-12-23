@@ -1,8 +1,17 @@
 version: 1
 bundleID: com.recto.reader.ios
-iconPath: Assets/Icon/RectoIcon-1024.png
+iconPath: Assets/Icon/AppIconTerracottaCloth-1024.png
 infoPath: Sources/Recto/Config/Info.plist
 resources:
+  - Assets/Icon/AppIconTerracottaCloth@2x.png
+  - Assets/Icon/AppIconTerracottaCloth@3x.png
+  - Assets/Icon/AppIconTerracottaCloth@2x~ipad.png
+  - Assets/Icon/AppIconPaperRibbon@2x.png
+  - Assets/Icon/AppIconPaperRibbon@3x.png
+  - Assets/Icon/AppIconPaperRibbon@2x~ipad.png
+  - Assets/Icon/AppIconClassic@2x.png
+  - Assets/Icon/AppIconClassic@3x.png
+  - Assets/Icon/AppIconClassic@2x~ipad.png
   - Assets/Fonts/Literata.ttf
   - Assets/Fonts/Literata-Italic.ttf
   - Assets/Fonts/Inter.ttf
