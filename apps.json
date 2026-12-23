@@ -12,16 +12,26 @@
       "bundleIdentifier": "com.recto.reader.ios",
       "developerName": "Prathamesh Jadhav",
       "subtitle": "Your books. Just the page.",
-      "localizedDescription": "Recto is a local-first, bring-your-own-EPUB reader for iOS. Import DRM-free EPUBs from Files or share sheets, organize large libraries with collections, tags, and FTS5 search, tune typography per book across four reading themes, highlight and annotate without limits, and export Markdown, JSON, or CSV. Your library stays on your device: no account, no storefront, no telemetry. If a book has no description, Recto automatically sends only its title to Open Library to fetch and save one locally; that is the only network request.",
+      "localizedDescription": "Recto is a local-first, bring-your-own-EPUB reader for iOS. Import DRM-free EPUBs from Files or share sheets, organize large libraries with collections, tags, smart rating/completion/review filters, bulk edit, and FTS5 search, tune typography per book across five reading themes, highlight and annotate without limits, and export Markdown, JSON, or CSV. E-Ink comfort controls include app-wide grayscale, a pure white/black theme, high-contrast text, volume-button page turns, keep-screen-awake and image rendering. Bring Goodreads history in or export it back out, keep unmatched to-read titles as attachable placeholders, and view local Reading Stats / Year in Review. Your library stays on your device: no account, no storefront, no telemetry. If a book has no description, Recto automatically sends only its title to Open Library to fetch and save one locally; that is the only network request.",
       "iconURL": "https://raw.githubusercontent.com/Prathamesh913/Recto-releases/main/icon.png",
       "tintColor": "BC432B",
       "category": "productivity",
-      "size": 32932358,
+      "size": 34377654,
       "appPermissions": {
         "entitlements": [],
         "privacy": {}
       },
       "versions": [
+        {
+          "version": "1.0.17",
+          "buildVersion": "18",
+          "date": "2026-12-23",
+          "localizedDescription": "Recto 1.0.17 (18) — E-Ink & Reading History. Adds default-on E-Ink Grayscale across the whole app, a pure white/black E-Ink reading theme, high-contrast text weight, volume-button page turns, keep-screen-awake, and image rendering options. Brings Goodreads history in and out: import a Goodreads library CSV to update matching books (status, rating, completed date, review, shelf tags), keep unmatched to-read titles as attachable want-to-read placeholders, and export a Goodreads/StoryGraph-compatible CSV. Adds smart Rating / Completed / Review filters and sorts, Index Select mode with bulk status/rating/collection/tag/export/delete actions, and local Reading Stats with Year in Review. No accounts, storefront or telemetry.",
+          "downloadURL": "https://github.com/Prathamesh913/Recto-releases/releases/download/v1.0.17-b18/Recto.ipa",
+          "size": 34377654,
+          "sha256": "478d3f6a394d137c3207c118fcdf9fdf4a59ec638ac2a317cae642757715539b",
+          "minOSVersion": "17.0"
+        },
         {
           "version": "1.0.16",
           "buildVersion": "17",
