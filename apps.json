@@ -12,16 +12,26 @@
       "bundleIdentifier": "com.recto.reader.ios",
       "developerName": "Prathamesh Jadhav",
       "subtitle": "Your books. Just the page.",
-      "localizedDescription": "Recto is a local-first, bring-your-own-EPUB reader for iOS. Import DRM-free EPUBs from Files or share sheets, organize large libraries with collections, tags, smart rating/completion/review filters, bulk edit, and FTS5 search, tune typography per book across five reading themes, highlight and annotate without limits, and export Markdown, JSON, or CSV. E-Ink comfort controls include app-wide grayscale, a pure white/black theme, high-contrast text, volume-button page turns, keep-screen-awake and image rendering. Bring Goodreads history in or export it back out, keep unmatched to-read titles as attachable placeholders, and view local Reading Stats / Year in Review. Your library stays on your device: no account, no storefront, no telemetry. If a book has no description, Recto automatically sends only its title to Open Library to fetch and save one locally; that is the only network request.",
+      "localizedDescription": "Recto is a local-first, bring-your-own-EPUB reader for iOS. Import DRM-free EPUBs from Files or share sheets, organize large libraries with collections, tags, smart rating/completion/review filters, bulk edit, and FTS5 search, tune typography per book across five reading themes, highlight and annotate without limits, and export Markdown, JSON, or CSV. E-Ink comfort controls include app-wide grayscale, a pure white/black theme, high-contrast text, volume-button page turns, keep-screen-awake and image rendering. Bring Goodreads history in or export it back out, keep unmatched to-read titles in a separate attachable Want to Read list, and view local Reading Stats / Year in Review. Your library stays on your device: no account, no storefront, no telemetry. If a book has no description, Recto automatically sends only its title to Open Library to fetch and save one locally; that is the only network request.",
       "iconURL": "https://raw.githubusercontent.com/Prathamesh913/Recto-releases/main/icon.png",
       "tintColor": "BC432B",
       "category": "productivity",
-      "size": 34350398,
+      "size": 34620918,
       "appPermissions": {
         "entitlements": [],
         "privacy": {}
       },
       "versions": [
+        {
+          "version": "1.0.20",
+          "buildVersion": "21",
+          "date": "2026-12-23",
+          "localizedDescription": "Recto 1.0.20 (21) — Separate Want to Read list. Unmatched Goodreads to-read placeholders no longer enter the Library, Reel, Index, scrubber or status counts; the Library is strictly imported EPUBs. Want to Read now lives in its own sheet, available from Library Add → Want to Read and Settings → Reading History → Want to Read List, with Attach EPUB and Remove actions. Attaching converts an entry into a real library book while preserving rating, review, history, tags and collections. Existing placeholders disappear from the Library automatically after updating.",
+          "downloadURL": "https://github.com/Prathamesh913/Recto-releases/releases/download/v1.0.20-b21/Recto.ipa",
+          "size": 34620918,
+          "sha256": "29d06ce3635f211e82573c52a7b97217ca41ec5877946ebec7b1412f0ea8e676",
+          "minOSVersion": "17.0"
+        },
         {
           "version": "1.0.19",
           "buildVersion": "20",
