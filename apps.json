@@ -12,16 +12,26 @@
       "bundleIdentifier": "com.recto.reader.ios",
       "developerName": "Prathamesh Jadhav",
       "subtitle": "Your books. Just the page.",
-      "localizedDescription": "Recto is a local-first, bring-your-own-EPUB reader for iOS. Import DRM-free EPUBs from Files or share sheets, organize large libraries with collections, tags, smart rating/completion/review filters, bulk edit, and FTS5 search, tune typography per book across five reading themes, highlight and annotate without limits, and export Markdown, JSON, or CSV. E-Ink comfort controls include app-wide grayscale, a pure white/black theme, high-contrast text, volume-button page turns, keep-screen-awake and image rendering. Bring Goodreads history in or export it back out, keep unmatched to-read titles in a separate attachable Want to Read list, and view local Reading Stats / Year in Review. Your library stays on your device: no account, no storefront, no telemetry. If a book has no description, Recto automatically sends only its title to Open Library to fetch and save one locally; that is the only network request.",
+      "localizedDescription": "Recto is a local-first, bring-your-own-EPUB reader for iOS. Import DRM-free EPUBs from Files or share sheets, organize large libraries with collections, tags, smart rating/completion/review filters, bulk edit, and FTS5 search, tune typography per book across five reading themes, highlight and annotate without limits, and export Markdown, JSON, or CSV. E-Ink comfort controls include app-wide grayscale, a pure white/black theme, high-contrast text, volume-button page turns, keep-screen-awake and image rendering. Bring Goodreads history in or export it back out, keep unmatched to-read titles in a separate attachable Reading List with Open Library covers, and view local Reading Stats / Year in Review. Your library stays on your device: no account, no storefront, no telemetry. If a book has no description, Recto automatically sends only its title to Open Library to fetch and save one locally; that is the only network request.",
       "iconURL": "https://raw.githubusercontent.com/Prathamesh913/Recto-releases/main/icon.png",
       "tintColor": "BC432B",
       "category": "productivity",
-      "size": 34620918,
+      "size": 34631086,
       "appPermissions": {
         "entitlements": [],
         "privacy": {}
       },
       "versions": [
+        {
+          "version": "1.0.21",
+          "buildVersion": "22",
+          "date": "2026-12-23",
+          "localizedDescription": "Recto 1.0.21 (22) — Reading List polish. Renamed the separate want-to-read collection to Reading List and fixed the literal interpolation text in the Library Add menu. Redesigned its sheet to match the rest of Recto with the standard sheet header, compact rows, subtle paperclip attach action, tap-to-attach, rating preview and Remove context action. Missing covers are fetched lazily from the free keyless Open Library Covers API using conservative title/author matching, cached locally, and preserved when attaching an EPUB or refreshing a Goodreads import; typographic fallback covers remain until a cover loads.",
+          "downloadURL": "https://github.com/Prathamesh913/Recto-releases/releases/download/v1.0.21-b22/Recto.ipa",
+          "size": 34631086,
+          "sha256": "b4584518561732e31fc345c4d251f1cfa253143cafddfd517595cfd6b85a4a15",
+          "minOSVersion": "17.0"
+        },
         {
           "version": "1.0.20",
           "buildVersion": "21",
