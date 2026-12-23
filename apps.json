@@ -16,12 +16,22 @@
       "iconURL": "https://raw.githubusercontent.com/Prathamesh913/Recto-releases/main/icon.png",
       "tintColor": "BC432B",
       "category": "productivity",
-      "size": 34377654,
+      "size": 34375718,
       "appPermissions": {
         "entitlements": [],
         "privacy": {}
       },
       "versions": [
+        {
+          "version": "1.0.18",
+          "buildVersion": "19",
+          "date": "2026-12-23",
+          "localizedDescription": "Recto 1.0.18 (19) — Three targeted fixes. Volume-down now turns pages reliably: the reader tracks successive hardware volume changes instead of resetting system volume after every press, and still restores your original volume on exit. Settings option rows no longer float or jitter over neighbouring rows while scrolling on iOS 26 — Image Rendering, Tap Zones and Smart Launch now use native action-sheet pickers instead of SwiftUI Menu labels. Goodreads CSV import now accepts decimal ratings (4.0/5.0), refreshes the library when new want-to-read placeholders are created, separates its file picker from backup import, and waits for the picker to dismiss before showing the summary alert.",
+          "downloadURL": "https://github.com/Prathamesh913/Recto-releases/releases/download/v1.0.18-b19/Recto.ipa",
+          "size": 34375718,
+          "sha256": "254eb8ddf7b5f67f27eb7faabac4472c1ffbec00f90e4cd401ce23a2d90935cc",
+          "minOSVersion": "17.0"
+        },
         {
           "version": "1.0.17",
           "buildVersion": "18",
