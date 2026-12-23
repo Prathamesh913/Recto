@@ -20,7 +20,22 @@ uses the FlareStore/AltStore route instead:
 
 - Toolchain upgraded to xtool 1.26.0 with slim SDK `epoch=4,darwinTools=1.1.0,oam=1.4.1`.
 - `xtool dev build -c release --ipa` passed with zero warnings and produced a
-  33.02 MB unsigned `Recto.ipa` (version 1.0.22, build 23).
+  33.28 MB unsigned `Recto.ipa` (version 1.0.23, build 24).
+- Published **v1.0.23 (24)** to `Prathamesh913/Recto` — **Reading Activity &
+  Daily Goal**:
+  - Added local foreground reading sessions: time read, estimated words from
+    accepted forward page progress, sessions, daily reading streaks, Last 30
+    days strip, monthly reading-time chart, and per-book Time read in Folio
+    Details (migration `v6_reading_activity`).
+  - Added the optional **Daily Reading Goal** in Settings, activity cards and
+    Reading Activity rows in Year in Review, and backup manifest schema v2 with
+    v1-compatible decoding plus idempotent session merge.
+  - Fixed the want-to-read placeholder count in Reading Stats.
+  - `RectoCore` (76) and `RectoData` (10) tests pass; debug build zero warnings.
+  - Release SHA-256: `9a9e070979942dd2bbb9e37db97b99bf2ccc0421fe138e991c228210724c2375`;
+    FlareStore feed size and digest verified against the release asset.
+- Previous release: **v1.0.22 (23)**, 33.02 MB, reading-list cover fixes;
+  `xtool dev build -c release --ipa` passed with zero warnings.
 - Published **v1.0.22 (23)** to `Prathamesh913/Recto` — **Reading
   List cover loading fix**:
   - Moved cover loading out of per-row `.task` modifiers into the
@@ -51,24 +66,3 @@ Installing via FlareStore signs the IPA on-device; the final interactive pass
 (on-device reading, gestures, WebKit CSS paint timing, volume controls,
 Photos picker, share sheet, install/launch) remains outstanding and is called
 out in the README rather than claimed as verified.
-
-## Unreleased source after 1.0.22 (23)
-
-Reading activity tracking is implemented in the source tree and not yet
-published as an IPA:
-
-- `RectoCore`: immutable `ReadingSession` model, pure `ReadingActivityTracker`
-  state machine (10 s minimum session, 180 s idle cap, bounded forward
-  progression for words, jumps/backwards ignored), `DailyReadingGoal`, duration
-  formatters, and extended `ReadingStats`/`ReadingStatsCalculator` for time,
-  words, sessions, daily streaks, 30-day and monthly reading-time series.
-- `RectoData`: migration `v6_reading_activity` (`reading_sessions` with
-  `ON DELETE CASCADE`), repository persistence/aggregates, backup manifest
-  schema v2 with v1-compatible decoding and idempotent session merge.
-- App: reader foreground lifecycle tracking via `ReaderView` scene phase and
-  `ReaderViewModel` save queue; Year in Review activity cards/charts and
-  30-day strip; Daily Reading Goal in Settings; per-book Time read in Folio
-  Details; Settings reading stats rows.
-- Verified on the Linux host: `RectoCore` 76 tests pass, `RectoData` 10 tests
-  pass, and `xtool dev build` completes with zero warnings. Interactive
-  reader/device verification remains for the user.
