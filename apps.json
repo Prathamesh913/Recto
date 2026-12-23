@@ -16,12 +16,22 @@
       "iconURL": "https://raw.githubusercontent.com/Prathamesh913/Recto/main/icon.png",
       "tintColor": "BC432B",
       "category": "productivity",
-      "size": 34628950,
+      "size": 34891334,
       "appPermissions": {
         "entitlements": [],
         "privacy": {}
       },
       "versions": [
+        {
+          "version": "1.0.23",
+          "buildVersion": "24",
+          "date": "2026-12-23",
+          "localizedDescription": "Recto 1.0.23 (24) — Reading Activity & Daily Goal. Recto now tracks your reading locally: time read, sessions, estimated words read from page progress, daily reading streaks, a Last 30 days strip, and monthly reading-time charts in Reading Stats / Year in Review. Set an optional Daily Reading Goal (Off or 10–60 minutes) in Settings, and see Time read per book in Folio Details. Activity is stored only on your device, removed with a deleted book, and included in backups (schema v2 stays compatible with older v1 backups). Also fixes the want-to-read placeholder count in Reading Stats.",
+          "downloadURL": "https://github.com/Prathamesh913/Recto/releases/download/v1.0.23-b24/Recto.ipa",
+          "size": 34891334,
+          "sha256": "9a9e070979942dd2bbb9e37db97b99bf2ccc0421fe138e991c228210724c2375",
+          "minOSVersion": "17.0"
+        },
         {
           "version": "1.0.22",
           "buildVersion": "23",
