@@ -16,12 +16,22 @@
       "iconURL": "https://raw.githubusercontent.com/Prathamesh913/Recto/main/icon.png",
       "tintColor": "BC432B",
       "category": "productivity",
-      "size": 37517032,
+      "size": 37649600,
       "appPermissions": {
         "entitlements": [],
         "privacy": {}
       },
       "versions": [
+        {
+          "version": "1.0.25",
+          "buildVersion": "26",
+          "date": "2026-12-24",
+          "localizedDescription": "Recto 1.0.25 (26) — App Themes. Choose a color theme below App Icon in Settings: Terracotta (default), Lime, Signal or Orbital. Each includes curated light and dark palettes, redesigns Library, Notes, Settings, sheets, controls and system chrome, persists across launches, and keeps your Settings scroll position while switching. Reading page themes stay separate under Default Typography. Tip: turn off E-Ink Grayscale to see the themes in color. Also includes alternate app icons and the Goodreads title-matching fix from 1.0.24.",
+          "downloadURL": "https://github.com/Prathamesh913/Recto/releases/download/v1.0.25-b26/Recto.ipa",
+          "size": 37649600,
+          "sha256": "2c46b521cd200c6088a0e6f7cef330492e78a32683ddd892910e5ecb08daccb5",
+          "minOSVersion": "17.0"
+        },
         {
           "version": "1.0.24",
           "buildVersion": "25",
