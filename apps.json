@@ -16,12 +16,22 @@
       "iconURL": "https://raw.githubusercontent.com/Prathamesh913/Recto/main/icon.png",
       "tintColor": "BC432B",
       "category": "productivity",
-      "size": 37963352,
+      "size": 38168264,
       "appPermissions": {
         "entitlements": [],
         "privacy": {}
       },
       "versions": [
+        {
+          "version": "1.0.29",
+          "buildVersion": "30",
+          "date": "2026-12-24",
+          "localizedDescription": "Recto 1.0.29 (30) — Page Curl & Native Tab Bar. Paginated page turns now use an Apple Books-style page curl over Readium: tap zones, volume buttons and horizontal swipes curl between pages while scroll mode stays native and Reduce Motion skips the curl. Root navigation now uses the system Liquid Glass tab bar with icon-only Library, Notes and Settings tabs, VoiceOver labels, and a detached circular + at the trailing edge that opens the Add sheet for EPUB import, Kindle highlights, Goodreads history, Reading List and collections. Pick My Next Read moves back beside the Library scrubber so the dice stays available. Core 85 and Data 10 tests pass.",
+          "downloadURL": "https://github.com/Prathamesh913/Recto/releases/download/v1.0.29-b30/Recto.ipa",
+          "size": 38168264,
+          "sha256": "2929ac070057facda6361216bfe5e56c0b604c19674351f06a2e91819c21ed31",
+          "minOSVersion": "17.0"
+        },
         {
           "version": "1.0.28",
           "buildVersion": "29",
