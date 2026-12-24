@@ -11,6 +11,7 @@ enum LibrarySheet: Identifiable {
     case search
     case index
     case readingList
+    case diceResult(Book)
 
     var id: String {
         switch self {
@@ -21,6 +22,7 @@ enum LibrarySheet: Identifiable {
         case .search: return "search"
         case .index: return "index"
         case .readingList: return "reading-list"
+        case let .diceResult(book): return "dice-result-\(book.id)"
         }
     }
 }
@@ -40,6 +42,11 @@ struct LibraryView: View {
     @State private var descriptionLookups: [String: BookDescriptionLookupState] = [:]
     @State private var goodreadsPicker = CopyDocumentPicker()
     @State private var isImportingGoodreads = false
+    @State private var rollingBookID: String?
+    @State private var isDiceBusy = false
+    @State private var diceRollTask: Task<Void, Never>?
+    @State private var pendingDiceOpenBook: Book?
+    @State private var pendingDiceRollAfterDismiss = false
     private let descriptionLookupMemory = BookDescriptionLookupMemory()
     private enum TopBarControl: Hashable {
         case search
@@ -82,6 +89,19 @@ struct LibraryView: View {
             guard let newValue, !isSheetPresented, restoreFocusAfterSheetID == newValue else { return }
             restoreFocusAfterSheetID = nil
             accessibleFocusedBookID = newValue
+        }
+        .onChange(of: appModel.selectedRootTab) { _, tab in
+            if tab != .library {
+                cancelDiceRollIfNeeded()
+            }
+        }
+        .onChange(of: activeSheet?.id) { _, sheetID in
+            if sheetID != nil {
+                cancelDiceRollIfNeeded()
+            }
+        }
+        .onDisappear {
+            cancelDiceRollIfNeeded()
         }
         .sheet(item: $activeSheet, onDismiss: handleSheetDismissed) { sheet in
             Group {
@@ -126,6 +146,22 @@ struct LibraryView: View {
                     .presentationDragIndicator(.visible)
                     .presentationCornerRadius(26)
                     .presentationBackground(RectoColors.bgPrimary)
+            case let .diceResult(book):
+                LibraryDiceResultSheet(
+                    book: book,
+                    onStart: {
+                        pendingDiceOpenBook = book
+                        activeSheet = nil
+                    },
+                    onPickAnother: {
+                        pendingDiceRollAfterDismiss = true
+                        activeSheet = nil
+                    }
+                )
+                .presentationDetents([.fraction(0.72), .large])
+                .presentationDragIndicator(.visible)
+                .presentationCornerRadius(26)
+                .presentationBackground(RectoColors.bgPrimary)
                 }
             }
             .rectoAppGrayscale()
@@ -535,6 +571,8 @@ struct LibraryView: View {
         LibraryReelScrubber(
             books: viewModel.books,
             focusedBookID: focusedBook?.id,
+            rollingBookID: rollingBookID,
+            isDiceBusy: isDiceBusy,
             progressProvider: { viewModel.progress(for: $0) },
             coverURLProvider: { appModel.container.fileStore.coverURL(for: $0) },
             hapticsEnabled: appModel.defaults.hapticsEnabled,
@@ -543,6 +581,9 @@ struct LibraryView: View {
             },
             onIndex: {
                 activeSheet = .index
+            },
+            onDice: {
+                startDiceRoll()
             }
         )
     }
@@ -565,6 +606,22 @@ struct LibraryView: View {
     /// cover after choosing a Search/Index result, otherwise the top-bar
     /// control that opened the sheet when there was one.
     private func handleSheetDismissed() {
+        if let book = pendingDiceOpenBook {
+            pendingDiceOpenBook = nil
+            restoreFocusAfterSheetID = nil
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
+                appModel.openBook(book)
+            }
+            return
+        }
+        if pendingDiceRollAfterDismiss {
+            pendingDiceRollAfterDismiss = false
+            restoreFocusAfterSheetID = nil
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
+                startDiceRoll()
+            }
+            return
+        }
         if let pending = restoreFocusAfterSheetID {
             sheetOpenerControl = nil
             guard focusedBookID == pending else { return }
@@ -658,6 +715,102 @@ struct LibraryView: View {
                 }
             }
         }
+    }
+
+    // MARK: Dice roll
+
+    @MainActor
+    private func startDiceRoll() {
+        guard diceRollTask == nil else { return }
+        diceRollTask = Task { @MainActor in
+            let haptics = DiceRollHaptics()
+            await performDiceRoll(haptics: haptics)
+            withAnimation(reduceMotion ? nil : .easeOut(duration: 0.16)) {
+                rollingBookID = nil
+            }
+            isDiceBusy = false
+            diceRollTask = nil
+        }
+    }
+
+    private func cancelDiceRollIfNeeded() {
+        diceRollTask?.cancel()
+    }
+
+    @MainActor
+    private func performDiceRoll(haptics: DiceRollHaptics) async {
+        let libraryBooks = viewModel.allBooks
+        guard libraryBooks.contains(where: { $0.status == .unread && !$0.isPlaceholderEntry }) else {
+            appModel.showToast("No unread books to pick.")
+            return
+        }
+        isDiceBusy = true
+        if viewModel.hasActiveFilters {
+            viewModel.clearFilters()
+            await viewModel.reload(container: appModel.container)
+            syncFocusAfterReload()
+        }
+        if Task.isCancelled { return }
+
+        let books = viewModel.books
+        var generator = SystemRandomNumberGenerator()
+        guard let plan = BookDiceRollPlanner.plan(books: books, using: &generator) else {
+            appModel.showToast("No unread books to pick.")
+            return
+        }
+        let booksByID = Dictionary(uniqueKeysWithValues: books.map { ($0.id, $0) })
+        guard let target = booksByID[plan.targetID] else { return }
+
+        let coverURLs = plan.steps.compactMap { id in
+            booksByID[id].flatMap { appModel.container.fileStore.coverURL(for: $0) }
+        }
+        await CoverImageCache.shared.prewarm(urls: coverURLs)
+        if Task.isCancelled { return }
+
+        if reduceMotion || plan.steps.count <= 1 {
+            focus(book: target, animated: false)
+            presentDiceResult(target)
+            return
+        }
+
+        let hapticsEnabled = appModel.defaults.hapticsEnabled
+        haptics.begin(enabled: hapticsEnabled)
+        let previewSteps = Array(plan.steps.dropLast())
+        for (index, id) in previewSteps.enumerated() {
+            if Task.isCancelled { return }
+            withAnimation(.easeOut(duration: 0.14)) {
+                rollingBookID = id
+            }
+            haptics.tick(enabled: hapticsEnabled)
+            let delay = BookDiceRollTiming.stepDelay(
+                afterStep: index,
+                totalSteps: previewSteps.count
+            )
+            try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
+        }
+        if Task.isCancelled { return }
+
+        withAnimation(.easeOut(duration: 0.16)) {
+            rollingBookID = target.id
+        }
+        haptics.tick(enabled: hapticsEnabled)
+        try? await Task.sleep(nanoseconds: 180_000_000)
+        if Task.isCancelled { return }
+
+        withAnimation(.easeOut(duration: 0.18)) {
+            rollingBookID = nil
+        }
+        focus(book: target, animated: true)
+        haptics.land(enabled: hapticsEnabled)
+        try? await Task.sleep(nanoseconds: 300_000_000)
+        if Task.isCancelled { return }
+        presentDiceResult(target)
+    }
+
+    @MainActor
+    private func presentDiceResult(_ book: Book) {
+        restoreFocusAfterSheetID = book.id
+        activeSheet = .diceResult(book)
     }
 
     // MARK: Menus

@@ -772,16 +772,44 @@ final class ScrubHapticEngine {
     }
 }
 
+final class DiceRollHaptics {
+    private let selection = UISelectionFeedbackGenerator()
+    private let startImpact = UIImpactFeedbackGenerator(style: .soft)
+    private let landImpact = UIImpactFeedbackGenerator(style: .medium)
+
+    func begin(enabled: Bool) {
+        guard enabled else { return }
+        startImpact.prepare()
+        selection.prepare()
+        startImpact.impactOccurred(intensity: 0.45)
+    }
+
+    func tick(enabled: Bool) {
+        guard enabled else { return }
+        selection.selectionChanged()
+        selection.prepare()
+    }
+
+    func land(enabled: Bool) {
+        guard enabled else { return }
+        landImpact.prepare()
+        landImpact.impactOccurred(intensity: 0.78)
+    }
+}
+
 // MARK: - Bottom scrubber + preview
 
 struct LibraryReelScrubber: View {
     let books: [Book]
     let focusedBookID: String?
+    let rollingBookID: String?
+    let isDiceBusy: Bool
     let progressProvider: (Book) -> Double
     let coverURLProvider: (Book) -> URL?
     let hapticsEnabled: Bool
     let onSelect: (Book) -> Void
     let onIndex: () -> Void
+    let onDice: () -> Void
 
     @State private var isScrubbing = false
     @State private var targetIndex: Int?
@@ -794,11 +822,24 @@ struct LibraryReelScrubber: View {
         min(max(scaledIndexButtonWidth, 82), 148)
     }
 
+    private static let diceButtonWidth: CGFloat = 44
+    private static let controlSpacing: CGFloat = 8
     private static let previewWidth: CGFloat = 216
 
     private var focusedIndex: Int? {
         guard let focusedBookID else { return nil }
         return books.firstIndex { $0.id == focusedBookID }
+    }
+
+    private var rollingIndex: Int? {
+        guard let rollingBookID else { return nil }
+        return books.firstIndex { $0.id == rollingBookID }
+    }
+
+    /// While scrubbing this is the thumb target; during a dice roll it is the
+    /// random book currently shown by the floating preview card.
+    private var previewIndex: Int? {
+        isScrubbing ? targetIndex : rollingIndex
     }
 
     private var accessibilityValueText: String {
@@ -810,9 +851,14 @@ struct LibraryReelScrubber: View {
 
     var body: some View {
         GeometryReader { geo in
-            let trackWidth = max(1, geo.size.width - indexButtonWidth - 12)
-            HStack(spacing: 12) {
+            let spacing = Self.controlSpacing
+            let trackWidth = max(
+                1,
+                geo.size.width - indexButtonWidth - Self.diceButtonWidth - spacing * 2
+            )
+            HStack(spacing: spacing) {
                 timeline(trackWidth: trackWidth)
+                diceButton
                 indexButton
             }
             .frame(height: 44)
@@ -840,16 +886,19 @@ struct LibraryReelScrubber: View {
                 return 1.5 + fraction * usable
             }
 
+            let activePreviewIndex = previewIndex
+            let isPreviewing = activePreviewIndex != nil
+
             for (index, book) in books.enumerated() {
                 let x = tickX(for: index)
-                let isTarget = isScrubbing && targetIndex == index
+                let isTarget = isPreviewing && activePreviewIndex == index
                 let isFocused = focusedIndex == index
                 var width: CGFloat = 2
                 var height: CGFloat = 6
                 var opacity: Double = 0.42
                 var color = LibraryShelf.color(for: book.status)
 
-                if isScrubbing {
+                if isPreviewing {
                     if isTarget {
                         width = 2.5
                         height = 16
@@ -872,8 +921,8 @@ struct LibraryReelScrubber: View {
                 context.fill(Path(roundedRect: rect, cornerRadius: 1.25), with: .color(color.opacity(opacity)))
             }
 
-            if isScrubbing, let targetIndex, books.indices.contains(targetIndex) {
-                let x = tickX(for: targetIndex)
+            if let activePreviewIndex, books.indices.contains(activePreviewIndex) {
+                let x = tickX(for: activePreviewIndex)
                 let rect = CGRect(x: x - 1.5, y: centerY - 12, width: 3, height: 24)
                 context.fill(Path(roundedRect: rect, cornerRadius: 1.5), with: .color(RectoColors.accent))
             }
@@ -881,12 +930,13 @@ struct LibraryReelScrubber: View {
         .frame(width: trackWidth, height: 44)
         .contentShape(Rectangle())
         .gesture(scrubGesture(trackWidth: trackWidth))
+        .allowsHitTesting(!isDiceBusy)
         .accessibilityElement()
         .accessibilityLabel("Scrub through books")
         .accessibilityValue(accessibilityValueText)
         .accessibilityHint("Swipe up or down to change the selected book")
         .accessibilityAdjustableAction { direction in
-            guard let focusedIndex else { return }
+            guard !isDiceBusy, let focusedIndex else { return }
             let next: Int
             switch direction {
             case .increment:
@@ -900,6 +950,24 @@ struct LibraryReelScrubber: View {
                 onSelect(books[next])
             }
         }
+    }
+
+    private var diceButton: some View {
+        Button(action: onDice) {
+            Image(systemName: "die.face.5.fill")
+                .font(.system(size: 16, weight: .semibold))
+                .foregroundStyle(RectoColors.onAccent)
+                .frame(width: 36, height: 36)
+                .background(RectoColors.accent, in: Circle())
+                .shadow(color: Color.black.opacity(0.10), radius: 8, x: 0, y: 5)
+                .frame(width: Self.diceButtonWidth, height: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(RectoTactileButtonStyle(reduceMotion: reduceMotion))
+        .disabled(isDiceBusy)
+        .opacity(isDiceBusy ? 0.6 : 1)
+        .accessibilityLabel(isDiceBusy ? "Rolling through books" : "Pick a random unread book")
+        .accessibilityHint("Rolls through your library and lands on an Up next book.")
     }
 
     private var indexButton: some View {
@@ -924,9 +992,9 @@ struct LibraryReelScrubber: View {
 
     @ViewBuilder
     private func previewOverlay(trackWidth: CGFloat, totalWidth: CGFloat) -> some View {
-        if isScrubbing, let targetIndex, books.indices.contains(targetIndex) {
-            let book = books[targetIndex]
-            let fraction = books.count > 1 ? CGFloat(targetIndex) / CGFloat(books.count - 1) : 0.5
+        if let previewIndex, books.indices.contains(previewIndex) {
+            let book = books[previewIndex]
+            let fraction = books.count > 1 ? CGFloat(previewIndex) / CGFloat(books.count - 1) : 0.5
             let usable = max(trackWidth - 3, 0.001)
             let thumbX = 1.5 + fraction * usable
             let edgeInset: CGFloat = 6

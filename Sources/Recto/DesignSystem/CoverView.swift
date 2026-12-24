@@ -15,10 +15,40 @@ final class CoverImageCache {
     }
 
     func thumbnail(for url: URL, maxPixel: Int = 900) -> UIImage? {
-        let key = "\(url.path)|\(maxPixel)" as NSString
+        let key = Self.cacheKey(for: url, maxPixel: maxPixel) as NSString
         if let cached = cache.object(forKey: key) {
             return cached
         }
+        guard let image = Self.decodeThumbnail(from: url, maxPixel: maxPixel) else { return nil }
+        cache.setObject(image, forKey: key)
+        return image
+    }
+
+    /// Decodes book covers off the main thread before a dice roll so the
+    /// scrubber preview card never stalls on synchronous image loading.
+    func prewarm(urls: [URL], maxPixel: Int = 900) async {
+        let uniqueURLs = Set(urls)
+        let missing = uniqueURLs.filter {
+            cache.object(forKey: Self.cacheKey(for: $0, maxPixel: maxPixel) as NSString) == nil
+        }
+        guard !missing.isEmpty else { return }
+        let urlsToDecode = Array(missing)
+        let decoded: [(String, UIImage)] = await Task.detached(priority: .userInitiated) {
+            urlsToDecode.compactMap { url in
+                guard let image = Self.decodeThumbnail(from: url, maxPixel: maxPixel) else { return nil }
+                return (Self.cacheKey(for: url, maxPixel: maxPixel), image)
+            }
+        }.value
+        for (key, image) in decoded {
+            cache.setObject(image, forKey: key as NSString)
+        }
+    }
+
+    private nonisolated static func cacheKey(for url: URL, maxPixel: Int) -> String {
+        "\(url.path)|\(maxPixel)"
+    }
+
+    private nonisolated static func decodeThumbnail(from url: URL, maxPixel: Int) -> UIImage? {
         guard
             let source = CGImageSourceCreateWithURL(url as CFURL, nil)
         else { return nil }
@@ -31,13 +61,9 @@ final class CoverImageCache {
         guard
             let cgImage = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary)
         else {
-            let fallback = UIImage(contentsOfFile: url.path)
-            if let fallback { cache.setObject(fallback, forKey: key) }
-            return fallback
+            return UIImage(contentsOfFile: url.path)
         }
-        let image = UIImage(cgImage: cgImage)
-        cache.setObject(image, forKey: key)
-        return image
+        return UIImage(cgImage: cgImage)
     }
 
     func invalidate() {
