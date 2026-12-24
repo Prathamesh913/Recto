@@ -16,12 +16,22 @@
       "iconURL": "https://raw.githubusercontent.com/Prathamesh913/Recto/main/icon.png",
       "tintColor": "BC432B",
       "category": "productivity",
-      "size": 37649600,
+      "size": 37546456,
       "appPermissions": {
         "entitlements": [],
         "privacy": {}
       },
       "versions": [
+        {
+          "version": "1.0.26",
+          "buildVersion": "27",
+          "date": "2026-12-24",
+          "localizedDescription": "Recto 1.0.26 (27) — Library & Editing Polish. Larger cover on the Library Reel; status tabs no longer show counts and use a native segmented picker so the selected tab is clear in light and dark mode; Index and Select Books now include search by title, author or series; Select Books moves bulk actions into a tidy Actions / Export / Delete bar and hides it until books are selected; Edit Details uses a native iOS Form with group-style rows, native text fields, segmented status picker, switches for collections and multiline review and description fields. All app themes apply across the updated screens.",
+          "downloadURL": "https://github.com/Prathamesh913/Recto/releases/download/v1.0.26-b27/Recto.ipa",
+          "size": 37546456,
+          "sha256": "efdb143003be56c65428f8d2380c8bfe233b3a23a703a1c9af3cee96482dfa30",
+          "minOSVersion": "17.0"
+        },
         {
           "version": "1.0.25",
           "buildVersion": "26",
