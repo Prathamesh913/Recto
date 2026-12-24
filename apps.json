@@ -16,12 +16,22 @@
       "iconURL": "https://raw.githubusercontent.com/Prathamesh913/Recto/main/icon.png",
       "tintColor": "BC432B",
       "category": "productivity",
-      "size": 38168264,
+      "size": 38091503,
       "appPermissions": {
         "entitlements": [],
         "privacy": {}
       },
       "versions": [
+        {
+          "version": "1.0.30",
+          "buildVersion": "31",
+          "date": "2026-12-24",
+          "localizedDescription": "Recto 1.0.30 (31) — Comics, Manga & Manhwa, plus Library polish. Import DRM-free CBZ comic archives alongside EPUBs from Files, Open In, share sheet or folders. Read comics, manga and manhwa page by page with metadata and covers from ComicInfo.xml (title, series, writer, summary, cover page and right-to-left manga progression), while CBZ files are recognized as their own format in book details, backups and Reading List attachments. CBR and CB7 are not supported yet; convert them to CBZ first. The Library top bar now puts the Pick My Next Read dice where the redundant add button used to be, the scrubber returns to timeline and Index, and Your Next Read places Pick Another on the left and Start Reading as the primary action on the right. Core 89 and Data 11 tests pass.",
+          "downloadURL": "https://github.com/Prathamesh913/Recto/releases/download/v1.0.30-b31/Recto.ipa",
+          "size": 38091503,
+          "sha256": "eb510b416353474582077a10c246277d9ee9b570b413d34646ffdf4583d500fc",
+          "minOSVersion": "17.0"
+        },
         {
           "version": "1.0.29",
           "buildVersion": "30",
