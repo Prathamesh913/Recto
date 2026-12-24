@@ -459,7 +459,7 @@ struct SettingsView: View {
             }
             .buttonStyle(.plain)
 
-            Text("Import a Goodreads export CSV to update matching books and save unmatched to-read titles in a separate Reading List — they don’t enter your EPUB Library until you attach an EPUB. Export writes your status, rating, completed date, review and shelf tags as a Goodreads-compatible CSV for Goodreads or StoryGraph.")
+            Text("Import a Goodreads export CSV to update matching books and save unmatched to-read titles in a separate Reading List — they don’t enter your book library until you attach an EPUB or CBZ. Export writes your status, rating, completed date, review and shelf tags as a Goodreads-compatible CSV for Goodreads or StoryGraph.")
                 .font(.footnote)
                 .foregroundStyle(RectoColors.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -531,7 +531,7 @@ struct SettingsView: View {
         settingsSection("Library & Storage") {
             statRow(icon: "books.vertical", label: "Books in library", value: "\(bookCount)")
             statRow(icon: "highlighter", label: "Highlights & notes", value: "\(annotationCount)")
-            statRow(icon: "internaldrive", label: "EPUB storage used", value: RectoFormatting.byteCount(storageBytes))
+            statRow(icon: "internaldrive", label: "Book storage used", value: RectoFormatting.byteCount(storageBytes))
         }
     }
 
@@ -541,8 +541,8 @@ struct SettingsView: View {
         settingsSection("Backup") {
             toggleRow(
                 icon: "doc.zipper",
-                title: "Include EPUB files",
-                subtitle: "Larger archive for full recovery.",
+                title: "Include book files",
+                subtitle: "Larger archive with EPUB and CBZ files for full recovery.",
                 isOn: $includeEPUBFiles
             )
 

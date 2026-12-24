@@ -104,7 +104,7 @@ final class AppModel {
         guard !book.isPlaceholderEntry else {
             alert = RectoAlert(
                 title: "Want to read placeholder",
-                message: "Attach an EPUB to \(book.title) from the Library before opening it."
+                message: "Attach an EPUB or CBZ to \(book.title) from the Library before opening it."
             )
             return
         }
@@ -282,7 +282,7 @@ final class AppModel {
             if outcome.matchedBooks == 0 && placeholdersChanged == 0 {
                 alert = RectoAlert(
                     title: "No matching books",
-                    message: "None of the \(outcome.totalRecords) Goodreads \(outcome.totalRecords == 1 ? "row" : "rows") matched a book in your library. Import the EPUBs first, then try again."
+                    message: "None of the \(outcome.totalRecords) Goodreads \(outcome.totalRecords == 1 ? "row" : "rows") matched a book in your library. Import your books first, then try again."
                 )
                 return
             }
@@ -298,7 +298,7 @@ final class AppModel {
                 parts.append("Everything matched was already up to date.")
             }
             if outcome.placeholdersAdded > 0 {
-                parts.append("Added \(outcome.placeholdersAdded) \(outcome.placeholdersAdded == 1 ? "title" : "titles") to Reading List — attach an EPUB when ready.")
+                parts.append("Added \(outcome.placeholdersAdded) \(outcome.placeholdersAdded == 1 ? "title" : "titles") to Reading List — attach a book file when ready.")
             }
             if outcome.placeholdersUpdated > 0 {
                 parts.append("Refreshed \(outcome.placeholdersUpdated) \(outcome.placeholdersUpdated == 1 ? "title" : "titles") in Reading List.")
@@ -424,13 +424,13 @@ final class AppModel {
 
     // MARK: Placeholder attachment
 
-    /// Attaches an EPUB to a Goodreads want-to-read placeholder, converting it
-    /// into a readable library book while preserving imported history, tags
-    /// and collection memberships.
-    func attachEPUB(to placeholder: Book, from url: URL) async {
+    /// Attaches an EPUB or CBZ to a Goodreads want-to-read placeholder,
+    /// converting it into a readable library book while preserving imported
+    /// history, tags and collection memberships.
+    func attachBook(to placeholder: Book, from url: URL) async {
         guard placeholder.isPlaceholderEntry, !importing else { return }
         importing = true
-        importStatus = "Attaching EPUB…"
+        importStatus = "Attaching book…"
         defer {
             importing = false
             importStatus = nil
@@ -444,13 +444,13 @@ final class AppModel {
         if let imported = outcome.imported.first {
             let merged = await mergePlaceholder(placeholder, into: imported)
             bumpDataRevision()
-            showToast("Attached EPUB to \(merged?.title ?? imported.title).")
+            showToast("Attached \(imported.format.label) to \(merged?.title ?? imported.title).")
         } else if let duplicate = outcome.duplicates.first {
             let merged = await mergePlaceholder(placeholder, into: duplicate)
             bumpDataRevision()
             showToast("Merged history into \(merged?.title ?? duplicate.title).")
         } else if let issue = outcome.issues.first {
-            alert = RectoAlert(title: "Could not attach EPUB", message: issue.message)
+            alert = RectoAlert(title: "Could not attach book", message: issue.message)
         } else {
             showToast("Nothing to import.")
         }
@@ -633,7 +633,7 @@ final class AppModel {
                 parts.append("\(result.progressConflicts) \(result.progressConflicts == 1 ? "book" : "books") kept the reading position on this device")
             }
             if result.booksSkippedMissingFile > 0 {
-                parts.append("\(result.booksSkippedMissingFile) \(result.booksSkippedMissingFile == 1 ? "book" : "books") couldn't be added because the backup didn't include the EPUB")
+                parts.append("\(result.booksSkippedMissingFile) \(result.booksSkippedMissingFile == 1 ? "book" : "books") couldn't be added because the backup didn't include the book file")
             }
             if parts.isEmpty { parts.append("Everything in this backup is already in your library") }
             alert = RectoAlert(

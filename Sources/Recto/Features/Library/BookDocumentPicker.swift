@@ -4,6 +4,7 @@ import UniformTypeIdentifiers
 extension UTType {
     static let rectoEPUB = UTType(filenameExtension: "epub")
         ?? UTType(importedAs: "org.idpf.epub-container")
+    static let rectoCBZ = UTType(exportedAs: "com.recto.comicbook-zip")
 }
 
 /// Presents the system Files picker in copy mode.
@@ -15,7 +16,7 @@ extension UTType {
 /// Importing a copy hands Recto local files in its container and works under
 /// both normal and re-signed installs.
 @MainActor
-final class EPUBDocumentPicker: NSObject, UIDocumentPickerDelegate {
+final class BookDocumentPicker: NSObject, UIDocumentPickerDelegate {
     private var onPick: (([URL]) -> Void)?
     private var onCancel: (() -> Void)?
     private var isPresented = false
@@ -35,13 +36,13 @@ final class EPUBDocumentPicker: NSObject, UIDocumentPickerDelegate {
         isPresented = true
 
         let picker = UIDocumentPickerViewController(
-            forOpeningContentTypes: [.rectoEPUB],
+            forOpeningContentTypes: [.rectoEPUB, .rectoCBZ],
             asCopy: true
         )
         picker.allowsMultipleSelection = true
         picker.shouldShowFileExtensions = true
         picker.delegate = self
-        NSLog("[RectoImport] presenting copy-mode EPUB picker")
+        NSLog("[RectoImport] presenting copy-mode book picker")
         presenter.present(picker, animated: true)
     }
 

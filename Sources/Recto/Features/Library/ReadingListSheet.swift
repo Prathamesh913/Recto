@@ -1,7 +1,7 @@
 import SwiftUI
 import RectoCore
 
-/// Separate home for want-to-read titles that don't have an EPUB in the
+/// Separate home for want-to-read titles that don't have a book file in the
 /// Library yet (including unmatched Goodreads to-read entries). They never
 /// enter the Library, Reel, Index, scrubber or status counts until attached.
 struct ReadingListSheet: View {
@@ -36,7 +36,7 @@ struct ReadingListSheet: View {
     private var subtitle: String {
         if isLoading && entries.isEmpty { return "Loading saved titles…" }
         let count = entries.count
-        return "\(count) \(count == 1 ? "title" : "titles") to read · not in your EPUB library yet"
+        return "\(count) \(count == 1 ? "title" : "titles") to read · not in your book library yet"
     }
 
     @ViewBuilder
@@ -49,7 +49,7 @@ struct ReadingListSheet: View {
             Spacer()
             EmptyStateMessage(
                 headline: "Reading list is empty.",
-                message: "Unmatched Goodreads to-read titles appear here, separate from your EPUB library. Import a Goodreads library CSV from Settings → Reading History to add some."
+                message: "Unmatched Goodreads to-read titles appear here, separate from your book library. Import a Goodreads library CSV from Settings → Reading History to add some."
             )
             Spacer()
         } else {
@@ -128,7 +128,7 @@ struct ReadingListSheet: View {
             Button {
                 presentAttachPicker(for: book)
             } label: {
-                Label("Attach EPUB…", systemImage: "paperclip")
+                Label("Attach Book…", systemImage: "paperclip")
             }
             Divider()
             Button(role: .destructive) {
@@ -139,7 +139,7 @@ struct ReadingListSheet: View {
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(accessibilityLabel(for: book))
-        .accessibilityHint("Attaches an EPUB and moves this title into your library.")
+        .accessibilityHint("Attaches an EPUB or CBZ and moves this title into your library.")
         .accessibilityAddTraits(.isButton)
     }
 
@@ -219,7 +219,7 @@ struct ReadingListSheet: View {
             guard let url = urls.first else { return }
             Task { @MainActor in
                 attachingBookID = book.id
-                await appModel.attachEPUB(to: book, from: url)
+                await appModel.attachBook(to: book, from: url)
                 attachingBookID = nil
                 await reload()
             }

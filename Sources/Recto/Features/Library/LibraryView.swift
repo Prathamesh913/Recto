@@ -31,7 +31,7 @@ struct LibraryView: View {
     @Environment(AppModel.self) private var appModel
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var viewModel = LibraryViewModel()
-    @State private var documentPicker = EPUBDocumentPicker()
+    @State private var documentPicker = BookDocumentPicker()
     @State private var kindlePicker = KindleNotebookPicker()
     @State private var activeSheet: LibrarySheet?
     @State private var pendingDelete: Book?
@@ -194,7 +194,7 @@ struct LibraryView: View {
                 pendingDelete = nil
             }
         } message: { _ in
-            Text("Removes the EPUB and its highlights from Recto.")
+            Text("Removes the book file and its highlights from Recto.")
         }
         .task(id: viewModel.queryKey(revision: appModel.dataRevision)) {
             await viewModel.reload(container: appModel.container)
@@ -1072,12 +1072,12 @@ struct LibraryView: View {
                 activeSheet = .share(url)
             } else {
                 appModel.alert = RectoAlert(
-                    title: "EPUB file missing",
-                    message: "The original EPUB for \(book.title) is not on this device."
+                    title: "Book file missing",
+                    message: "The original file for \(book.title) is not on this device."
                 )
             }
         } label: {
-            Label("Export Original EPUB", systemImage: "doc")
+            Label("Export Original File", systemImage: "doc")
         }
         Divider()
         Button(role: .destructive) {

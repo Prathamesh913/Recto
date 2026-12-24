@@ -342,7 +342,7 @@ struct LibraryIndexSheet: View {
                                 } else {
                                     EmptyStateMessage(
                                         headline: "No books.",
-                                        message: "Import an EPUB to start your library."
+                                        message: "Import an EPUB or CBZ to start your library."
                                     )
                                 }
                                 Spacer(minLength: 0)
@@ -436,7 +436,7 @@ struct LibraryIndexSheet: View {
             }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("Removes the selected EPUBs and their highlights from Recto.")
+            Text("Removes the selected book files and their highlights from Recto.")
         }
     }
 

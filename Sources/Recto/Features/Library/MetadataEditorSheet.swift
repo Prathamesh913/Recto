@@ -186,7 +186,7 @@ struct MetadataEditorSheet: View {
         } header: {
             sectionHeader("Cover")
         } footer: {
-            Text("Your original EPUB isn't changed.")
+            Text("Your original file isn't changed.")
                 .foregroundStyle(RectoColors.textSecondary)
         }
         .listRowBackground(RectoColors.bgElevated)

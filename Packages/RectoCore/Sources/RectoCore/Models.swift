@@ -408,6 +408,7 @@ public struct Book: Codable, Hashable, Identifiable, Sendable {
     public var updatedAtMs: Int64
 
     public var isPlaceholderEntry: Bool { isPlaceholder == true }
+    public var format: BookFormat { BookFormat.detect(fromPath: filePath) }
 
     public init(
         id: String = UUID().uuidString,

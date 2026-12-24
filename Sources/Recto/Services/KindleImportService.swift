@@ -33,9 +33,9 @@ enum KindleImportError: Error, LocalizedError {
             return "This Kindle notebook has no highlights or bookmarks to import."
         case let .bookNotFound(title, authors):
             if let authors, !authors.isEmpty {
-                return "No book in your library matches “\(title)” by \(authors). Import the EPUB first, then try again."
+                return "No book in your library matches “\(title)” by \(authors). Import the book first, then try again."
             }
-            return "No book in your library matches “\(title)”. Import the EPUB first, then try again."
+            return "No book in your library matches “\(title)”. Import the book first, then try again."
         case let .ambiguousBooks(title, candidates):
             if candidates.isEmpty {
                 return "More than one book in your library matches “\(title)”. Remove the duplicate and try again."

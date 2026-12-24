@@ -86,7 +86,7 @@ enum LibraryShelf {
         return "\(count)"
     }
 
-    /// Plain-text synopsis from EPUB metadata: strips markup and collapses
+    /// Plain-text synopsis from book metadata: strips markup and collapses
     /// whitespace so it can sit cleanly in the Jacket card.
     static func plainText(from raw: String?) -> String? {
         guard let raw else { return nil }
@@ -181,13 +181,15 @@ struct LibraryJacketModel {
         var rows: [(label: String, value: String)] = [
             ("Status", statusLabel),
             ("Progress", "\(percent)%"),
-            ("Words", LibraryShelf.compactWordCount(book.wordCount)),
         ]
+        if book.format.supportsReflowableText {
+            rows.append(("Words", LibraryShelf.compactWordCount(book.wordCount)))
+        }
         if readingSeconds > 0 {
             rows.append(("Time read", ReadingDurationFormatter.compact(readingSeconds)))
         }
         rows.append(contentsOf: [
-            ("Format", "EPUB"),
+            ("Format", book.format.label),
             ("Rating", book.rating.map { "\($0)/5" } ?? "—"),
             ("Completed", book.dateRead.flatMap { $0.isEmpty ? nil : $0 } ?? "—"),
         ])
@@ -584,7 +586,7 @@ struct LibraryJacketCard: View {
     private var aboutFallbackMessage: String {
         switch lookupState {
         case .idle, .loading:
-            return "No description in this EPUB’s metadata."
+            return "No description in this book’s metadata."
         case .notFound:
             return "Open Library has no description for this book."
         case let .failed(message):

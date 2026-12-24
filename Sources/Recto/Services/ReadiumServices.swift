@@ -39,7 +39,7 @@ final class ReadiumServices: @unchecked Sendable {
                 return .failure(.reading(readError))
             }
         case let .success(asset):
-            guard asset.format.conformsTo(.epub) else {
+            guard asset.format.conformsTo(.epub) || asset.format.conformsTo(.informalComic) else {
                 return .failure(.formatNotSupported)
             }
             return await publicationOpener.open(

@@ -6,7 +6,7 @@ import RectoData
 import ReadiumZIPFoundation
 
 enum ImportIssueKind: Equatable {
-    case notEPUB
+    case unsupportedFormat
     case drmProtected
     case corruptArchive
     case insufficientStorage
@@ -15,7 +15,7 @@ enum ImportIssueKind: Equatable {
 
     var title: String {
         switch self {
-        case .notEPUB: return "Unsupported file"
+        case .unsupportedFormat: return "Unsupported file"
         case .drmProtected: return "This book is DRM-protected"
         case .corruptArchive: return "Could not open file"
         case .insufficientStorage: return "Not enough free storage"
@@ -41,11 +41,13 @@ struct ImportOutcome {
 enum ImportServiceError: Error {
     case drmProtected
     case corruptArchive
+    case noComicPages
 }
 
-/// Imports DRM-free EPUB files from Files, Open In, share sheet or folders into
-/// durable local storage. Runs on the main actor for UI status updates; heavy
-/// hashing and copies run in detached tasks.
+/// Imports DRM-free EPUB books and CBZ comics, manga or manhwa archives from
+/// Files, Open In, share sheet or folders into durable local storage. Runs on
+/// the main actor for UI status updates; heavy hashing and copies run in
+/// detached tasks.
 @MainActor
 final class ImportService {
     private let container: AppContainer
@@ -75,12 +77,12 @@ final class ImportService {
             var isDirectory: ObjCBool = false
             let exists = FileManager.default.fileExists(atPath: source.path, isDirectory: &isDirectory)
             if exists && isDirectory.boolValue {
-                let children = collectEPUBs(in: source)
+                let children = collectBooks(in: source)
                 if children.isEmpty {
                     outcome.issues.append(ImportIssue(
                         sourceName: source.lastPathComponent,
-                        kind: .notEPUB,
-                        message: "No .epub files found in this folder."
+                        kind: .unsupportedFormat,
+                        message: "No .epub or .cbz files found in this folder."
                     ))
                 }
                 collected.append(contentsOf: children)
@@ -118,7 +120,7 @@ final class ImportService {
         case failure(ImportIssue)
     }
 
-    private func collectEPUBs(in folder: URL) -> [URL] {
+    private func collectBooks(in folder: URL) -> [URL] {
         guard let enumerator = FileManager.default.enumerator(
             at: folder,
             includingPropertiesForKeys: [.isRegularFileKey, .isDirectoryKey],
@@ -126,7 +128,7 @@ final class ImportService {
         ) else { return [] }
         var urls: [URL] = []
         for case let url as URL in enumerator {
-            guard url.pathExtension.lowercased() == "epub" else { continue }
+            guard BookFormat.from(fileExtension: url.pathExtension) != nil else { continue }
             let values = try? url.resourceValues(forKeys: [.isRegularFileKey])
             if values?.isRegularFile == true {
                 urls.append(url)
@@ -148,11 +150,18 @@ final class ImportService {
             }
         }
 
-        guard sourceURL.pathExtension.lowercased() == "epub" else {
+        guard let format = BookFormat.from(fileExtension: sourceURL.pathExtension) else {
+            let ext = sourceURL.pathExtension.lowercased()
+            let message: String
+            if ext == "cbr" || ext == "cb7" {
+                message = "\(ext.uppercased()) comics aren’t supported yet. Convert the file to CBZ and import it again."
+            } else {
+                message = "Only DRM-free EPUB and CBZ files can be imported."
+            }
             return .failure(ImportIssue(
                 sourceName: fileName,
-                kind: .notEPUB,
-                message: "Only DRM-free EPUB files can be imported."
+                kind: .unsupportedFormat,
+                message: message
             ))
         }
 
@@ -161,7 +170,7 @@ final class ImportService {
         // so the picker dismisses immediately and progress stays responsive.
         let tempURL: URL
         do {
-            tempURL = try container.fileStore.makeTempURL()
+            tempURL = try container.fileStore.makeTempURL(fileExtension: format.fileExtension)
         } catch {
             return .failure(ImportIssue(
                 sourceName: fileName,
@@ -226,16 +235,27 @@ final class ImportService {
             NSLog("[RectoImport] duplicate book detected")
             return .duplicate(existing)
         }
-        NSLog("[RectoImport] hashed staged EPUB")
+        NSLog("[RectoImport] hashed staged %@", format.label)
 
-        // Inspect ZIP structure/DRM before handing to Readium.
+        // Inspect archive structure / DRM before handing to Readium.
         do {
-            try await inspectForDRM(at: tempURL)
+            switch format {
+            case .epub:
+                try await inspectEPUBForDRM(at: tempURL)
+            case .cbz:
+                try await inspectComicArchive(at: tempURL)
+            }
         } catch ImportServiceError.drmProtected {
             return .failure(ImportIssue(
                 sourceName: fileName,
                 kind: .drmProtected,
-                message: "This book is DRM-protected. Recto only opens DRM-free EPUB files."
+                message: "This book is DRM-protected. Recto only opens DRM-free EPUB and CBZ files."
+            ))
+        } catch ImportServiceError.noComicPages {
+            return .failure(ImportIssue(
+                sourceName: fileName,
+                kind: .corruptArchive,
+                message: "This CBZ doesn’t contain any comic page images."
             ))
         } catch {
             return .failure(ImportIssue(
@@ -245,7 +265,7 @@ final class ImportService {
             ))
         }
 
-        NSLog("[RectoImport] DRM inspection passed")
+        NSLog("[RectoImport] archive inspection passed")
         // Parse with Readium.
         let opened = await container.readium.openPublication(at: tempURL)
 
@@ -256,7 +276,7 @@ final class ImportService {
                 return .failure(ImportIssue(
                     sourceName: fileName,
                     kind: .drmProtected,
-                    message: "This book is DRM-protected. Recto only opens DRM-free EPUB files."
+                    message: "This book is DRM-protected. Recto only opens DRM-free EPUB and CBZ files."
                 ))
             }
             publication = value
@@ -266,13 +286,17 @@ final class ImportService {
                 return .failure(ImportIssue(
                     sourceName: fileName,
                     kind: .corruptArchive,
-                    message: "Could not open file — archive appears damaged."
+                    message: format == .cbz
+                        ? "Could not open comic — the archive is damaged or has no readable pages."
+                        : "Could not open file — archive appears damaged."
                 ))
             case .reading:
                 return .failure(ImportIssue(
                     sourceName: fileName,
                     kind: .corruptArchive,
-                    message: "Could not open file — archive appears damaged."
+                    message: format == .cbz
+                        ? "Could not open comic — the archive is damaged or has no readable pages."
+                        : "Could not open file — archive appears damaged."
                 ))
             }
         }
@@ -280,9 +304,11 @@ final class ImportService {
         // Extract metadata.
         let metadata = publication.metadata
         let title = nonEmpty(metadata.title) ?? nonEmpty(baseName) ?? "Untitled"
-        let authors = metadata.authors.isEmpty
-            ? "Unknown"
-            : metadata.authors.map(\.name).filter { !$0.isEmpty }.joined(separator: ", ")
+        var authorNames = metadata.authors.map(\.name).filter { !$0.isEmpty }
+        if authorNames.isEmpty, format == .cbz {
+            authorNames = metadata.pencilers.map(\.name).filter { !$0.isEmpty }
+        }
+        let authors = authorNames.isEmpty ? "Unknown" : authorNames.joined(separator: ", ")
         let series = metadata.belongsToSeries.first
         let seriesName = nonEmpty(series?.name)
         let seriesIndex = series?.position
@@ -300,14 +326,24 @@ final class ImportService {
 
         // Cover extraction (raster or SVG rendered to bitmap by Readium).
         var coverData: Data?
-        if case let .success(image?) = await publication.cover() {
+        if format == .cbz {
+            if case let .success(image?) = await publication.coverFitting(
+                maxSize: CGSize(width: 1024, height: 1536)
+            ) {
+                coverData = image.jpegData(compressionQuality: 0.86)
+            }
+        } else if case let .success(image?) = await publication.cover() {
             coverData = image.jpegData(compressionQuality: 0.86)
         }
 
-        // Commit the EPUB and save the cover before touching SQLite.
+        // Commit the book file and save the cover before touching SQLite.
         let relativePath: String
         do {
-            relativePath = try container.fileStore.commitBook(from: tempURL, hash: hashes.partialMD5)
+            relativePath = try container.fileStore.commitBook(
+                from: tempURL,
+                hash: hashes.partialMD5,
+                format: format
+            )
             tempConsumed = true
         } catch {
             return .failure(ImportIssue(
@@ -339,7 +375,7 @@ final class ImportService {
             coverPath: coverPath,
             fallbackHueIndex: fallbackHue,
             status: .unread,
-            wordCount: RectoFormatting.wordCountEstimate(fileSizeBytes: fileSize),
+            wordCount: format == .epub ? RectoFormatting.wordCountEstimate(fileSizeBytes: fileSize) : nil,
             addedAtMs: now,
             lastOpenedAtMs: nil,
             updatedAtMs: now
@@ -404,7 +440,31 @@ final class ImportService {
 
     // MARK: DRM / archive inspection
 
-    private func inspectForDRM(at url: URL) async throws {
+    private func inspectComicArchive(at url: URL) async throws {
+        let archive: Archive
+        do {
+            archive = try await Archive(url: url, accessMode: .read)
+        } catch {
+            throw ImportServiceError.corruptArchive
+        }
+
+        let entries: [Entry]
+        do {
+            entries = try await archive.entries()
+        } catch {
+            throw ImportServiceError.corruptArchive
+        }
+        guard !entries.isEmpty else { throw ImportServiceError.corruptArchive }
+
+        let hasPage = entries.contains { entry in
+            let name = entry.path.split(separator: "/").last.map(String.init) ?? entry.path
+            guard !name.hasPrefix("."), name.lowercased() != "thumbs.db" else { return false }
+            return BookFormat.isComicPageExtension((name as NSString).pathExtension)
+        }
+        guard hasPage else { throw ImportServiceError.noComicPages }
+    }
+
+    private func inspectEPUBForDRM(at url: URL) async throws {
         let archive: Archive
         do {
             archive = try await Archive(url: url, accessMode: .read)

@@ -75,7 +75,7 @@ struct BookDescriptionLookupService: Sendable {
         var request = URLRequest(url: url)
         request.timeoutInterval = 12
         request.setValue("application/json", forHTTPHeaderField: "Accept")
-        request.setValue("Recto/1.0 (iOS; local-first EPUB reader)", forHTTPHeaderField: "User-Agent")
+        request.setValue("Recto/1.0 (iOS; local-first book reader)", forHTTPHeaderField: "User-Agent")
 
         do {
             let (data, response) = try await session.data(for: request)

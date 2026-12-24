@@ -27,6 +27,21 @@ struct BookFileStoreTests {
         #expect(store.totalBytesUsed() == 10)
     }
 
+    @Test("Import staging moves a CBZ comic into Books/<hash>/book.cbz")
+    func commitComic() throws {
+        let (store, root) = try makeStore()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let temp = try store.makeTempURL(fileExtension: "cbz")
+        try Data("cbz-bytes".utf8).write(to: temp)
+        let path = try store.commitBook(from: temp, hash: "comic1", format: .cbz)
+        #expect(path == "Books/comic1/book.cbz")
+        let destination = store.url(forRelativePath: path)
+        #expect(FileManager.default.fileExists(atPath: destination.path))
+        #expect(try Data(contentsOf: destination) == Data("cbz-bytes".utf8))
+        #expect(store.existingBookURL(hash: "comic1")?.path == destination.path)
+        #expect(BookFormat.detect(fromPath: path) == .cbz)
+    }
+
     @Test("Committing a duplicate hash never overwrites the durable file")
     func duplicateCommit() throws {
         let (store, root) = try makeStore()

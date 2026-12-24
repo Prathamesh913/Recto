@@ -12,13 +12,13 @@ struct LibraryEmptyState: View {
                 .font(RectoType.editorialTitle(30))
                 .foregroundStyle(RectoColors.textPrimary)
                 .multilineTextAlignment(.center)
-            Text("Import a DRM-free EPUB from Files.")
+            Text("Import a DRM-free EPUB or CBZ from Files.")
                 .font(.subheadline)
                 .foregroundStyle(RectoColors.textSecondary)
                 .multilineTextAlignment(.center)
                 .padding(.top, 10)
             Button(action: onImport) {
-                Label("Import EPUB", systemImage: "plus")
+                Label("Import EPUB or CBZ", systemImage: "plus")
                     .frame(maxWidth: 220)
             }
             .buttonStyle(RectoPrimaryButtonStyle())

@@ -16,9 +16,10 @@ public enum BookFileStoreError: Error, LocalizedError {
 
 /// Durable local storage under `Application Support/Recto`.
 ///
-/// Imported EPUBs are copied into `Books/<content_hash>/book.epub` so reading
-/// never depends on temporary security-scoped URLs or iCloud-evictable file
-/// providers. Covers are cached beside the EPUB in the same hash directory.
+/// Imported books are copied into `Books/<content_hash>/book.<format>` so
+/// reading never depends on temporary security-scoped URLs or iCloud-evictable
+/// file providers. Covers are cached beside the book in the same hash
+/// directory.
 public final class BookFileStore {
     public let rootURL: URL
 
@@ -56,8 +57,8 @@ public final class BookFileStore {
 
     // MARK: Relative paths
 
-    public func standardBookRelativePath(hash: String) -> String {
-        "Books/\(safeComponent(hash))/book.epub"
+    public func standardBookRelativePath(hash: String, format: BookFormat = .epub) -> String {
+        "Books/\(safeComponent(hash))/\(format.standardBookFileName)"
     }
 
     public func standardCoverRelativePath(hash: String) -> String {
@@ -70,6 +71,17 @@ public final class BookFileStore {
 
     public func bookURL(for book: Book) -> URL {
         url(forRelativePath: book.filePath)
+    }
+
+    /// Returns the durable file URL for a book hash in any supported format.
+    public func existingBookURL(hash: String) -> URL? {
+        for format in BookFormat.allCases {
+            let candidate = url(forRelativePath: standardBookRelativePath(hash: hash, format: format))
+            if FileManager.default.fileExists(atPath: candidate.path) {
+                return candidate
+            }
+        }
+        return nil
     }
 
     public func coverURL(for book: Book) -> URL? {
@@ -97,12 +109,13 @@ public final class BookFileStore {
         try? FileManager.default.removeItem(at: url)
     }
 
-    /// Moves a staged EPUB into its durable hash directory. Never overwrites
-    /// an existing durable file (duplicates are handled before this call).
+    /// Moves a staged book file into its durable hash directory. Never
+    /// overwrites an existing durable file (duplicates are handled before this
+    /// call).
     @discardableResult
-    public func commitBook(from tempURL: URL, hash: String) throws -> String {
+    public func commitBook(from tempURL: URL, hash: String, format: BookFormat = .epub) throws -> String {
         try ensureDirectories()
-        let relativePath = standardBookRelativePath(hash: hash)
+        let relativePath = standardBookRelativePath(hash: hash, format: format)
         let destination = url(forRelativePath: relativePath)
         let fm = FileManager.default
         if fm.fileExists(atPath: destination.path) {

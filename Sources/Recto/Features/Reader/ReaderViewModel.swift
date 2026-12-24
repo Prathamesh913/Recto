@@ -117,7 +117,7 @@ final class ReaderViewModel {
 
             let fileURL = container.fileStore.bookURL(for: fetched)
             guard FileManager.default.fileExists(atPath: fileURL.path) else {
-                loadError = "The EPUB file for this book is missing from local storage."
+                loadError = "The book file for this book is missing from local storage."
                 return
             }
 
@@ -130,7 +130,7 @@ final class ReaderViewModel {
             switch opened {
             case let .success(value):
                 if value.isRestricted || value.isProtected {
-                    loadError = "This book is DRM-protected. Recto only opens DRM-free EPUB files."
+                    loadError = "This book is DRM-protected. Recto only opens DRM-free EPUB and CBZ files."
                     return
                 }
                 publication = value
@@ -596,14 +596,23 @@ final class ReaderViewModel {
         }
         let width = max(navigator.view.bounds.width, 1)
         let x = point.x
+        let isRTL = navigator.presentation.readingProgression == .rtl
         switch appModel.defaults.tapZoneMode {
         case .swipeOnly:
             hudVisible = true
         case .standard:
             if x < width * 0.25 {
-                goBackward()
+                if isRTL {
+                    goForward()
+                } else {
+                    goBackward()
+                }
             } else if x > width * 0.75 {
-                goForward()
+                if isRTL {
+                    goBackward()
+                } else {
+                    goForward()
+                }
             } else {
                 hudVisible = true
             }

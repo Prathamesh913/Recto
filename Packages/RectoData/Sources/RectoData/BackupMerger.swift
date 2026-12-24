@@ -50,7 +50,7 @@ public struct BackupMerger: Sendable {
                 }
                 inserted.filePath = inserted.isPlaceholderEntry
                     ? ""
-                    : "Books/\(remote.contentHash)/book.epub"
+                    : "Books/\(remote.contentHash)/\(remote.format.standardBookFileName)"
                 inserted.sortTitle = BookSorting.sortTitle(for: inserted.title)
                 inserted.sortAuthor = BookSorting.sortAuthor(for: inserted.authors)
                 try inserted.insert(database)

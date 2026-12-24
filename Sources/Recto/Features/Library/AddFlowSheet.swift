@@ -4,14 +4,14 @@ import RectoCore
 import RectoData
 
 /// Root-level Add sheet opened by the trailing plus tab. Offers the same
-/// actions as the Library's existing Add menu: EPUB import, Kindle highlights,
-/// Goodreads history, Reading List and collection organizing.
+/// actions as the Library's existing Add menu: EPUB/CBZ import, Kindle
+/// highlights, Goodreads history, Reading List and collection organizing.
 struct AddFlowSheet: View {
     @Environment(AppModel.self) private var appModel
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    @State private var documentPicker = EPUBDocumentPicker()
+    @State private var documentPicker = BookDocumentPicker()
     @State private var kindlePicker = KindleNotebookPicker()
     @State private var goodreadsPicker = CopyDocumentPicker()
     @State private var showReadingList = false
@@ -32,7 +32,7 @@ struct AddFlowSheet: View {
                     VStack(spacing: 10) {
                         actionRow(
                             title: "Import Book",
-                            subtitle: "Choose DRM-free EPUB files from Files",
+                            subtitle: "Choose DRM-free EPUB or CBZ files from Files",
                             systemImage: "book"
                         ) {
                             presentImporter()
@@ -60,7 +60,7 @@ struct AddFlowSheet: View {
                             title: placeholderCount > 0
                                 ? "Reading List (\(placeholderCount))"
                                 : "Reading List",
-                            subtitle: "Want-to-read titles not in your EPUB library yet",
+                            subtitle: "Want-to-read titles not in your library yet",
                             systemImage: "bookmark"
                         ) {
                             showReadingList = true

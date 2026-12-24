@@ -4,7 +4,8 @@ import RectoCore
 import RectoData
 
 /// Builds and restores `.recto-backup.zip` archives. The archive contains
-/// `recto-metadata.json` and, optionally, the durable `Books/` files.
+/// `recto-metadata.json` and, optionally, the durable `Books/` files (EPUB and
+/// CBZ).
 @MainActor
 final class BackupArchiveService {
     private let container: AppContainer
@@ -57,7 +58,7 @@ final class BackupArchiveService {
     }
 
     /// Extracts a backup archive safely into a temporary directory and merges
-    /// it non-destructively. Backup EPUB files are copied into durable storage
+    /// it non-destructively. Backup book files are copied into durable storage
     /// only when the local copy is missing.
     func restoreBackup(from archiveURL: URL) async throws -> BackupMergeResult {
         let scoped = archiveURL.startAccessingSecurityScopedResource()
@@ -98,7 +99,7 @@ final class BackupArchiveService {
             throw BackupError.unsupportedVersion(manifest.schemaVersion)
         }
 
-        // Copy any backed-up EPUB files into durable storage without
+        // Copy any backed-up book files into durable storage without
         // overwriting local files that already exist.
         var availableBookHashes = Set<String>()
         let backupBooksDirectory = staging.appendingPathComponent("Books", isDirectory: true)
@@ -109,40 +110,51 @@ final class BackupArchiveService {
                 let components = relative.split(separator: "/")
                 guard let hash = components.first.map(String.init), !hash.isEmpty else { continue }
                 let destination = container.fileStore.booksDirectory.appendingPathComponent(relative)
+                let isStandardBookFile = Self.isStandardBookFile(relative)
                 if FileManager.default.fileExists(atPath: destination.path) {
-                    if relative.hasSuffix("/book.epub") {
+                    if isStandardBookFile {
                         availableBookHashes.insert(hash)
                     }
                     continue
                 }
                 try FileManager.default.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
                 try FileManager.default.copyItem(at: fileURL, to: destination)
-                if relative.hasSuffix("/book.epub") {
+                if isStandardBookFile {
                     availableBookHashes.insert(hash)
                 }
             }
             // Existing local books are always available to merge metadata into.
             for hash in existingHashes
-            where FileManager.default.fileExists(atPath: container.fileStore.url(forRelativePath: container.fileStore.standardBookRelativePath(hash: hash)).path) {
+            where container.fileStore.existingBookURL(hash: hash) != nil {
                 availableBookHashes.insert(hash)
             }
         } else if manifest.includesEpubFiles {
             // No Books directory in the archive: nothing new can be restored,
             // existing local books may still receive annotations/metadata.
             for hash in try await container.bookRepo.booksByHashKeys() {
-                if FileManager.default.fileExists(atPath: container.fileStore.url(forRelativePath: container.fileStore.standardBookRelativePath(hash: hash)).path) {
+                if container.fileStore.existingBookURL(hash: hash) != nil {
                     availableBookHashes.insert(hash)
                 }
             }
         } else {
             for hash in try await container.bookRepo.booksByHashKeys() {
-                if FileManager.default.fileExists(atPath: container.fileStore.url(forRelativePath: container.fileStore.standardBookRelativePath(hash: hash)).path) {
+                if container.fileStore.existingBookURL(hash: hash) != nil {
                     availableBookHashes.insert(hash)
                 }
             }
         }
 
         return try await BackupMerger(db: container.db).merge(manifest: manifest, availableBookHashes: availableBookHashes)
+    }
+
+    /// Recognises `Books/<hash>/book.epub` and `book.cbz` entries inside a
+    /// backup so restored hashes match their durable file.
+    private static func isStandardBookFile(_ relativePath: String) -> Bool {
+        let components = relativePath.split(separator: "/")
+        guard components.count == 2 else { return false }
+        let fileName = String(components[1])
+        guard fileName.hasPrefix("book.") else { return false }
+        return BookFormat.from(fileExtension: String(fileName.dropFirst("book.".count))) != nil
     }
 
     private static func regularFiles(under root: URL) -> [URL] {

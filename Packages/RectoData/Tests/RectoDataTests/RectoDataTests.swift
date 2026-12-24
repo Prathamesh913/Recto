@@ -434,6 +434,48 @@ struct BackupMergeTests {
         #expect(try await localBooks.collections().map(\.name) == ["Essays"])
     }
 
+    @Test("Restore preserves a CBZ comic's durable file path")
+    func restoreComicFormat() async throws {
+        let (database, directory) = try makeTestDatabase()
+        defer {
+            try? database.close()
+            try? FileManager.default.removeItem(at: directory)
+        }
+        let books = BookRepository(db: database)
+        let comic = Book(
+            contentHash: "comic-hash",
+            sha256: "sha-comic",
+            filePath: "Books/comic-hash/book.cbz",
+            fileSizeBytes: 456_789,
+            title: "One Piece Vol. 1",
+            authors: "Eiichiro Oda",
+            wordCount: nil
+        )
+        try await books.saveBook(comic)
+        let data = try await books.exportBackupData()
+        let manifest = BackupManifest(
+            exportedAt: BackupFormatter.exportTimestamp(),
+            deviceId: "d1",
+            includesEpubFiles: true,
+            data: data
+        )
+
+        let (target, targetDir) = try makeTestDatabase()
+        defer {
+            try? target.close()
+            try? FileManager.default.removeItem(at: targetDir)
+        }
+        let result = try await BackupMerger(db: target).merge(
+            manifest: manifest,
+            availableBookHashes: ["comic-hash"]
+        )
+        #expect(result.booksAdded == 1)
+        let restored = try #require(try await BookRepository(db: target).book(contentHash: "comic-hash"))
+        #expect(restored.filePath == "Books/comic-hash/book.cbz")
+        #expect(restored.format == .cbz)
+        #expect(restored.wordCount == nil)
+    }
+
     @Test("Smart rating/completion/review filters, sorts and placeholder backup round-trip")
     func smartFiltersAndPlaceholders() async throws {
         let (database, directory) = try makeTestDatabase()

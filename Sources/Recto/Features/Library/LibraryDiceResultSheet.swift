@@ -29,7 +29,7 @@ struct LibraryDiceResultSheet: View {
             parts.append("\(LibraryShelf.compactWordCount(wordCount)) words")
         }
         if parts.isEmpty {
-            parts.append("EPUB")
+            parts.append(book.format.label)
         }
         return parts.joined(separator: " · ")
     }
