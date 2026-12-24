@@ -198,163 +198,89 @@ struct LibraryJacketModel {
 // MARK: - Status tabs
 
 struct LibraryStatusTabs: View {
-    let counts: [LibraryFilter: Int]
     let selected: LibraryFilter
     let onSelect: (LibraryFilter) -> Void
 
-    @Namespace private var selectionNamespace
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
-    private var usesScrollableTabs: Bool {
-        dynamicTypeSize >= .xLarge
-    }
-
-    /// At regular sizes on iOS 26 the selected glass lens is drawn in the
-    /// glass-only background layer. Scrollable (large Dynamic Type) rows and
-    /// pre-iOS 26 instead use a glass capsule behind the labels with a plain
-    /// sliding selected fill.
-    private var usesSeparateGlassThumb: Bool {
-        if #available(iOS 26.0, *) {
-            return !usesScrollableTabs
-        }
-        return false
-    }
-
     var body: some View {
-        statusSwitcher
-            .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: selected)
-    }
-
-    @ViewBuilder
-    private var statusSwitcher: some View {
-        if #available(iOS 26.0, *), !usesScrollableTabs {
-            tabsContent
-                .background {
-                    glassTrackAndSelection
-                }
+        if dynamicTypeSize >= .xLarge {
+            scrollableTabs
         } else {
-            tabsContent
-                .rectoGlassCapsule()
-        }
-    }
-
-    /// Only glass shapes live inside `GlassEffectContainer`. The labels and
-    /// buttons stay in `tabsContent` above this background layer: iOS 26's
-    /// glass container composites its material over plain sibling content, so
-    /// keeping text out of the container is what keeps it visible and crisp.
-    @available(iOS 26.0, *)
-    private var glassTrackAndSelection: some View {
-        GeometryReader { proxy in
-            let count = CGFloat(max(LibraryShelf.statusTabs.count, 1))
-            let inset: CGFloat = 3
-            let gap: CGFloat = 2
-            let availableWidth = max(proxy.size.width - inset * 2 - gap * (count - 1), 0)
-            let segmentWidth = availableWidth / count
-            let selectedIndex = CGFloat(
-                LibraryShelf.statusTabs.firstIndex(of: selected) ?? 0
-            )
-            let thumbHeight = max(proxy.size.height - inset * 2, 0)
-
-            GlassEffectContainer(spacing: 0) {
-                ZStack(alignment: .topLeading) {
-                    Capsule(style: .continuous)
-                        .fill(Color.clear)
-                        .glassEffect(.regular, in: Capsule())
-
-                    Capsule(style: .continuous)
-                        .fill(Color.clear)
-                        .frame(width: segmentWidth, height: thumbHeight)
-                        .glassEffect(
-                            .regular.interactive().tint(RectoColors.bgElevated.opacity(0.45)),
-                            in: Capsule()
-                        )
-                        .offset(
-                            x: inset + selectedIndex * (segmentWidth + gap),
-                            y: inset
-                        )
-                }
-                .frame(
-                    width: proxy.size.width,
-                    height: proxy.size.height,
-                    alignment: .topLeading
+            Picker(
+                "Library filter",
+                selection: Binding(
+                    get: { selected },
+                    set: { onSelect($0) }
                 )
+            ) {
+                ForEach(LibraryShelf.statusTabs) { filter in
+                    Text(LibraryShelf.tabTitle(for: filter))
+                        .tag(filter)
+                }
             }
-            .frame(width: proxy.size.width, height: proxy.size.height)
+            .pickerStyle(.segmented)
+            .controlSize(.large)
+            .labelsHidden()
+            .tint(RectoColors.accent)
+            .frame(maxWidth: .infinity)
+            .frame(minHeight: 44)
+            .accessibilityLabel("Library filter")
         }
     }
 
-    @ViewBuilder
-    private var tabsContent: some View {
-        Group {
-            if usesScrollableTabs {
-                ScrollViewReader { proxy in
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        tabRow(expand: false)
-                    }
-                    .frame(height: 44)
-                    .onAppear {
-                        proxy.scrollTo(selected, anchor: .center)
-                    }
-                    .onChange(of: selected) { _, newValue in
-                        if reduceMotion {
-                            proxy.scrollTo(newValue, anchor: .center)
-                        } else {
-                            withAnimation(.easeOut(duration: 0.18)) {
-                                proxy.scrollTo(newValue, anchor: .center)
-                            }
+    private var scrollableTabs: some View {
+        ScrollViewReader { proxy in
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 2) {
+                    ForEach(LibraryShelf.statusTabs) { filter in
+                        let isSelected = selected == filter
+                        Button {
+                            onSelect(filter)
+                        } label: {
+                            Text(LibraryShelf.tabTitle(for: filter))
+                                .font(.footnote.weight(isSelected ? .semibold : .medium))
+                                .foregroundStyle(isSelected ? RectoColors.textPrimary : RectoColors.textSecondary)
+                                .lineLimit(1)
+                                .fixedSize(horizontal: true, vertical: false)
+                                .padding(.horizontal, 12)
+                                .frame(minHeight: 44)
+                                .background {
+                                    if isSelected {
+                                        Capsule(style: .continuous)
+                                            .fill(RectoColors.accent.opacity(0.18))
+                                            .overlay(
+                                                Capsule(style: .continuous)
+                                                    .strokeBorder(RectoColors.accent.opacity(0.5), lineWidth: 0.75)
+                                            )
+                                    }
+                                }
+                                .contentShape(Rectangle())
                         }
+                        .buttonStyle(RectoTactileButtonStyle(reduceMotion: reduceMotion))
+                        .accessibilityLabel(LibraryShelf.filterLabel(for: filter))
+                        .accessibilityAddTraits(isSelected ? .isSelected : [])
+                        .id(filter)
                     }
                 }
-            } else {
-                tabRow(expand: true)
+                .padding(3)
             }
-        }
-        .padding(3)
-    }
-
-    private func tabRow(expand: Bool) -> some View {
-        HStack(spacing: 2) {
-            ForEach(LibraryShelf.statusTabs) { filter in
-                let isSelected = selected == filter
-                Button {
-                    onSelect(filter)
-                } label: {
-                    HStack(spacing: 4) {
-                        Text(LibraryShelf.tabTitle(for: filter))
-                            .font(.footnote.weight(isSelected ? .semibold : .medium))
-                            .foregroundStyle(isSelected ? RectoColors.textPrimary : RectoColors.textSecondary)
-                            .lineLimit(1)
-                            .fixedSize(horizontal: !expand, vertical: false)
-                        Text("\(counts[filter] ?? 0)")
-                            .font(.caption2.weight(.semibold))
-                            .monospacedDigit()
-                            .foregroundStyle(isSelected ? RectoColors.textPrimary : RectoColors.textSecondary)
-                            .fixedSize(horizontal: !expand, vertical: false)
+            .frame(height: 44)
+            .rectoGlassCapsule()
+            .onAppear {
+                proxy.scrollTo(selected, anchor: .center)
+            }
+            .onChange(of: selected) { _, newValue in
+                if reduceMotion {
+                    proxy.scrollTo(newValue, anchor: .center)
+                } else {
+                    withAnimation(.easeOut(duration: 0.18)) {
+                        proxy.scrollTo(newValue, anchor: .center)
                     }
-                    .padding(.horizontal, expand ? 2 : 12)
-                    .frame(maxWidth: expand ? .infinity : nil)
-                    .frame(minHeight: 44)
-                    .background {
-                        if isSelected && !usesSeparateGlassThumb {
-                            selectedTabFill
-                        }
-                    }
-                    .contentShape(Rectangle())
                 }
-                .buttonStyle(RectoTactileButtonStyle(reduceMotion: reduceMotion))
-                .accessibilityLabel("\(LibraryShelf.filterLabel(for: filter)), \(counts[filter] ?? 0) books")
-                .accessibilityAddTraits(isSelected ? .isSelected : [])
-                .id(filter)
             }
         }
-    }
-
-    private var selectedTabFill: some View {
-        Capsule(style: .continuous)
-            .fill(RectoColors.bgElevated)
-            .shadow(color: Color.black.opacity(0.12), radius: 3, x: 0, y: 1)
-            .matchedGeometryEffect(id: "libraryStatusSelection", in: selectionNamespace)
     }
 }
 

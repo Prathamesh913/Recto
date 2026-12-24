@@ -224,7 +224,7 @@ struct LibraryView: View {
                     .padding(.top, 4)
                     .padding(.bottom, 2)
                 reelView(book: book, viewModel: viewModel)
-                    .frame(maxHeight: 338)
+                    .frame(maxHeight: 370)
                     .frame(minHeight: 150)
                 jacketCard(for: book, viewModel: viewModel)
                     .padding(.top, 2)
@@ -319,8 +319,7 @@ struct LibraryView: View {
     }
 
     private func statusTabs(viewModel: LibraryViewModel) -> some View {
-        let counts = Dictionary(uniqueKeysWithValues: LibraryShelf.statusTabs.map { ($0, viewModel.count(for: $0)) })
-        return LibraryStatusTabs(counts: counts, selected: viewModel.filter) { filter in
+        LibraryStatusTabs(selected: viewModel.filter) { filter in
             pendingFocusID = nil
             viewModel.filter = filter
         }
@@ -355,7 +354,7 @@ struct LibraryView: View {
     private func reelView(book: Book, viewModel: LibraryViewModel) -> some View {
         let motionReduced = reduceMotion
         return GeometryReader { proxy in
-            let coverHeight = min(max(proxy.size.height - 20, 150), 318)
+            let coverHeight = min(max(proxy.size.height - 20, 150), 350)
             let coverWidth = coverHeight * 2.0 / 3.0
             let sideMargin = max(20, (proxy.size.width - coverWidth) / 2)
 

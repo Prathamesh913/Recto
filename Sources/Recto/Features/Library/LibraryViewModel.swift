@@ -62,24 +62,6 @@ final class LibraryViewModel {
             || ratingFilter != .any || completionFilter != .any || reviewFilter != .any
     }
 
-    func count(for filter: LibraryFilter) -> Int {
-        switch filter {
-        case .all:
-            return allBooks.count
-        case .reading:
-            return allBooks.reduce(0) { $0 + ($1.status == .reading ? 1 : 0) }
-        case .unread:
-            return allBooks.reduce(0) { $0 + ($1.status == .unread ? 1 : 0) }
-        case .finished:
-            return allBooks.reduce(0) { $0 + ($1.status == .finished ? 1 : 0) }
-        case .unassigned:
-            return allBooks.reduce(0) { partial, book in
-                let memberships = collectionIDsByBook[book.id] ?? []
-                return partial + (memberships.isEmpty ? 1 : 0)
-            }
-        }
-    }
-
     /// Clamped progress used by the Reel, scrubber preview and Jacket card.
     /// Finished books always present as complete; unread books as zero.
     func progress(for book: Book) -> Double {
