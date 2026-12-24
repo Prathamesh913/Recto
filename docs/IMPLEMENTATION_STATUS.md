@@ -20,9 +20,23 @@ uses the FlareStore/AltStore route instead:
 
 - Toolchain upgraded to xtool 1.26.0 with slim SDK `epoch=4,darwinTools=1.1.0,oam=1.4.1`.
 - `xtool dev build -c release --ipa` passed with zero warnings and produced a
-  35.81 MB unsigned `Recto.ipa` (version 1.0.26, build 27).
-- Published **v1.0.26 (27)** to `Prathamesh913/Recto` — **Library & Editing
-  Polish**:
+  36.08 MB unsigned `Recto.ipa` (version 1.0.27, build 28).
+- Published **v1.0.27 (28)** to `Prathamesh913/Recto` — **Pick My Next Read**:
+  - Added a dice button beside the Reel scrubber that plans a random walk over
+    the library, drives the existing scrubber timeline and floating preview card
+    with eased pacing, prewarms covers off-main, ticks haptics per book, lands
+    on an unread (`Up next`) title and presents a **Your Next Read** sheet with
+    Start Reading and Pick Another actions.
+  - Increased the Reel cover cap from 350 to 420 pt and gave the Reel layout
+    priority over the spacer so covers fill the previous empty gap. Added
+    selection haptics when swiping between covers.
+  - Respects Reduce Motion and Haptics settings, cancels rolls when leaving the
+    tab or opening a sheet, and shows a toast when no unread books exist.
+  - `RectoCore` (85) and `RectoData` (10) tests pass; debug and release builds
+    zero warnings.
+  - Release SHA-256: `a0e3328f51e38e65f8e762cbf0d94c4eb98b93db409aae67643d73ffe29379f0`;
+    FlareStore feed size and digest verified against the release asset.
+- Previous release: **v1.0.26 (27)**, 35.81 MB, Library & Editing Polish:
   - Enlarged the Reel cover cap from 318 to 350 pt (Reel frame 338 to 370 pt).
   - Removed tab counts from the status switcher and replaced the custom glass
     lens with a native segmented `Picker`, keeping a scrollable accent-pill
