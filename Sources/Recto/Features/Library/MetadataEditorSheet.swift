@@ -87,28 +87,28 @@ struct MetadataEditorSheet: View {
             .padding(.top, RectoSpacing.xs)
             HairlineDivider()
 
-            ScrollView {
-                VStack(alignment: .leading, spacing: RectoSpacing.lg) {
-                    coverSection
-                    identitySection
-                    seriesSection
-                    statusSection
-                    readingHistorySection
-                    synopsisSection
-                    collectionsSection
-                    tagsSection
-                    if let errorMessage {
+            Form {
+                coverSection
+                identitySection
+                statusSection
+                reviewSection
+                synopsisSection
+                collectionsSection
+                tagsSection
+                if let errorMessage {
+                    Section {
                         Text(errorMessage)
                             .font(.footnote)
                             .foregroundStyle(RectoColors.destructive)
                     }
+                    .listRowBackground(RectoColors.bgElevated)
                 }
-                .padding(.horizontal, RectoSpacing.lg)
-                .padding(.vertical, RectoSpacing.lg)
             }
+            .scrollContentBackground(.hidden)
             .scrollDismissesKeyboard(.interactively)
+            .tint(RectoColors.accent)
         }
-        .background(RectoColors.bgElevated.ignoresSafeArea())
+        .background(RectoColors.bgPrimary.ignoresSafeArea())
         .presentationDetents([.large])
         .presentationDragIndicator(.visible)
         .task { await loadOrganizerData() }
@@ -138,101 +138,109 @@ struct MetadataEditorSheet: View {
 
     // MARK: Sections
 
-    private var coverSection: some View {
-        HStack(alignment: .top, spacing: RectoSpacing.md) {
-            ZStack {
-                if let previewImage {
-                    Image(uiImage: previewImage)
-                        .resizable()
-                        .scaledToFill()
-                } else {
-                    CoverView(book: book, coverURL: appModel.container.fileStore.coverURL(for: book))
-                }
-            }
-            .frame(width: 96, height: 144)
-            .clipShape(RoundedRectangle(cornerRadius: RectoRadius.cover, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: RectoRadius.cover, style: .continuous)
-                    .strokeBorder(Color.primary.opacity(0.10), lineWidth: 0.5)
-            )
+    private func sectionHeader(_ title: String) -> some View {
+        Text(title)
+            .foregroundStyle(RectoColors.textSecondary)
+    }
 
-            VStack(alignment: .leading, spacing: RectoSpacing.xs) {
-                SectionLabel(title: "Cover")
-                Button {
-                    showPhotoPicker = true
-                } label: {
-                    Label("Choose from Photos", systemImage: "photo")
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                }
-                .buttonStyle(RectoSecondaryButtonStyle())
-                Button {
-                    showCoverImporter = true
-                } label: {
-                    Label("Choose from Files", systemImage: "folder")
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                }
-                .buttonStyle(RectoSecondaryButtonStyle())
-                if newCoverData != nil {
-                    Button("Clear Selection") {
-                        newCoverData = nil
+    private var coverSection: some View {
+        Section {
+            HStack {
+                Spacer(minLength: 0)
+                ZStack {
+                    if let previewImage {
+                        Image(uiImage: previewImage)
+                            .resizable()
+                            .scaledToFill()
+                    } else {
+                        CoverView(book: book, coverURL: appModel.container.fileStore.coverURL(for: book))
                     }
-                    .font(.footnote.weight(.medium))
-                    .foregroundStyle(RectoColors.textSecondary)
-                    .frame(minHeight: 44)
                 }
-                Text("Your original EPUB isn't changed.")
-                    .font(.caption)
-                    .foregroundStyle(RectoColors.textSecondary)
+                .frame(width: 88, height: 132)
+                .clipShape(RoundedRectangle(cornerRadius: RectoRadius.cover, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: RectoRadius.cover, style: .continuous)
+                        .strokeBorder(Color.primary.opacity(0.10), lineWidth: 0.5)
+                )
+                Spacer(minLength: 0)
             }
+            .padding(.vertical, 6)
+
+            Button {
+                showPhotoPicker = true
+            } label: {
+                Label("Choose from Photos", systemImage: "photo")
+            }
+
+            Button {
+                showCoverImporter = true
+            } label: {
+                Label("Choose from Files", systemImage: "folder")
+            }
+
+            if newCoverData != nil {
+                Button("Clear Selection", role: .destructive) {
+                    newCoverData = nil
+                }
+            }
+        } header: {
+            sectionHeader("Cover")
+        } footer: {
+            Text("Your original EPUB isn't changed.")
+                .foregroundStyle(RectoColors.textSecondary)
         }
+        .listRowBackground(RectoColors.bgElevated)
     }
 
     private var identitySection: some View {
-        VStack(alignment: .leading, spacing: RectoSpacing.sm) {
-            rectoField("Title") {
+        Section {
+            LabeledContent("Title") {
                 TextField("Title", text: $title)
+                    .multilineTextAlignment(.trailing)
                     .textInputAutocapitalization(.words)
                     .focused($focusedField, equals: .title)
             }
-            rectoField("Author") {
+            LabeledContent("Author") {
                 TextField("Author", text: $authors)
+                    .multilineTextAlignment(.trailing)
                     .textInputAutocapitalization(.words)
             }
-        }
-    }
-
-    private var seriesSection: some View {
-        VStack(alignment: .leading, spacing: RectoSpacing.sm) {
-            HStack(alignment: .bottom, spacing: RectoSpacing.sm) {
-                rectoField("Series") {
-                    TextField("Series name", text: $seriesName)
-                        .textInputAutocapitalization(.words)
-                }
-                rectoField("Index") {
-                    TextField("#", text: $seriesIndexText)
-                        .keyboardType(.decimalPad)
-                        .focused($focusedField, equals: .seriesIndex)
-                        .frame(width: 64)
-                }
+            LabeledContent("Series") {
+                TextField("Series name", text: $seriesName)
+                    .multilineTextAlignment(.trailing)
+                    .textInputAutocapitalization(.words)
             }
+            LabeledContent("Index") {
+                TextField("#", text: $seriesIndexText)
+                    .multilineTextAlignment(.trailing)
+                    .keyboardType(.decimalPad)
+                    .focused($focusedField, equals: .seriesIndex)
+            }
+        } header: {
+            sectionHeader("Book")
         }
+        .listRowBackground(RectoColors.bgElevated)
     }
 
     private var statusSection: some View {
-        VStack(alignment: .leading, spacing: RectoSpacing.xs) {
-            SectionLabel(title: "Reading status")
+        Section {
             Picker("Reading status", selection: $status) {
                 ForEach(BookStatus.allCases, id: \.self) { option in
                     Text(option.label).tag(option)
                 }
             }
             .pickerStyle(.segmented)
-        }
-    }
+            .labelsHidden()
 
-    private var readingHistorySection: some View {
-        VStack(alignment: .leading, spacing: RectoSpacing.sm) {
-            rectoField("Rating") {
+            VStack(alignment: .leading, spacing: 4) {
+                HStack {
+                    Text("Rating")
+                    Spacer(minLength: 8)
+                    Text(rating == 0 ? "Not rated" : "\(rating) of 5")
+                        .font(.footnote)
+                        .monospacedDigit()
+                        .foregroundStyle(RectoColors.textSecondary)
+                }
                 HStack(spacing: 0) {
                     ForEach(1...5, id: \.self) { star in
                         Button {
@@ -248,128 +256,85 @@ struct MetadataEditorSheet: View {
                         .accessibilityLabel("\(star) \(star == 1 ? "star" : "stars")")
                         .accessibilityAddTraits(rating == star ? .isSelected : [])
                     }
-                    Spacer(minLength: 8)
-                    Text(rating == 0 ? "Not rated" : "\(rating) of 5")
-                        .font(.footnote)
-                        .monospacedDigit()
-                        .foregroundStyle(RectoColors.textSecondary)
                 }
             }
-            rectoField("Completed") {
+
+            LabeledContent("Completed") {
                 TextField("YYYY-MM-DD", text: $dateRead)
+                    .multilineTextAlignment(.trailing)
                     .keyboardType(.numbersAndPunctuation)
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
             }
-            VStack(alignment: .leading, spacing: RectoSpacing.xs) {
-                SectionLabel(title: "Review")
-                ZStack(alignment: .topLeading) {
-                    if review.isEmpty {
-                        Text("Review or personal notes")
-                            .font(.body)
-                            .foregroundStyle(RectoColors.textSecondary)
-                            .padding(.top, 8)
-                            .padding(.leading, 5)
-                            .allowsHitTesting(false)
-                    }
-                    TextEditor(text: $review)
-                        .frame(minHeight: 80)
-                        .scrollContentBackground(.hidden)
-                        .background(Color.clear)
-                }
-                .padding(8)
-                .background(RectoColors.bgSubtle)
-                .clipShape(RoundedRectangle(cornerRadius: RectoRadius.chip, style: .continuous))
-            }
+        } header: {
+            sectionHeader("Reading")
         }
+        .listRowBackground(RectoColors.bgElevated)
+    }
+
+    private var reviewSection: some View {
+        Section {
+            TextField("Review or personal notes", text: $review, axis: .vertical)
+                .lineLimit(3...8)
+                .textInputAutocapitalization(.sentences)
+        } header: {
+            sectionHeader("Review")
+        }
+        .listRowBackground(RectoColors.bgElevated)
     }
 
     private var synopsisSection: some View {
-        VStack(alignment: .leading, spacing: RectoSpacing.xs) {
-            SectionLabel(title: "Description")
-            ZStack(alignment: .topLeading) {
-                if synopsis.isEmpty {
-                    Text("Description")
-                        .font(.body)
-                        .foregroundStyle(RectoColors.textSecondary)
-                        .padding(.top, 8)
-                        .padding(.leading, 5)
-                        .allowsHitTesting(false)
-                }
-                TextEditor(text: $synopsis)
-                    .frame(minHeight: 96)
-                    .scrollContentBackground(.hidden)
-                    .background(Color.clear)
-            }
-            .padding(8)
-            .background(RectoColors.bgSubtle)
-            .clipShape(RoundedRectangle(cornerRadius: RectoRadius.chip, style: .continuous))
+        Section {
+            TextField("Description", text: $synopsis, axis: .vertical)
+                .lineLimit(3...10)
+                .textInputAutocapitalization(.sentences)
+        } header: {
+            sectionHeader("Description")
         }
+        .listRowBackground(RectoColors.bgElevated)
     }
 
     private var collectionsSection: some View {
-        VStack(alignment: .leading, spacing: RectoSpacing.xs) {
-            SectionLabel(title: "Collections")
+        Section {
             if availableCollections.isEmpty {
                 Text("No collections yet. Create one from the Library.")
                     .font(.footnote)
                     .foregroundStyle(RectoColors.textSecondary)
             } else {
-                VStack(spacing: 0) {
-                    ForEach(availableCollections) { collection in
-                        let isOn = selectedCollectionIDs.contains(collection.id)
-                        Button {
-                            if isOn {
-                                selectedCollectionIDs.remove(collection.id)
-                            } else {
-                                selectedCollectionIDs.insert(collection.id)
+                ForEach(availableCollections) { collection in
+                    Toggle(
+                        collection.name,
+                        isOn: Binding(
+                            get: { selectedCollectionIDs.contains(collection.id) },
+                            set: { isOn in
+                                if isOn {
+                                    selectedCollectionIDs.insert(collection.id)
+                                } else {
+                                    selectedCollectionIDs.remove(collection.id)
+                                }
                             }
-                        } label: {
-                            HStack(spacing: RectoSpacing.sm) {
-                                Image(systemName: isOn ? "checkmark.square.fill" : "square")
-                                    .font(.system(size: 17, weight: .regular))
-                                    .foregroundStyle(isOn ? RectoColors.accent : RectoColors.textSecondary)
-                                Text(collection.name)
-                                    .font(.body)
-                                    .foregroundStyle(RectoColors.textPrimary)
-                                Spacer()
-                            }
-                            .frame(minHeight: 44)
-                            .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                        if collection.id != availableCollections.last?.id {
-                            HairlineDivider()
-                        }
-                    }
+                        )
+                    )
                 }
-                .padding(.horizontal, RectoSpacing.sm)
-                .background(RectoColors.bgSubtle)
-                .clipShape(RoundedRectangle(cornerRadius: RectoRadius.chip, style: .continuous))
             }
+        } header: {
+            sectionHeader("Collections")
         }
+        .listRowBackground(RectoColors.bgElevated)
     }
 
     private var tagsSection: some View {
-        VStack(alignment: .leading, spacing: RectoSpacing.xs) {
-            rectoField("Tags") {
+        Section {
+            LabeledContent("Tags") {
                 TextField("Comma-separated tags", text: $tagsText)
+                    .multilineTextAlignment(.trailing)
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
             }
+        } header: {
+            sectionHeader("Tags")
         }
-    }
-
-    @ViewBuilder
-    private func rectoField<Content: View>(_ label: String, @ViewBuilder content: () -> Content) -> some View {
-        VStack(alignment: .leading, spacing: RectoSpacing.xs) {
-            SectionLabel(title: label)
-            content()
-                .padding(.horizontal, 12)
-                .frame(minHeight: 44)
-                .background(RectoColors.bgSubtle)
-                .clipShape(RoundedRectangle(cornerRadius: RectoRadius.chip, style: .continuous))
-        }
+        .listRowBackground(RectoColors.bgElevated)
     }
 
     // MARK: Data
