@@ -1,6 +1,6 @@
 # Recto implementation status
 
-Verified on 2026-12-23 on the Linux build host with Swift 6.4.4, xtool, and the
+Verified on 2026-12-24 on the Linux build host with Swift 6.4.4, xtool, and the
 Darwin iPhoneOS 27.1 SDK.
 
 | PRD slice | Scope | Status | Verification |
@@ -20,9 +20,25 @@ uses the FlareStore/AltStore route instead:
 
 - Toolchain upgraded to xtool 1.26.0 with slim SDK `epoch=4,darwinTools=1.1.0,oam=1.4.1`.
 - `xtool dev build -c release --ipa` passed with zero warnings and produced a
-  36.20 MB unsigned `Recto.ipa` (version 1.0.28, build 29).
-- Published **v1.0.28 (29)** to `Prathamesh913/Recto` — **Floating Dice Nav &
-  Next Read Sheet Polish**:
+  36.40 MB unsigned `Recto.ipa` (version 1.0.29, build 30).
+- Published **v1.0.29 (30)** to `Prathamesh913/Recto` — **Page Curl & Native
+  Tab Bar**:
+  - Paginated page turns now use an Apple Books-style page curl over Readium:
+    tap zones, volume buttons and horizontal swipes curl between pages while
+    scroll mode stays native and Reduce Motion skips the curl.
+  - Root navigation now uses the system Liquid Glass tab bar with icon-only
+    Library, Notes and Settings tabs, VoiceOver labels, and a detached circular
+    `+` at the trailing edge that opens the Add sheet for EPUB import, Kindle
+    highlights, Goodreads history, Reading List and collections.
+  - Removed the custom floating bottom bar, its safe-area compensation and the
+    opaque tab bar appearance override; Pick My Next Read moves back beside the
+    Library scrubber so the dice stays available.
+  - `RectoCore` (85) and `RectoData` (10) tests pass; debug and release builds
+    zero warnings.
+  - Release SHA-256: `2929ac070057facda6361216bfe5e56c0b604c19674351f06a2e91819c21ed31`;
+    FlareStore feed size and digest verified against the release asset.
+- Previous release: **v1.0.28 (29)**, 36.20 MB, Floating Dice Nav & Next Read
+  Sheet Polish:
   - Moved Pick My Next Read out of the scrubber row into a separate circular
     floating button beside a custom glass root navigation pill (Library, Notes,
     Settings); hidden native tab bar is replaced via `safeAreaInset` with an
