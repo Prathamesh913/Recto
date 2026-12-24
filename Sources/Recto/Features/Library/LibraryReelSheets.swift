@@ -228,6 +228,7 @@ struct LibraryIndexSheet: View {
     @Environment(AppModel.self) private var appModel
     @Environment(\.dismiss) private var dismiss
     @State private var displayedBooks: [Book]
+    @State private var query = ""
     @State private var selectedBookIDs: Set<String> = []
     @State private var isSelecting = false
     @State private var collections: [Collection] = []
@@ -238,6 +239,7 @@ struct LibraryIndexSheet: View {
     @State private var showCollectionPrompt = false
     @State private var promptText = ""
     @State private var isWorking = false
+    @FocusState private var isSearchFocused: Bool
     @AccessibilityFocusState private var accessibleFocusedRowID: String?
 
     init(
@@ -261,9 +263,34 @@ struct LibraryIndexSheet: View {
         var id: BookStatus { status }
     }
 
+    private var trimmedQuery: String {
+        query.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private var isSearching: Bool {
+        !trimmedQuery.isEmpty
+    }
+
+    private var visibleBooks: [Book] {
+        let folded = trimmedQuery
+            .folding(options: [.caseInsensitive, .diacriticInsensitive, .widthInsensitive], locale: Locale(identifier: "en_US_POSIX"))
+            .lowercased()
+        let tokens = folded
+            .split(whereSeparator: { !$0.isLetter && !$0.isNumber })
+            .map(String.init)
+        guard !tokens.isEmpty else { return displayedBooks }
+        return displayedBooks.filter { book in
+            let haystack = [book.title, book.authors, book.seriesName ?? ""]
+                .joined(separator: " ")
+                .folding(options: [.caseInsensitive, .diacriticInsensitive, .widthInsensitive], locale: Locale(identifier: "en_US_POSIX"))
+                .lowercased()
+            return tokens.allSatisfy { haystack.contains($0) }
+        }
+    }
+
     private var groups: [IndexGroup] {
         [BookStatus.reading, .unread, .finished].compactMap { status in
-            let matching = displayedBooks
+            let matching = visibleBooks
                 .filter { $0.status == status }
                 .sorted { $0.sortTitle.localizedCaseInsensitiveCompare($1.sortTitle) == .orderedAscending }
             return matching.isEmpty ? nil : IndexGroup(status: status, books: matching)
@@ -274,31 +301,74 @@ struct LibraryIndexSheet: View {
         displayedBooks.filter { selectedBookIDs.contains($0.id) }
     }
 
+    private var headerSubtitle: String {
+        let total = displayedBooks.count
+        let visible = visibleBooks.count
+        if isSelecting {
+            if isSearching {
+                return "\(selectedBookIDs.count) selected · \(visible) of \(total) \(total == 1 ? "book" : "books")"
+            }
+            return "\(selectedBookIDs.count) of \(total) selected"
+        }
+        if isSearching {
+            return "\(visible) of \(total) \(total == 1 ? "book" : "books")"
+        }
+        return "\(total) \(total == 1 ? "book" : "books")"
+    }
+
     var body: some View {
         ZStack {
             RectoColors.bgPrimary.ignoresSafeArea()
             VStack(spacing: 0) {
                 header
+                searchBar
+                    .padding(.horizontal, 18)
+                    .padding(.bottom, 8)
                 if isSelecting {
                     selectionBar
                 }
                 ScrollViewReader { proxy in
-                    ScrollView {
-                        LazyVStack(alignment: .leading, spacing: 0, pinnedViews: [.sectionHeaders]) {
-                            ForEach(groups) { group in
-                                Section {
-                                    ForEach(group.books) { book in
-                                        row(for: book)
-                                            .id(book.id)
-                                        HairlineDivider()
-                                    }
-                                } header: {
-                                    headerView(for: group)
+                    Group {
+                        if visibleBooks.isEmpty {
+                            VStack(spacing: 0) {
+                                Spacer(minLength: 48)
+                                if isSearching {
+                                    EmptyStateMessage(
+                                        headline: "No matches.",
+                                        message: "Try a different title, author or series.",
+                                        actionTitle: "Clear Search",
+                                        action: { query = "" }
+                                    )
+                                } else {
+                                    EmptyStateMessage(
+                                        headline: "No books.",
+                                        message: "Import an EPUB to start your library."
+                                    )
                                 }
+                                Spacer(minLength: 0)
                             }
+                            .frame(maxWidth: .infinity)
+                            .padding(.horizontal, 32)
+                        } else {
+                            ScrollView {
+                                LazyVStack(alignment: .leading, spacing: 0, pinnedViews: [.sectionHeaders]) {
+                                    ForEach(groups) { group in
+                                        Section {
+                                            ForEach(group.books) { book in
+                                                row(for: book)
+                                                    .id(book.id)
+                                                HairlineDivider()
+                                            }
+                                        } header: {
+                                            headerView(for: group)
+                                        }
+                                    }
+                                }
+                                .padding(.horizontal, 18)
+                                .padding(.bottom, 32)
+                            }
+                            .scrollDismissesKeyboard(.interactively)
                         }
-                        .padding(.horizontal, 18)
-                        .padding(.bottom, 32)
                     }
                     .task {
                         guard !didInitialScroll, let activeBookID else { return }
@@ -310,7 +380,7 @@ struct LibraryIndexSheet: View {
                         accessibleFocusedRowID = activeBookID
                     }
                 }
-                if isSelecting {
+                if isSelecting, !selectedBookIDs.isEmpty {
                     bulkBar
                 }
             }
@@ -379,13 +449,10 @@ struct LibraryIndexSheet: View {
                     .font(RectoType.editorialTitle(27))
                     .tracking(-0.7)
                     .foregroundStyle(RectoColors.textPrimary)
-                Text(
-                    isSelecting
-                        ? "\(selectedBookIDs.count) of \(displayedBooks.count) selected"
-                        : "\(displayedBooks.count) \(displayedBooks.count == 1 ? "book" : "books")"
-                )
-                .font(.custom("Literata", size: 12.5, relativeTo: .footnote).italic())
-                .foregroundStyle(RectoColors.textSecondary)
+                Text(headerSubtitle)
+                    .font(.custom("Literata", size: 12.5, relativeTo: .footnote).italic())
+                    .foregroundStyle(RectoColors.textSecondary)
+                    .contentTransition(.numericText())
             }
             Spacer(minLength: 0)
             if !displayedBooks.isEmpty {
@@ -425,78 +492,99 @@ struct LibraryIndexSheet: View {
         .padding(.bottom, 8)
     }
 
-    private var selectionBar: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
-                Menu {
-                    Button("Select All") { selectedBookIDs = Set(displayedBooks.map(\.id)) }
-                    Button("Select None") { selectedBookIDs.removeAll() }
-                    Divider()
-                    Button("Finished") { selectMatching { $0.status == .finished } }
-                    Button("Reading") { selectMatching { $0.status == .reading } }
-                    Button("Up Next") { selectMatching { $0.status == .unread } }
-                    Divider()
-                    Button("Unrated") { selectMatching { $0.rating == nil } }
-                    Button("4★ & Up") { selectMatching { ($0.rating ?? 0) >= 4 } }
-                    Button("Has Review") { selectMatching { !($0.review?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ?? true) } }
+    private var searchBar: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "magnifyingglass")
+                .font(.system(size: 15, weight: .regular))
+                .foregroundStyle(RectoColors.textSecondary)
+                .frame(width: 18, height: 18)
+            TextField("Search title, author or series", text: $query)
+                .font(.body)
+                .foregroundStyle(RectoColors.textPrimary)
+                .tint(RectoColors.accent)
+                .focused($isSearchFocused)
+                .autocorrectionDisabled()
+                .textInputAutocapitalization(.never)
+                .submitLabel(.search)
+                .onSubmit { isSearchFocused = false }
+            if !query.isEmpty {
+                Button {
+                    query = ""
+                    isSearchFocused = true
                 } label: {
-                    Label("Quick Select", systemImage: "checklist")
-                        .font(.footnote.weight(.medium))
-                        .foregroundStyle(RectoColors.textPrimary)
-                        .padding(.horizontal, 12)
-                        .frame(minHeight: 36)
-                        .rectoGlassPill()
-                        .padding(.vertical, 4)
-                        .frame(minHeight: 44)
+                    Image(systemName: "xmark.circle.fill")
+                        .font(.system(size: 15))
+                        .foregroundStyle(RectoColors.textSecondary)
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
                 }
-                .accessibilityLabel("Quick select books")
-                if !selectedBookIDs.isEmpty {
-                    Button {
-                        selectedBookIDs.removeAll()
-                    } label: {
-                        Label("Clear", systemImage: "xmark.circle")
-                            .font(.footnote.weight(.medium))
-                            .foregroundStyle(RectoColors.textSecondary)
-                            .padding(.horizontal, 12)
-                            .frame(minHeight: 36)
-                            .rectoGlassPill()
-                            .padding(.vertical, 4)
-                            .frame(minHeight: 44)
-                    }
-                    .buttonStyle(.plain)
-                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Clear search")
             }
-            .padding(.horizontal, 18)
         }
+        .padding(.leading, 12)
+        .padding(.trailing, query.isEmpty ? 12 : 4)
+        .frame(height: 44)
+        .background(RectoColors.bgSubtle, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+    }
+
+    private var selectionBar: some View {
+        HStack {
+            Menu {
+                Button(isSearching ? "Select All Results" : "Select All") {
+                    selectedBookIDs = Set(visibleBooks.map(\.id))
+                }
+                Button("Select None") { selectedBookIDs.removeAll() }
+                    .disabled(selectedBookIDs.isEmpty)
+                Divider()
+                Button("Finished") { selectMatching { $0.status == .finished } }
+                Button("Reading") { selectMatching { $0.status == .reading } }
+                Button("Up Next") { selectMatching { $0.status == .unread } }
+                Divider()
+                Button("Unrated") { selectMatching { $0.rating == nil } }
+                Button("4★ & Up") { selectMatching { ($0.rating ?? 0) >= 4 } }
+                Button("Has Review") {
+                    selectMatching {
+                        !($0.review?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ?? true)
+                    }
+                }
+            } label: {
+                Label("Quick Select", systemImage: "checklist")
+                    .font(.footnote.weight(.medium))
+                    .foregroundStyle(RectoColors.textPrimary)
+                    .padding(.horizontal, 12)
+                    .frame(minHeight: 36)
+                    .rectoGlassPill()
+                    .padding(.vertical, 4)
+                    .frame(minHeight: 44)
+            }
+            .disabled(visibleBooks.isEmpty)
+            .accessibilityLabel("Quick select books")
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 18)
         .padding(.bottom, 4)
     }
 
     private var bulkBar: some View {
         VStack(spacing: 0) {
             HairlineDivider()
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 8) {
-                    Menu {
+            HStack(spacing: 8) {
+                Menu {
+                    Menu("Status") {
                         ForEach(BookStatus.allCases, id: \.self) { status in
                             Button(statusTitle(status)) { applyStatus(status) }
                         }
-                    } label: {
-                        bulkActionLabel("Status", icon: "checkmark.circle")
                     }
-                    .accessibilityLabel("Change reading status for selected books")
-
-                    Menu {
+                    Menu("Rating") {
                         Button("Clear Rating") { applyRating(nil) }
                         Divider()
                         ForEach(1...5, id: \.self) { star in
                             Button("\(star) \(star == 1 ? "Star" : "Stars")") { applyRating(star) }
                         }
-                    } label: {
-                        bulkActionLabel("Rate", icon: "star")
                     }
-                    .accessibilityLabel("Set rating for selected books")
-
-                    Menu {
+                    Divider()
+                    Menu("Add to Collection") {
                         if collections.isEmpty {
                             Button("New Collection…") {
                                 promptText = ""
@@ -514,50 +602,49 @@ struct LibraryIndexSheet: View {
                                 showCollectionPrompt = true
                             }
                         }
-                    } label: {
-                        bulkActionLabel("Collection", icon: "folder.badge.plus")
                     }
-                    .accessibilityLabel("Add selected books to a collection")
-
                     Button {
                         promptText = ""
                         showTagPrompt = true
                     } label: {
-                        bulkActionLabel("Add Tag", icon: "tag")
+                        Label("Add Tag…", systemImage: "tag")
                     }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Add a tag to selected books")
-
-                    Button {
-                        exportSelected()
-                    } label: {
-                        bulkActionLabel("Export", icon: "square.and.arrow.up")
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Export annotations for selected books")
-
-                    Button(role: .destructive) {
-                        showDeleteConfirm = true
-                    } label: {
-                        bulkActionLabel("Delete", icon: "trash", destructive: true)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Delete selected books")
+                } label: {
+                    bulkActionLabel("Actions", icon: "ellipsis.circle")
                 }
-                .padding(.horizontal, 16)
-                .padding(.vertical, 8)
+                .accessibilityLabel("Bulk actions for selected books")
+
+                Button {
+                    exportSelected()
+                } label: {
+                    bulkActionLabel("Export", icon: "square.and.arrow.up")
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Export annotations for selected books")
+
+                Button(role: .destructive) {
+                    showDeleteConfirm = true
+                } label: {
+                    bulkActionLabel("Delete", icon: "trash", destructive: true)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Delete selected books")
             }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 8)
+            .disabled(isWorking)
+            .opacity(isWorking ? 0.55 : 1)
         }
         .background(RectoColors.bgElevated)
-        .disabled(selectedBookIDs.isEmpty || isWorking)
-        .opacity(selectedBookIDs.isEmpty || isWorking ? 0.55 : 1)
     }
 
     private func bulkActionLabel(_ title: String, icon: String, destructive: Bool = false) -> some View {
         Label(title, systemImage: icon)
             .font(.footnote.weight(.medium))
             .foregroundStyle(destructive ? RectoColors.destructive : RectoColors.textPrimary)
-            .padding(.horizontal, 12)
+            .lineLimit(1)
+            .minimumScaleFactor(0.8)
+            .frame(maxWidth: .infinity)
             .frame(minHeight: 36)
             .rectoGlassPill()
             .padding(.vertical, 4)
@@ -680,7 +767,7 @@ struct LibraryIndexSheet: View {
     }
 
     private func selectMatching(_ predicate: (Book) -> Bool) {
-        selectedBookIDs = Set(displayedBooks.filter(predicate).map(\.id))
+        selectedBookIDs = Set(visibleBooks.filter(predicate).map(\.id))
     }
 
     private func refreshCollections() async {
