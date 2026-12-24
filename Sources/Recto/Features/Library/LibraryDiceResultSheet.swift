@@ -6,6 +6,7 @@ struct LibraryDiceResultSheet: View {
     @Environment(AppModel.self) private var appModel
     @Environment(\.dismiss) private var dismiss
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     let book: Book
     let onStart: () -> Void
@@ -51,16 +52,15 @@ struct LibraryDiceResultSheet: View {
                                 .font(RectoType.readingSerif(14, relativeTo: .subheadline))
                                 .lineSpacing(3)
                                 .foregroundStyle(RectoColors.textSecondary)
-                                .lineLimit(4)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
-                        actions
                     }
                     .padding(.horizontal, RectoSpacing.lg)
                     .padding(.top, RectoSpacing.md)
-                    .padding(.bottom, RectoSpacing.xl)
+                    .padding(.bottom, RectoSpacing.md)
                 }
                 .scrollIndicators(.hidden)
+                footer
             }
         }
     }
@@ -122,21 +122,60 @@ struct LibraryDiceResultSheet: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    private var actions: some View {
-        VStack(spacing: 10) {
-            Button(action: onStart) {
-                Label("Start Reading", systemImage: "book")
-                    .frame(maxWidth: .infinity)
-            }
-            .buttonStyle(RectoPrimaryButtonStyle())
-            .accessibilityHint("Opens this book in the reader.")
+    private var footer: some View {
+        VStack(spacing: 0) {
+            HairlineDivider()
+            HStack(spacing: 10) {
+                Button(action: onStart) {
+                    Label("Start Reading", systemImage: "book")
+                }
+                .buttonStyle(DicePillButtonStyle(kind: .primary, reduceMotion: reduceMotion))
+                .accessibilityHint("Opens this book in the reader.")
 
-            Button(action: onPickAnother) {
-                Label("Pick Another", systemImage: "die.face.5")
-                    .frame(maxWidth: .infinity)
+                Button(action: onPickAnother) {
+                    Label("Pick Another", systemImage: "die.face.5")
+                }
+                .buttonStyle(DicePillButtonStyle(kind: .secondary, reduceMotion: reduceMotion))
+                .accessibilityHint("Rolls through your library again.")
             }
-            .buttonStyle(RectoSecondaryButtonStyle())
-            .accessibilityHint("Rolls through your library again.")
+            .padding(.horizontal, 20)
+            .padding(.top, 12)
+            .padding(.bottom, 16)
         }
+        .background(RectoColors.bgPrimary)
+    }
+}
+
+private struct DicePillButtonStyle: ButtonStyle {
+    enum Kind {
+        case primary
+        case secondary
+    }
+
+    let kind: Kind
+    let reduceMotion: Bool
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.subheadline.weight(.semibold))
+            .lineLimit(1)
+            .minimumScaleFactor(0.75)
+            .foregroundStyle(kind == .primary ? RectoColors.onAccent : RectoColors.textPrimary)
+            .frame(maxWidth: .infinity)
+            .frame(minHeight: 50)
+            .padding(.horizontal, 10)
+            .background(
+                kind == .primary
+                    ? RectoColors.accent.opacity(configuration.isPressed ? 0.84 : 1)
+                    : RectoColors.bgSubtle.opacity(configuration.isPressed ? 0.7 : 1),
+                in: Capsule(style: .continuous)
+            )
+            .overlay(
+                Capsule(style: .continuous)
+                    .strokeBorder(kind == .secondary ? RectoColors.hairline : Color.clear, lineWidth: 0.5)
+            )
+            .contentShape(Capsule(style: .continuous))
+            .scaleEffect(!reduceMotion && configuration.isPressed ? 0.97 : 1)
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.14), value: configuration.isPressed)
     }
 }

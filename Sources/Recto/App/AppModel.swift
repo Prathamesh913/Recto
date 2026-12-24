@@ -71,6 +71,8 @@ final class AppModel {
     var importing: Bool = false
     var importStatus: String?
     var dataRevision: Int = 0
+    var isDiceRolling: Bool = false
+    var diceRollRequestID: Int = 0
 
     private var didStartup = false
     private var handledIncomingURL = false
@@ -121,6 +123,12 @@ final class AppModel {
     func openNotes(for bookID: String) {
         notesBookRequest = NotesBookRequest(bookID: bookID)
         selectedRootTab = .notes
+    }
+
+    /// Invoked by the separate floating dice button in the bottom navigation.
+    func requestDiceRoll() {
+        selectedRootTab = .library
+        diceRollRequestID += 1
     }
 
     // MARK: Settings

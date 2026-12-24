@@ -43,8 +43,8 @@ struct LibraryView: View {
     @State private var goodreadsPicker = CopyDocumentPicker()
     @State private var isImportingGoodreads = false
     @State private var rollingBookID: String?
-    @State private var isDiceBusy = false
     @State private var diceRollTask: Task<Void, Never>?
+    @State private var handledDiceRequestID = 0
     @State private var pendingDiceOpenBook: Book?
     @State private var pendingDiceRollAfterDismiss = false
     private let descriptionLookupMemory = BookDescriptionLookupMemory()
@@ -99,6 +99,12 @@ struct LibraryView: View {
             if sheetID != nil {
                 cancelDiceRollIfNeeded()
             }
+        }
+        .onChange(of: appModel.diceRollRequestID) { _, _ in
+            handlePendingDiceRequest()
+        }
+        .onAppear {
+            handlePendingDiceRequest()
         }
         .onDisappear {
             cancelDiceRollIfNeeded()
@@ -572,7 +578,7 @@ struct LibraryView: View {
             books: viewModel.books,
             focusedBookID: focusedBook?.id,
             rollingBookID: rollingBookID,
-            isDiceBusy: isDiceBusy,
+            isDiceBusy: appModel.isDiceRolling,
             progressProvider: { viewModel.progress(for: $0) },
             coverURLProvider: { appModel.container.fileStore.coverURL(for: $0) },
             hapticsEnabled: appModel.defaults.hapticsEnabled,
@@ -581,9 +587,6 @@ struct LibraryView: View {
             },
             onIndex: {
                 activeSheet = .index
-            },
-            onDice: {
-                startDiceRoll()
             }
         )
     }
@@ -720,6 +723,14 @@ struct LibraryView: View {
     // MARK: Dice roll
 
     @MainActor
+    private func handlePendingDiceRequest() {
+        let request = appModel.diceRollRequestID
+        guard request != handledDiceRequestID else { return }
+        handledDiceRequestID = request
+        startDiceRoll()
+    }
+
+    @MainActor
     private func startDiceRoll() {
         guard diceRollTask == nil else { return }
         diceRollTask = Task { @MainActor in
@@ -728,7 +739,7 @@ struct LibraryView: View {
             withAnimation(reduceMotion ? nil : .easeOut(duration: 0.16)) {
                 rollingBookID = nil
             }
-            isDiceBusy = false
+            appModel.isDiceRolling = false
             diceRollTask = nil
         }
     }
@@ -744,7 +755,7 @@ struct LibraryView: View {
             appModel.showToast("No unread books to pick.")
             return
         }
-        isDiceBusy = true
+        appModel.isDiceRolling = true
         if viewModel.hasActiveFilters {
             viewModel.clearFilters()
             await viewModel.reload(container: appModel.container)

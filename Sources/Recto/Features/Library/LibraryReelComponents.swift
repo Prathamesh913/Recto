@@ -809,7 +809,6 @@ struct LibraryReelScrubber: View {
     let hapticsEnabled: Bool
     let onSelect: (Book) -> Void
     let onIndex: () -> Void
-    let onDice: () -> Void
 
     @State private var isScrubbing = false
     @State private var targetIndex: Int?
@@ -822,8 +821,6 @@ struct LibraryReelScrubber: View {
         min(max(scaledIndexButtonWidth, 82), 148)
     }
 
-    private static let diceButtonWidth: CGFloat = 44
-    private static let controlSpacing: CGFloat = 8
     private static let previewWidth: CGFloat = 216
 
     private var focusedIndex: Int? {
@@ -851,14 +848,9 @@ struct LibraryReelScrubber: View {
 
     var body: some View {
         GeometryReader { geo in
-            let spacing = Self.controlSpacing
-            let trackWidth = max(
-                1,
-                geo.size.width - indexButtonWidth - Self.diceButtonWidth - spacing * 2
-            )
-            HStack(spacing: spacing) {
+            let trackWidth = max(1, geo.size.width - indexButtonWidth - 12)
+            HStack(spacing: 12) {
                 timeline(trackWidth: trackWidth)
-                diceButton
                 indexButton
             }
             .frame(height: 44)
@@ -950,24 +942,6 @@ struct LibraryReelScrubber: View {
                 onSelect(books[next])
             }
         }
-    }
-
-    private var diceButton: some View {
-        Button(action: onDice) {
-            Image(systemName: "die.face.5.fill")
-                .font(.system(size: 16, weight: .semibold))
-                .foregroundStyle(RectoColors.onAccent)
-                .frame(width: 36, height: 36)
-                .background(RectoColors.accent, in: Circle())
-                .shadow(color: Color.black.opacity(0.10), radius: 8, x: 0, y: 5)
-                .frame(width: Self.diceButtonWidth, height: 44)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(RectoTactileButtonStyle(reduceMotion: reduceMotion))
-        .disabled(isDiceBusy)
-        .opacity(isDiceBusy ? 0.6 : 1)
-        .accessibilityLabel(isDiceBusy ? "Rolling through books" : "Pick a random unread book")
-        .accessibilityHint("Rolls through your library and lands on an Up next book.")
     }
 
     private var indexButton: some View {

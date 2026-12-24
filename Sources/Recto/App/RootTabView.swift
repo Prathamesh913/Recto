@@ -17,18 +17,36 @@ struct RootTabView: View {
                 LibraryView()
                     .tabItem { Label("Library", systemImage: "books.vertical") }
                     .tag(RootTab.library)
+                    .toolbar(.hidden, for: .tabBar)
                 GlobalNotesView()
                     .tabItem { Label("Notes", systemImage: "square.and.pencil") }
                     .tag(RootTab.notes)
+                    .toolbar(.hidden, for: .tabBar)
                 SettingsView()
                     .tabItem { Label("Settings", systemImage: "gearshape") }
                     .tag(RootTab.settings)
+                    .toolbar(.hidden, for: .tabBar)
             }
             .tint(RectoColors.accent)
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                RootBottomBar(
+                    selectedTab: appModel.selectedRootTab,
+                    isDiceBusy: appModel.isDiceRolling,
+                    onSelectTab: { tab in
+                        appModel.selectedRootTab = tab
+                    },
+                    onDice: {
+                        appModel.requestDiceRoll()
+                    }
+                )
+                .padding(.horizontal, 20)
+                .padding(.top, 4)
+                .padding(.bottom, 6)
+            }
 
             if let toast = appModel.toast {
                 RectoToastView(text: toast)
-                    .padding(.bottom, 76)
+                    .padding(.bottom, 100)
                     .transition(.opacity.combined(with: .move(edge: .bottom)))
                     .allowsHitTesting(false)
             }
