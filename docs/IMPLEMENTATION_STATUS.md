@@ -5,7 +5,7 @@ Darwin iPhoneOS 27.1 SDK.
 
 | PRD slice | Scope | Status | Verification |
 | --- | --- | --- | --- |
-| 1. Foundation & storage | SwiftPM app + `RectoCore` + `RectoData`, theme tokens, migrations, SHA-256 / partial-MD5, durable file store | Implemented | `swift test --package-path Packages/RectoCore` (85 tests), `swift test --package-path Packages/RectoData` (10 tests) |
+| 1. Foundation & storage | SwiftPM app + `RectoCore` + `RectoData`, theme tokens, migrations, SHA-256 / partial-MD5, durable file store | Implemented | `swift test --package-path Packages/RectoCore` (89 tests), `swift test --package-path Packages/RectoData` (11 tests) |
 | 2. Ingestion & library UI | Copy-mode multi-file document picker via UIKit, coordinated staging, Open In, metadata/cover extraction, fallback covers, status tabs + cover Reel + cardless Folio panel, bottom scrubber with preview and haptics, grouped Index sheet, search sheet, collections/tags, sort, FTS5 search, inline editor | Implemented | Core/Data tests for hashing, duplicate identity, filters, sort, FTS5, collections/tags; app compiles arm64 iOS 17+ with zero warnings |
 | 3. Core EPUB reader | Readium navigator wrapper, auto-hiding HUD, dual footer, chapter scrubber, jump stack / Back Pill, tap zones, brightness edge, TOC, in-book search | Implemented | App compiles arm64 iOS 17+ (debug + release) with zero warnings; gesture and WebKit behavior requires on-device check |
 | 4. Typography & CSS engine | Global/per-book overrides, 4 themes, fonts, size/leading/margins/alignment/flow, 3 CSS tiers, table CSS, image lightbox, footnote sheet | Implemented | Core tests cover inheritance, clamping, theme/ink tokens, strict CSS generation; first-paint CSS injection via `TransformingContainer`; on-device rendering requires check |
@@ -20,9 +20,25 @@ uses the FlareStore/AltStore route instead:
 
 - Toolchain upgraded to xtool 1.26.0 with slim SDK `epoch=4,darwinTools=1.1.0,oam=1.4.1`.
 - `xtool dev build -c release --ipa` passed with zero warnings and produced a
-  36.40 MB unsigned `Recto.ipa` (version 1.0.29, build 30).
-- Published **v1.0.29 (30)** to `Prathamesh913/Recto` — **Page Curl & Native
-  Tab Bar**:
+  36.33 MB unsigned `Recto.ipa` (version 1.0.30, build 31).
+- Published **v1.0.30 (31)** to `Prathamesh913/Recto` — **Comics, Manga &
+  Manhwa + Library Polish**:
+  - Added DRM-free CBZ comic, manga and manhwa import alongside EPUBs from
+    Files, Open In, share sheets and folders. Readium renders page images as
+    fixed-layout publications; `ComicInfo.xml` supplies title, series, writer,
+    summary, cover page and right-to-left manga progression.
+  - CBZ storage uses `Books/<hash>/book.cbz`, is recognized as its own format
+    in details, survives backups/restores and can attach to Reading List
+    entries. CBR and CB7 are rejected with guidance to convert to CBZ.
+  - Moved Pick My Next Read dice to the Library top bar in place of the
+    redundant add control (the native tab bar keeps the dedicated `+`), returned
+    the scrubber to timeline + Index, and swapped Your Next Read actions so
+    Pick Another is left and Start Reading is the primary action on the right.
+  - `RectoCore` (89) and `RectoData` (11) tests pass; debug and release builds
+    zero warnings.
+  - Release SHA-256: `eb510b416353474582077a10c246277d9ee9b570b413d34646ffdf4583d500fc`;
+    FlareStore feed size and digest verified against the release asset.
+- Previous release: **v1.0.29 (30)**, 36.40 MB, Page Curl & Native Tab Bar:
   - Paginated page turns now use an Apple Books-style page curl over Readium:
     tap zones, volume buttons and horizontal swipes curl between pages while
     scroll mode stays native and Reduce Motion skips the curl.
