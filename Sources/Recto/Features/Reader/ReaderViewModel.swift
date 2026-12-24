@@ -61,6 +61,9 @@ final class ReaderViewModel {
     @ObservationIgnored private var lastKnownLocation: Locator?
     @ObservationIgnored private var programmaticJumpInFlight = false
     @ObservationIgnored private var progressSaveTask: Task<Void, Never>?
+    @ObservationIgnored private var pageTurnTask: Task<Void, Never>?
+    @ObservationIgnored private var pageCurlController: PageCurlTransitionController?
+    @ObservationIgnored private var pageTurnSwipeController: PageTurnSwipeController?
     @ObservationIgnored private var activitySaveTask: Task<Void, Never>?
     @ObservationIgnored private var activityTracker: ReadingActivityTracker
     @ObservationIgnored private var isForeground = true
@@ -214,6 +217,8 @@ final class ReaderViewModel {
 
     private func setupNavigator(_ navigator: EPUBNavigatorViewController) {
         navigator.delegate = self
+        pageCurlController = nil
+        pageTurnSwipeController?.uninstall()
 
         // 1. Image taps are consumed before the generic tap observer.
         navigator.addObserver(.activate { [weak self] event in
@@ -228,6 +233,22 @@ final class ReaderViewModel {
 
         navigator.observeDecorationInteractions(inGroup: decorationGroup) { [weak self] event in
             self?.handleDecorationActivated(event)
+        }
+
+        let swipeController = PageTurnSwipeController()
+        swipeController.shouldBegin = { [weak self] in
+            self?.canSwipeTurnPage() ?? false
+        }
+        swipeController.onSwipe = { [weak self] movedLeft in
+            guard let self else { return }
+            let isRTL = self.navigator?.presentation.readingProgression == .rtl
+            let forward = isRTL ? !movedLeft : movedLeft
+            self.requestPageTurn(forward: forward)
+        }
+        swipeController.install(on: navigator.view)
+        pageTurnSwipeController = swipeController
+        DispatchQueue.main.async { [weak self] in
+            self?.configurePageTurnScrollViews()
         }
 
         let controller = EdgeBrightnessController(
@@ -376,6 +397,7 @@ final class ReaderViewModel {
             bookPosition = min(max(Int((totalProgression * Double(bookPositionCount)).rounded()), 1), bookPositionCount)
         }
         activityTracker.activity(progression: totalProgression, at: Date())
+        configurePageTurnScrollViews()
     }
 
     private func nearestPosition(to progression: Double) -> Locator? {
@@ -605,17 +627,113 @@ final class ReaderViewModel {
     }
 
     private func goForward() {
-        guard let navigator else { return }
-        Task { @MainActor in
-            _ = await navigator.goForward(options: .animated)
-        }
+        requestPageTurn(forward: true)
     }
 
     private func goBackward() {
+        requestPageTurn(forward: false)
+    }
+
+    private func canSwipeTurnPage() -> Bool {
+        resolved.flowMode != .scroll
+            && selectionDraft == nil
+            && activeHighlightID == nil
+            && activeSheet == nil
+            && loadError == nil
+            && !isLoading
+            && navigator?.view.window != nil
+    }
+
+    private func configurePageTurnScrollViews() {
+        guard resolved.flowMode != .scroll, let view = navigator?.view else { return }
+        pageTurnSwipeController?.configureScrollViews(in: view)
+    }
+
+    private func requestPageTurn(forward: Bool) {
         guard let navigator else { return }
-        Task { @MainActor in
-            _ = await navigator.goBackward(options: .animated)
+        guard pageTurnTask == nil else { return }
+        pageTurnTask = Task { @MainActor [weak self] in
+            await self?.performPageTurn(forward: forward, navigator: navigator)
+            self?.pageTurnTask = nil
         }
+    }
+
+    private func performPageTurn(
+        forward: Bool,
+        navigator: EPUBNavigatorViewController
+    ) async {
+        guard resolved.flowMode != .scroll else {
+            if forward {
+                _ = await navigator.goForward(options: .animated)
+            } else {
+                _ = await navigator.goBackward(options: .animated)
+            }
+            return
+        }
+
+        guard !UIAccessibility.isReduceMotionEnabled, navigator.view.window != nil else {
+            let options = NavigatorGoOptions(animated: false)
+            if forward {
+                _ = await navigator.goForward(options: options)
+            } else {
+                _ = await navigator.goBackward(options: options)
+            }
+            return
+        }
+
+        let curl = pageCurlController ?? PageCurlTransitionController(host: navigator)
+        pageCurlController = curl
+        guard let hostView = navigator.view else { return }
+        guard let oldSnapshot = curl.snapshotCurrentPage() else {
+            let options = NavigatorGoOptions(animated: true)
+            if forward {
+                _ = await navigator.goForward(options: options)
+            } else {
+                _ = await navigator.goBackward(options: options)
+            }
+            return
+        }
+
+        oldSnapshot.frame = hostView.bounds
+        oldSnapshot.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        oldSnapshot.isUserInteractionEnabled = false
+        hostView.addSubview(oldSnapshot)
+        hostView.isUserInteractionEnabled = false
+        defer {
+            hostView.isUserInteractionEnabled = true
+        }
+
+        let options = NavigatorGoOptions(animated: false)
+        let moved = forward
+            ? await navigator.goForward(options: options)
+            : await navigator.goBackward(options: options)
+        guard moved else {
+            oldSnapshot.removeFromSuperview()
+            return
+        }
+
+        // Let WebKit commit the destination spread while the old page covers it.
+        try? await Task.sleep(nanoseconds: 55_000_000)
+        if Task.isCancelled {
+            oldSnapshot.removeFromSuperview()
+            return
+        }
+        oldSnapshot.removeFromSuperview()
+        guard let newSnapshot = curl.snapshotUpdatedPage() else { return }
+
+        let direction: UIPageViewController.NavigationDirection = forward ? .forward : .reverse
+        let background = UIColor(hex: themeSpec.backgroundHex)
+        await withCheckedContinuation { continuation in
+            curl.animate(
+                from: oldSnapshot,
+                to: newSnapshot,
+                direction: direction,
+                background: background
+            ) {
+                continuation.resume()
+            }
+        }
+        configurePageTurnScrollViews()
     }
 
     // MARK: Jump stack
