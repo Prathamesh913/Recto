@@ -20,8 +20,24 @@ uses the FlareStore/AltStore route instead:
 
 - Toolchain upgraded to xtool 1.26.0 with slim SDK `epoch=4,darwinTools=1.1.0,oam=1.4.1`.
 - `xtool dev build -c release --ipa` passed with zero warnings and produced a
-  36.08 MB unsigned `Recto.ipa` (version 1.0.27, build 28).
-- Published **v1.0.27 (28)** to `Prathamesh913/Recto` — **Pick My Next Read**:
+  36.20 MB unsigned `Recto.ipa` (version 1.0.28, build 29).
+- Published **v1.0.28 (29)** to `Prathamesh913/Recto` — **Floating Dice Nav &
+  Next Read Sheet Polish**:
+  - Moved Pick My Next Read out of the scrubber row into a separate circular
+    floating button beside a custom glass root navigation pill (Library, Notes,
+    Settings); hidden native tab bar is replaced via `safeAreaInset` with an
+    animated selected-tab pill.
+  - The floating dice works from every root tab, switches to Library and starts
+    the roll; AppModel owns request and rolling state so the bar disables while
+    rolling.
+  - Your Next Read now shows the full synopsis without truncation, with Start
+    Reading and Pick Another pinned side by side at the bottom as rounded
+    capsule buttons with tactile press feedback and Reduce Motion support.
+  - `RectoCore` (85) and `RectoData` (10) tests pass; debug and release builds
+    zero warnings.
+  - Release SHA-256: `fe273e050eaddd13c734cffc003a902cd63044368e9777a62a36b3c2aa71b022`;
+    FlareStore feed size and digest verified against the release asset.
+- Previous release: **v1.0.27 (28)**, 36.08 MB, Pick My Next Read:
   - Added a dice button beside the Reel scrubber that plans a random walk over
     the library, drives the existing scrubber timeline and floating preview card
     with eased pacing, prewarms covers off-main, ticks haptics per book, lands
