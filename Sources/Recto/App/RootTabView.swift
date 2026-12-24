@@ -1,52 +1,59 @@
 import SwiftUI
-import RectoCore
 
-enum RootTab: Hashable {
-    case library
-    case notes
-    case settings
+/// Root destinations selected by the native tab bar. Raw values match the
+/// `TabView(selection:)` tags; value 3 is the Add action, not a destination.
+enum RootTab: Int, Hashable {
+    case library = 0
+    case notes = 1
+    case settings = 2
 }
 
 struct RootTabView: View {
     @Environment(AppModel.self) private var appModel
 
+    /// The native tab bar selection. The trailing Add tab uses value 3 and is
+    /// immediately bounced back to `previousTab` so its empty content never
+    /// becomes a visible destination.
+    @State private var selectedTab = 0
+    @State private var previousTab = 0
+    @State private var showAdd = false
+
+    private static let addTabValue = 3
+
     var body: some View {
         @Bindable var appModel = appModel
         ZStack(alignment: .bottom) {
-            TabView(selection: $appModel.selectedRootTab) {
-                LibraryView()
-                    .tabItem { Label("Library", systemImage: "books.vertical") }
-                    .tag(RootTab.library)
-                    .toolbar(.hidden, for: .tabBar)
-                GlobalNotesView()
-                    .tabItem { Label("Notes", systemImage: "square.and.pencil") }
-                    .tag(RootTab.notes)
-                    .toolbar(.hidden, for: .tabBar)
-                SettingsView()
-                    .tabItem { Label("Settings", systemImage: "gearshape") }
-                    .tag(RootTab.settings)
-                    .toolbar(.hidden, for: .tabBar)
-            }
-            .tint(RectoColors.accent)
-            .safeAreaInset(edge: .bottom, spacing: 0) {
-                RootBottomBar(
-                    selectedTab: appModel.selectedRootTab,
-                    isDiceBusy: appModel.isDiceRolling,
-                    onSelectTab: { tab in
-                        appModel.selectedRootTab = tab
-                    },
-                    onDice: {
-                        appModel.requestDiceRoll()
+            tabs
+                .tint(RectoColors.accent)
+                .onAppear {
+                    selectedTab = appModel.selectedRootTab.rawValue
+                    previousTab = selectedTab
+                }
+                .onChange(of: selectedTab) { _, newValue in
+                    guard newValue != Self.addTabValue else {
+                        showAdd = true
+                        selectedTab = previousTab
+                        return
                     }
-                )
-                .padding(.horizontal, 20)
-                .padding(.top, 4)
-                .padding(.bottom, 6)
-            }
+                    previousTab = newValue
+                    if let tab = RootTab(rawValue: newValue) {
+                        appModel.selectedRootTab = tab
+                    }
+                }
+                .onChange(of: appModel.selectedRootTab) { _, newValue in
+                    let raw = newValue.rawValue
+                    guard selectedTab != raw else { return }
+                    selectedTab = raw
+                    previousTab = raw
+                }
+                .sheet(isPresented: $showAdd) {
+                    AddFlowSheet()
+                        .rectoAppGrayscale()
+                }
 
             if let toast = appModel.toast {
                 RectoToastView(text: toast)
-                    .padding(.bottom, 100)
+                    .padding(.bottom, 76)
                     .transition(.opacity.combined(with: .move(edge: .bottom)))
                     .allowsHitTesting(false)
             }
@@ -118,5 +125,106 @@ struct RootTabView: View {
         .task {
             await appModel.startup()
         }
+    }
+
+    @ViewBuilder
+    private var tabs: some View {
+        if #available(iOS 18.0, *) {
+            modernTabs
+        } else {
+            legacyTabs
+        }
+    }
+
+    /// Native system tab bar using the iOS 18 `Tab(value:)` builder. Labels are
+    /// icon-only with explicit VoiceOver labels, and the trailing Add action
+    /// uses the system detached role where available.
+    @available(iOS 18, *)
+    private var modernTabs: some View {
+        TabView(selection: $selectedTab) {
+            Tab(value: 0) {
+                LibraryView()
+            } label: {
+                Image(systemName: "books.vertical")
+                    .accessibilityLabel("Library")
+            }
+
+            Tab(value: 1) {
+                GlobalNotesView()
+            } label: {
+                Image(systemName: "square.and.pencil")
+                    .accessibilityLabel("Notes")
+            }
+
+            Tab(value: 2) {
+                SettingsView()
+            } label: {
+                Image(systemName: "gearshape")
+                    .accessibilityLabel("Settings")
+            }
+
+            if #available(iOS 27, *) {
+                // The prominent role detaches the action tab to the trailing
+                // edge as its own circle on iOS 27.
+                Tab(value: Self.addTabValue, role: .prominent) {
+                    Color.clear
+                } label: {
+                    addTabLabel
+                }
+            } else if #available(iOS 26, *) {
+                // The search role is the iOS 26 way to detach a trailing tab.
+                Tab(value: Self.addTabValue, role: .search) {
+                    Color.clear
+                } label: {
+                    addTabLabel
+                }
+            } else {
+                Tab(value: Self.addTabValue) {
+                    Color.clear
+                } label: {
+                    addTabLabel
+                }
+            }
+        }
+    }
+
+    /// Pre-iOS 18 fallback. The Add action is a normal tab until the system
+    /// offers the detached role; no custom floating button mimics it.
+    private var legacyTabs: some View {
+        TabView(selection: $selectedTab) {
+            LibraryView()
+                .tabItem {
+                    Image(systemName: "books.vertical")
+                        .accessibilityLabel("Library")
+                }
+                .tag(0)
+
+            GlobalNotesView()
+                .tabItem {
+                    Image(systemName: "square.and.pencil")
+                        .accessibilityLabel("Notes")
+                }
+                .tag(1)
+
+            SettingsView()
+                .tabItem {
+                    Image(systemName: "gearshape")
+                        .accessibilityLabel("Settings")
+                }
+                .tag(2)
+
+            Color.clear
+                .tabItem {
+                    Image(systemName: "plus")
+                        .accessibilityLabel("Add to library")
+                }
+                .tag(Self.addTabValue)
+        }
+    }
+
+    private var addTabLabel: some View {
+        Image(systemName: "plus")
+            .foregroundStyle(RectoColors.accent)
+            .accessibilityLabel("Add to library")
     }
 }

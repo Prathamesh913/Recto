@@ -587,6 +587,9 @@ struct LibraryView: View {
             },
             onIndex: {
                 activeSheet = .index
+            },
+            onDice: {
+                appModel.requestDiceRoll()
             }
         )
     }

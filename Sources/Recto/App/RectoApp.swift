@@ -36,9 +36,6 @@ enum ChromeAppearance {
         let textPrimary = UIColor { traits in
             UIColor(hex: RectoChromePalette.resolved(for: traits).textPrimaryHex)
         }
-        let textSecondary = UIColor { traits in
-            UIColor(hex: RectoChromePalette.resolved(for: traits).textSecondaryHex)
-        }
         let accent = UIColor { traits in
             UIColor(hex: RectoChromePalette.resolved(for: traits).accentHex)
         }
@@ -64,20 +61,5 @@ enum ChromeAppearance {
         navBar.scrollEdgeAppearance = nav
         navBar.compactAppearance = nav
         navBar.tintColor = accent
-
-        let tab = UITabBarAppearance()
-        tab.configureWithOpaqueBackground()
-        tab.backgroundColor = bgPrimary
-        tab.shadowColor = hairline
-        let item = tab.stackedLayoutAppearance
-        item.normal.iconColor = textSecondary
-        item.normal.titleTextAttributes = [.foregroundColor: textSecondary]
-        item.selected.iconColor = accent
-        item.selected.titleTextAttributes = [.foregroundColor: accent]
-        let tabBar = UITabBar.appearance()
-        tabBar.standardAppearance = tab
-        tabBar.scrollEdgeAppearance = tab
-        tabBar.tintColor = accent
-        tabBar.unselectedItemTintColor = textSecondary
     }
 }
