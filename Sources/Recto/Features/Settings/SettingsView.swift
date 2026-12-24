@@ -30,24 +30,36 @@ struct SettingsView: View {
             RectoColors.bgPrimary.ignoresSafeArea()
             VStack(spacing: 0) {
                 settingsHeader
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 24) {
-                        readingSection
-                        comfortSection
-                        if UIApplication.shared.supportsAlternateIcons {
-                            appIconSection
+                ScrollViewReader { proxy in
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 24) {
+                            readingSection
+                            comfortSection
+                            if UIApplication.shared.supportsAlternateIcons {
+                                appIconSection
+                            }
+                            appThemeSection
+                                .id(SettingsScrollAnchor.appTheme.rawValue)
+                            readingHistorySection
+                            readingStatsSection
+                            storageSection
+                            backupSection
+                            aboutSection
                         }
-                        readingHistorySection
-                        readingStatsSection
-                        storageSection
-                        backupSection
-                        aboutSection
+                        .padding(.horizontal, 16)
+                        .padding(.top, 4)
+                        .padding(.bottom, 120)
                     }
-                    .padding(.horizontal, 16)
-                    .padding(.top, 4)
-                    .padding(.bottom, 120)
+                    .scrollIndicators(.hidden)
+                    .onAppear {
+                        selectedAppIcon = .current
+                        if let anchor = appModel.consumeSettingsScrollAnchor() {
+                            DispatchQueue.main.async {
+                                proxy.scrollTo(anchor, anchor: .center)
+                            }
+                        }
+                    }
                 }
-                .scrollIndicators(.hidden)
             }
         }
         .tint(RectoColors.accent)
@@ -85,9 +97,6 @@ struct SettingsView: View {
         }
         .task(id: appModel.dataRevision) {
             await loadStats()
-        }
-        .onAppear {
-            selectedAppIcon = .current
         }
     }
 
@@ -330,6 +339,83 @@ struct SettingsView: View {
                 lineWidth: isSelected ? 2 : 0.5
             )
         )
+    }
+
+    // MARK: App Theme
+
+    private var appThemeSection: some View {
+        settingsSection("App Theme") {
+            VStack(spacing: 0) {
+                HStack(spacing: 12) {
+                    ForEach(RectoAppTheme.allCases) { theme in
+                        let isSelected = appModel.defaults.appTheme == theme
+                        Button {
+                            selectAppTheme(theme)
+                        } label: {
+                            VStack(spacing: 8) {
+                                appThemePreview(theme, isSelected: isSelected)
+                                HStack(spacing: 4) {
+                                    if isSelected {
+                                        Image(systemName: "checkmark.circle.fill")
+                                            .font(.system(size: 12, weight: .semibold))
+                                            .foregroundStyle(RectoColors.accent)
+                                    }
+                                    Text(theme.label)
+                                        .font(.system(size: 13, weight: isSelected ? .semibold : .regular))
+                                        .foregroundStyle(isSelected ? RectoColors.textPrimary : RectoColors.textSecondary)
+                                        .lineLimit(1)
+                                        .minimumScaleFactor(0.8)
+                                }
+                            }
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 14)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("\(theme.label) theme")
+                        .accessibilityAddTraits(isSelected ? .isSelected : [])
+                    }
+                }
+                if appModel.defaults.einkGrayscaleEnabled {
+                    Text("E-Ink Grayscale is on, so themes appear monochrome.")
+                        .font(.caption)
+                        .foregroundStyle(RectoColors.textSecondary)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.bottom, 14)
+                }
+            }
+        }
+    }
+
+    private func appThemePreview(_ theme: RectoAppTheme, isSelected: Bool) -> some View {
+        let size: CGFloat = 58
+        let cornerRadius: CGFloat = size * 0.2237
+        let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+        let swatches = RectoAppThemeSpecs.spec(for: theme).previewHexes
+        return HStack(spacing: 0) {
+            ForEach(Array(swatches.enumerated()), id: \.offset) { _, hex in
+                Rectangle()
+                    .fill(Color(hex: hex))
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+        }
+        .frame(width: size, height: size)
+        .clipShape(shape)
+        .overlay(
+            shape.strokeBorder(
+                isSelected ? RectoColors.accent : RectoColors.hairline,
+                lineWidth: isSelected ? 2 : 0.5
+            )
+        )
+        .accessibilityHidden(true)
+    }
+
+    @MainActor
+    private func selectAppTheme(_ theme: RectoAppTheme) {
+        guard appModel.defaults.appTheme != theme else { return }
+        RectoHaptics.selection(enabled: appModel.defaults.hapticsEnabled)
+        appModel.requestSettingsScroll(to: SettingsScrollAnchor.appTheme.rawValue)
+        appModel.updateDefaults { $0.appTheme = theme }
     }
 
     // MARK: Reading History
@@ -794,6 +880,10 @@ private struct SettingsOptionMenuRow<MenuContent: View>: View {
         .frame(minHeight: 52)
         .contentShape(Rectangle())
     }
+}
+
+private enum SettingsScrollAnchor: String {
+    case appTheme = "recto.settings.appTheme"
 }
 
 private enum RectoAppIcon: String, CaseIterable, Identifiable {

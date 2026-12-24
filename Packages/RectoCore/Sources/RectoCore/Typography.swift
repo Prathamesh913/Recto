@@ -69,6 +69,7 @@ public struct ReadingDefaults: Codable, Equatable, Sendable {
     public var keepScreenAwake: Bool
     public var imageFilter: ReaderImageFilter
     public var dailyReadingGoal: DailyReadingGoal
+    public var appTheme: RectoAppTheme
 
     public init(
         typography: ResolvedTypography = .default,
@@ -82,7 +83,8 @@ public struct ReadingDefaults: Codable, Equatable, Sendable {
         volumeButtonsPageTurn: Bool = false,
         keepScreenAwake: Bool = false,
         imageFilter: ReaderImageFilter = .none,
-        dailyReadingGoal: DailyReadingGoal = .off
+        dailyReadingGoal: DailyReadingGoal = .off,
+        appTheme: RectoAppTheme = .terracotta
     ) {
         self.typography = typography
         self.tapZoneMode = tapZoneMode
@@ -96,6 +98,7 @@ public struct ReadingDefaults: Codable, Equatable, Sendable {
         self.keepScreenAwake = keepScreenAwake
         self.imageFilter = imageFilter
         self.dailyReadingGoal = dailyReadingGoal
+        self.appTheme = appTheme
     }
 
     public static let standard = ReadingDefaults()
@@ -113,6 +116,7 @@ public struct ReadingDefaults: Codable, Equatable, Sendable {
         case keepScreenAwake = "keep_screen_awake"
         case imageFilter = "image_filter"
         case dailyReadingGoal = "daily_reading_goal"
+        case appTheme = "app_theme"
     }
 
     public init(from decoder: Decoder) throws {
@@ -130,6 +134,7 @@ public struct ReadingDefaults: Codable, Equatable, Sendable {
         keepScreenAwake = try container.decodeIfPresent(Bool.self, forKey: .keepScreenAwake) ?? fallback.keepScreenAwake
         imageFilter = try container.decodeIfPresent(ReaderImageFilter.self, forKey: .imageFilter) ?? fallback.imageFilter
         dailyReadingGoal = try container.decodeIfPresent(DailyReadingGoal.self, forKey: .dailyReadingGoal) ?? fallback.dailyReadingGoal
+        appTheme = try container.decodeIfPresent(RectoAppTheme.self, forKey: .appTheme) ?? fallback.appTheme
     }
 
     public func resolved(overrides: BookTypographyOverrides?) -> ResolvedTypography {

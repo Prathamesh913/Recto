@@ -162,24 +162,7 @@ public enum RectoCoverPalettes {
     }
 }
 
-// MARK: - Chrome tokens (hex source of truth)
-
-public enum RectoChromeHex {
-    public static let lightBgPrimary = "#FAF9F6"
-    public static let darkBgPrimary = "#121211"
-    public static let lightBgElevated = "#FFFFFF"
-    public static let darkBgElevated = "#1C1B1A"
-    public static let lightBgSubtle = "#F1EFEA"
-    public static let darkBgSubtle = "#262523"
-    public static let lightTextPrimary = "#181715"
-    public static let darkTextPrimary = "#F2EFE9"
-    public static let lightTextSecondary = "#636059"
-    public static let darkTextSecondary = "#9E9A90"
-    public static let lightAccent = "#BC432B"
-    public static let darkAccent = "#E3674C"
-    public static let lightDestructive = "#B82E2E"
-    public static let darkDestructive = "#E55353"
-}
+// MARK: - Chrome layout tokens
 
 public enum RectoSpacing {
     public static let xxs: Double = 4

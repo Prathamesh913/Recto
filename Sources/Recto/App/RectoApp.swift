@@ -7,13 +7,16 @@ struct RectoApp: App {
     @State private var appModel: AppModel
 
     init() {
+        let model = AppModel()
+        RectoThemeRuntime.set(model.defaults.appTheme)
         ChromeAppearance.configure()
-        _appModel = State(initialValue: AppModel())
+        _appModel = State(initialValue: model)
     }
 
     var body: some Scene {
         WindowGroup {
             RootTabView()
+                .id(appModel.defaults.appTheme)
                 .rectoGrayscale(appModel.defaults.einkGrayscaleEnabled)
                 .environment(appModel)
                 .onOpenURL { url in
@@ -28,29 +31,21 @@ struct RectoApp: App {
 enum ChromeAppearance {
     static func configure() {
         let bgPrimary = UIColor { traits in
-            traits.userInterfaceStyle == .dark
-                ? UIColor(hex: RectoChromeHex.darkBgPrimary)
-                : UIColor(hex: RectoChromeHex.lightBgPrimary)
+            UIColor(hex: RectoChromePalette.resolved(for: traits).bgPrimaryHex)
         }
         let textPrimary = UIColor { traits in
-            traits.userInterfaceStyle == .dark
-                ? UIColor(hex: RectoChromeHex.darkTextPrimary)
-                : UIColor(hex: RectoChromeHex.lightTextPrimary)
+            UIColor(hex: RectoChromePalette.resolved(for: traits).textPrimaryHex)
         }
         let textSecondary = UIColor { traits in
-            traits.userInterfaceStyle == .dark
-                ? UIColor(hex: RectoChromeHex.darkTextSecondary)
-                : UIColor(hex: RectoChromeHex.lightTextSecondary)
+            UIColor(hex: RectoChromePalette.resolved(for: traits).textSecondaryHex)
         }
         let accent = UIColor { traits in
-            traits.userInterfaceStyle == .dark
-                ? UIColor(hex: RectoChromeHex.darkAccent)
-                : UIColor(hex: RectoChromeHex.lightAccent)
+            UIColor(hex: RectoChromePalette.resolved(for: traits).accentHex)
         }
         let hairline = UIColor { traits in
-            traits.userInterfaceStyle == .dark
-                ? UIColor(hex: RectoChromeHex.darkTextPrimary, alpha: 0.10)
-                : UIColor(hex: RectoChromeHex.lightTextPrimary, alpha: 0.08)
+            let palette = RectoChromePalette.resolved(for: traits)
+            return UIColor(hex: palette.textPrimaryHex)
+                .withAlphaComponent(traits.userInterfaceStyle == .dark ? 0.10 : 0.08)
         }
 
         let nav = UINavigationBarAppearance()

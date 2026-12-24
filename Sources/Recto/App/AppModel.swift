@@ -75,6 +75,7 @@ final class AppModel {
     private var didStartup = false
     private var handledIncomingURL = false
     private var toastTask: Task<Void, Never>?
+    @ObservationIgnored private var pendingSettingsScrollAnchor: String?
 
     init(container: AppContainer? = nil, defaultsStore: ReadingDefaultsStore = ReadingDefaultsStore()) {
         self.container = container ?? AppContainer.live()
@@ -125,6 +126,10 @@ final class AppModel {
     // MARK: Settings
 
     func setDefaults(_ newValue: ReadingDefaults) {
+        if defaults.appTheme != newValue.appTheme {
+            RectoThemeRuntime.set(newValue.appTheme)
+            ChromeAppearance.configure()
+        }
         defaults = newValue
         defaultsStore.current = newValue
     }
@@ -133,6 +138,15 @@ final class AppModel {
         var copy = defaults
         mutate(&copy)
         setDefaults(copy)
+    }
+
+    func requestSettingsScroll(to anchor: String) {
+        pendingSettingsScrollAnchor = anchor
+    }
+
+    func consumeSettingsScrollAnchor() -> String? {
+        defer { pendingSettingsScrollAnchor = nil }
+        return pendingSettingsScrollAnchor
     }
 
     // MARK: Deep links / incoming URLs

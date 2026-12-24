@@ -1,6 +1,34 @@
+import Foundation
 import SwiftUI
 import UIKit
 import RectoCore
+
+/// Active app chrome palette. Dynamic UIKit colors resolve through this value
+/// so light/dark variants stay correct for every theme. Locking keeps reads
+/// from dynamic color providers safe while Settings changes the selection.
+enum RectoThemeRuntime {
+    private static let lock = NSLock()
+    private nonisolated(unsafe) static var theme: RectoAppTheme = .terracotta
+
+    static var current: RectoAppTheme {
+        lock.lock()
+        defer { lock.unlock() }
+        return theme
+    }
+
+    static func set(_ newTheme: RectoAppTheme) {
+        lock.lock()
+        theme = newTheme
+        lock.unlock()
+    }
+}
+
+extension RectoChromePalette {
+    static func resolved(for traits: UITraitCollection) -> RectoChromePalette {
+        RectoAppThemeSpecs.spec(for: RectoThemeRuntime.current)
+            .palette(isDark: traits.userInterfaceStyle == .dark)
+    }
+}
 
 // MARK: - Hex colors
 
@@ -36,38 +64,29 @@ extension Color {
 }
 
 enum RectoColors {
-    static let bgPrimary = Color.dynamic(
-        light: UIColor(hex: RectoChromeHex.lightBgPrimary),
-        dark: UIColor(hex: RectoChromeHex.darkBgPrimary)
-    )
-    static let bgElevated = Color.dynamic(
-        light: UIColor(hex: RectoChromeHex.lightBgElevated),
-        dark: UIColor(hex: RectoChromeHex.darkBgElevated)
-    )
-    static let bgSubtle = Color.dynamic(
-        light: UIColor(hex: RectoChromeHex.lightBgSubtle),
-        dark: UIColor(hex: RectoChromeHex.darkBgSubtle)
-    )
-    static let textPrimary = Color.dynamic(
-        light: UIColor(hex: RectoChromeHex.lightTextPrimary),
-        dark: UIColor(hex: RectoChromeHex.darkTextPrimary)
-    )
-    static let textSecondary = Color.dynamic(
-        light: UIColor(hex: RectoChromeHex.lightTextSecondary),
-        dark: UIColor(hex: RectoChromeHex.darkTextSecondary)
-    )
-    static let hairline = Color.dynamic(
-        light: UIColor(hex: RectoChromeHex.lightTextPrimary, alpha: 0.08),
-        dark: UIColor(hex: RectoChromeHex.darkTextPrimary, alpha: 0.10)
-    )
-    static let accent = Color.dynamic(
-        light: UIColor(hex: RectoChromeHex.lightAccent),
-        dark: UIColor(hex: RectoChromeHex.darkAccent)
-    )
-    static let destructive = Color.dynamic(
-        light: UIColor(hex: RectoChromeHex.lightDestructive),
-        dark: UIColor(hex: RectoChromeHex.darkDestructive)
-    )
+    private static func chromeColor(_ keyPath: KeyPath<RectoChromePalette, String>) -> Color {
+        Color(uiColor: chromeUIColor(keyPath))
+    }
+
+    private static func chromeUIColor(_ keyPath: KeyPath<RectoChromePalette, String>) -> UIColor {
+        UIColor { traits in
+            let palette = RectoChromePalette.resolved(for: traits)
+            return UIColor(hex: palette[keyPath: keyPath])
+        }
+    }
+
+    static let bgPrimary = chromeColor(\.bgPrimaryHex)
+    static let bgElevated = chromeColor(\.bgElevatedHex)
+    static let bgSubtle = chromeColor(\.bgSubtleHex)
+    static let textPrimary = chromeColor(\.textPrimaryHex)
+    static let textSecondary = chromeColor(\.textSecondaryHex)
+    static let hairline = Color(uiColor: UIColor { traits in
+        let palette = RectoChromePalette.resolved(for: traits)
+        return UIColor(hex: palette.textPrimaryHex)
+            .withAlphaComponent(traits.userInterfaceStyle == .dark ? 0.10 : 0.08)
+    })
+    static let accent = chromeColor(\.accentHex)
+    static let destructive = chromeColor(\.destructiveHex)
 
     // Reading status markers used by the Reel, status tabs and scrubber.
     // These are shape/marker colors and meet the 3:1 non-text contrast bar.
@@ -96,16 +115,9 @@ enum RectoColors {
     static let invertedText = bgPrimary
 
     /// Foreground placed on a solid `accent` fill (e.g. the primary button).
-    static let onAccent = Color.dynamic(
-        light: UIColor(hex: "#FFFFFF"),
-        dark: UIColor(hex: "#181715")
-    )
+    static let onAccent = chromeColor(\.onAccentHex)
 
-    static var accentUIColor: UIColor { UIColor { traits in
-        traits.userInterfaceStyle == .dark
-            ? UIColor(hex: RectoChromeHex.darkAccent)
-            : UIColor(hex: RectoChromeHex.lightAccent)
-    } }
+    static var accentUIColor: UIColor { chromeUIColor(\.accentHex) }
 }
 
 // MARK: - Reading theme helpers

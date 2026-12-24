@@ -145,8 +145,10 @@ struct TypographyTests {
         changed.hapticsEnabled = false
         changed.twoPageSpreadEnabled = true
         changed.einkGrayscaleEnabled = false
+        changed.appTheme = .signal
         store.current = changed
         #expect(store.current == changed)
+        #expect(store.current.appTheme == .signal)
     }
 
     @Test("Comfort defaults persist and legacy payloads inherit their defaults")
@@ -156,6 +158,7 @@ struct TypographyTests {
         #expect(!standard.volumeButtonsPageTurn)
         #expect(standard.keepScreenAwake == false)
         #expect(standard.dailyReadingGoal == .off)
+        #expect(standard.appTheme == .terracotta)
         #expect(standard.imageFilter == .none)
 
         let suite = "recto.tests.comfort.\(UUID().uuidString)"
@@ -168,13 +171,14 @@ struct TypographyTests {
         updated.keepScreenAwake = true
         updated.imageFilter = .invert
         updated.dailyReadingGoal = .twentyMinutes
+        updated.appTheme = .orbital
         updated.typography.themeId = .eink
         store.current = updated
         #expect(store.current == updated)
 
         let encoded = try JSONEncoder().encode(ReadingDefaults.standard)
         var object = try #require(JSONSerialization.jsonObject(with: encoded) as? [String: Any])
-        for key in ["high_contrast_text", "volume_buttons_page_turn", "keep_screen_awake", "image_filter", "daily_reading_goal"] {
+        for key in ["high_contrast_text", "volume_buttons_page_turn", "keep_screen_awake", "image_filter", "daily_reading_goal", "app_theme"] {
             object.removeValue(forKey: key)
         }
         let legacy = try JSONDecoder().decode(
@@ -186,6 +190,7 @@ struct TypographyTests {
         #expect(!legacy.keepScreenAwake)
         #expect(legacy.imageFilter == .none)
         #expect(legacy.dailyReadingGoal == .off)
+        #expect(legacy.appTheme == .terracotta)
 
         let eink = RectoThemeSpecs.spec(for: .eink)
         #expect(eink.backgroundHex == "#FFFFFF")
