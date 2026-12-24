@@ -75,6 +75,7 @@ struct LibraryView: View {
             guard let newValue, viewModel.books.contains(where: { $0.id == newValue }) else { return }
             if focusedBookID != newValue {
                 focusedBookID = newValue
+                RectoHaptics.selection(enabled: appModel.defaults.hapticsEnabled)
             }
         }
         .onChange(of: focusedBookID) { _, newValue in
@@ -224,8 +225,9 @@ struct LibraryView: View {
                     .padding(.top, 4)
                     .padding(.bottom, 2)
                 reelView(book: book, viewModel: viewModel)
-                    .frame(maxHeight: 370)
+                    .frame(maxHeight: 440)
                     .frame(minHeight: 150)
+                    .layoutPriority(1)
                 jacketCard(for: book, viewModel: viewModel)
                     .padding(.top, 2)
                 Spacer(minLength: 0)
@@ -354,7 +356,7 @@ struct LibraryView: View {
     private func reelView(book: Book, viewModel: LibraryViewModel) -> some View {
         let motionReduced = reduceMotion
         return GeometryReader { proxy in
-            let coverHeight = min(max(proxy.size.height - 20, 150), 350)
+            let coverHeight = min(max(proxy.size.height - 20, 150), 420)
             let coverWidth = coverHeight * 2.0 / 3.0
             let sideMargin = max(20, (proxy.size.width - coverWidth) / 2)
 
