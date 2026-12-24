@@ -16,12 +16,22 @@
       "iconURL": "https://raw.githubusercontent.com/Prathamesh913/Recto/main/icon.png",
       "tintColor": "BC432B",
       "category": "productivity",
-      "size": 37830896,
+      "size": 37963352,
       "appPermissions": {
         "entitlements": [],
         "privacy": {}
       },
       "versions": [
+        {
+          "version": "1.0.28",
+          "buildVersion": "29",
+          "date": "2026-12-24",
+          "localizedDescription": "Recto 1.0.28 (29) — Floating Dice Nav & Next Read Polish. The Pick My Next Read dice button now lives as a separate floating circular button beside the glass root navigation pill instead of inside the scrubber row. It works from any root tab, switches to Library and starts the roll, and the custom root bar keeps the animated selected-tab pill, accessibility traits and safe-area inset. The Your Next Read sheet now shows the full book description without truncation, with Start Reading and Pick Another pinned side by side at the bottom as rounded capsule buttons.",
+          "downloadURL": "https://github.com/Prathamesh913/Recto/releases/download/v1.0.28-b29/Recto.ipa",
+          "size": 37963352,
+          "sha256": "fe273e050eaddd13c734cffc003a902cd63044368e9777a62a36b3c2aa71b022",
+          "minOSVersion": "17.0"
+        },
         {
           "version": "1.0.27",
           "buildVersion": "28",
