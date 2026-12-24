@@ -126,17 +126,17 @@ struct LibraryDiceResultSheet: View {
         VStack(spacing: 0) {
             HairlineDivider()
             HStack(spacing: 10) {
-                Button(action: onStart) {
-                    Label("Start Reading", systemImage: "book")
-                }
-                .buttonStyle(DicePillButtonStyle(kind: .primary, reduceMotion: reduceMotion))
-                .accessibilityHint("Opens this book in the reader.")
-
                 Button(action: onPickAnother) {
                     Label("Pick Another", systemImage: "die.face.5")
                 }
                 .buttonStyle(DicePillButtonStyle(kind: .secondary, reduceMotion: reduceMotion))
                 .accessibilityHint("Rolls through your library again.")
+
+                Button(action: onStart) {
+                    Label("Start Reading", systemImage: "book")
+                }
+                .buttonStyle(DicePillButtonStyle(kind: .primary, reduceMotion: reduceMotion))
+                .accessibilityHint("Opens this book in the reader.")
             }
             .padding(.horizontal, 20)
             .padding(.top, 12)
