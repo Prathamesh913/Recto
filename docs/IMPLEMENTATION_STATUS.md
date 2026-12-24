@@ -20,9 +20,20 @@ uses the FlareStore/AltStore route instead:
 
 - Toolchain upgraded to xtool 1.26.0 with slim SDK `epoch=4,darwinTools=1.1.0,oam=1.4.1`.
 - `xtool dev build -c release --ipa` passed with zero warnings and produced a
-  35.78 MB unsigned `Recto.ipa` (version 1.0.24, build 25).
-- Published **v1.0.24 (25)** to `Prathamesh913/Recto` — **Alternate App Icons
-  & Better Goodreads Matching**:
+  35.91 MB unsigned `Recto.ipa` (version 1.0.25, build 26).
+- Published **v1.0.25 (26)** to `Prathamesh913/Recto` — **App Themes**:
+  - Added **Terracotta**, **Lime**, **Signal** and **Orbital** app chrome themes
+    below App Icon in Settings, each with light and dark palettes, four-stripe
+    previews, persisted selection (`app_theme`) and contrast-tested tokens.
+  - Theme selection recolors chrome, sheets and controls, keeps reading page
+    themes separate under Default Typography, and restores the Settings scroll
+    position after switching. E-Ink Grayscale remains independent.
+  - `RectoCore` (80) and `RectoData` (10) tests pass; debug and release builds
+    zero warnings.
+  - Release SHA-256: `2c46b521cd200c6088a0e6f7cef330492e78a32683ddd892910e5ecb08daccb5`;
+    FlareStore feed size and digest verified against the release asset.
+- Previous release: **v1.0.24 (25)**, 35.78 MB, Alternate App Icons & Better
+  Goodreads Matching:
   - Added three selectable app icons (Terracotta Cloth default, Paper & Ribbon,
     Classic) in Settings with alternate icon resources in `Info.plist`.
   - Shared title normalization strips trailing balanced series/edition
