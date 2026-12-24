@@ -20,8 +20,26 @@ uses the FlareStore/AltStore route instead:
 
 - Toolchain upgraded to xtool 1.26.0 with slim SDK `epoch=4,darwinTools=1.1.0,oam=1.4.1`.
 - `xtool dev build -c release --ipa` passed with zero warnings and produced a
-  35.91 MB unsigned `Recto.ipa` (version 1.0.25, build 26).
-- Published **v1.0.25 (26)** to `Prathamesh913/Recto` — **App Themes**:
+  35.81 MB unsigned `Recto.ipa` (version 1.0.26, build 27).
+- Published **v1.0.26 (27)** to `Prathamesh913/Recto` — **Library & Editing
+  Polish**:
+  - Enlarged the Reel cover cap from 318 to 350 pt (Reel frame 338 to 370 pt).
+  - Removed tab counts from the status switcher and replaced the custom glass
+    lens with a native segmented `Picker`, keeping a scrollable accent-pill
+    fallback for large Dynamic Type.
+  - Added title/author/series search to Index and Select Books, including
+    filtered counts, Select All Results, and a clear-search empty state.
+  - Simplified selection CTAs: one Quick Select menu and a contextual bottom
+    bar with Actions, Export and Delete that appears only when books are
+    selected.
+  - Rebuilt Edit Details around a native SwiftUI `Form` with `LabeledContent`
+    text fields, native segmented status, switches for collections and native
+    multiline review/description fields.
+  - `RectoCore` (80) and `RectoData` (10) tests pass; debug and release builds
+    zero warnings.
+  - Release SHA-256: `efdb143003be56c65428f8d2380c8bfe233b3a23a703a1c9af3cee96482dfa30`;
+    FlareStore feed size and digest verified against the release asset.
+- Previous release: **v1.0.25 (26)**, 35.91 MB, App Themes:
   - Added **Terracotta**, **Lime**, **Signal** and **Orbital** app chrome themes
     below App Icon in Settings, each with light and dark palettes, four-stripe
     previews, persisted selection (`app_theme`) and contrast-tested tokens.
