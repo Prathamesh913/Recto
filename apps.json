@@ -16,12 +16,22 @@
       "iconURL": "https://raw.githubusercontent.com/Prathamesh913/Recto/main/icon.png",
       "tintColor": "BC432B",
       "category": "productivity",
-      "size": 37546456,
+      "size": 37830896,
       "appPermissions": {
         "entitlements": [],
         "privacy": {}
       },
       "versions": [
+        {
+          "version": "1.0.27",
+          "buildVersion": "28",
+          "date": "2026-12-24",
+          "localizedDescription": "Recto 1.0.27 (28) — Pick My Next Read. A new dice button beside the sweep scrubber rolls through your library with the scrubber preview card and haptic ticks, then lands on a random Up next book, moves the Reel to it and presents a Your Next Read sheet with Start Reading and Pick Another. Supports Reduce Motion and the Haptics setting, clears active filters only when needed, and reports when there are no unread books. Also includes even larger Reel covers (up to 420 pt) that use the empty space above the scrubber and selection haptics while swiping between covers.",
+          "downloadURL": "https://github.com/Prathamesh913/Recto/releases/download/v1.0.27-b28/Recto.ipa",
+          "size": 37830896,
+          "sha256": "a0e3328f51e38e65f8e762cbf0d94c4eb98b93db409aae67643d73ffe29379f0",
+          "minOSVersion": "17.0"
+        },
         {
           "version": "1.0.26",
           "buildVersion": "27",
