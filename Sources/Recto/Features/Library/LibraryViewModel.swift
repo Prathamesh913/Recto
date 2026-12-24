@@ -25,7 +25,6 @@ final class LibraryViewModel {
     var collections: [Collection] = []
     var collectionIDsByBook: [String: Set<String>] = [:]
     var totalBookCount: Int = 0
-    var placeholderBookCount: Int = 0
 
     var filter: LibraryFilter = .all
     var collectionFilterID: String? = nil
@@ -112,10 +111,9 @@ final class LibraryViewModel {
             async let collectionsTask = repo.collections()
             async let membershipsTask = repo.collectionIDsByBook()
             async let countTask = repo.countBooks()
-            async let placeholderCountTask = repo.countPlaceholderBooks()
 
-            let (loadedBooks, loadedAllBooks, progressRows, readingSeconds, annotations, loadedCollections, memberships, count, placeholderCount) = try await (
-                booksTask, allBooksTask, progressTask, readingSecondsTask, annotationsTask, collectionsTask, membershipsTask, countTask, placeholderCountTask
+            let (loadedBooks, loadedAllBooks, progressRows, readingSeconds, annotations, loadedCollections, memberships, count) = try await (
+                booksTask, allBooksTask, progressTask, readingSecondsTask, annotationsTask, collectionsTask, membershipsTask, countTask
             )
             guard !Task.isCancelled else { return }
 
@@ -135,7 +133,6 @@ final class LibraryViewModel {
             collections = loadedCollections
             collectionIDsByBook = memberships
             totalBookCount = count
-            placeholderBookCount = placeholderCount
             errorMessage = nil
             hasLoaded = true
 

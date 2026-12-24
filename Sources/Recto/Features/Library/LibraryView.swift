@@ -10,7 +10,6 @@ enum LibrarySheet: Identifiable {
     case share(URL)
     case search
     case index
-    case readingList
     case diceResult(Book)
 
     var id: String {
@@ -21,7 +20,6 @@ enum LibrarySheet: Identifiable {
         case let .share(url): return "share-\(url.path)"
         case .search: return "search"
         case .index: return "index"
-        case .readingList: return "reading-list"
         case let .diceResult(book): return "dice-result-\(book.id)"
         }
     }
@@ -32,7 +30,6 @@ struct LibraryView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var viewModel = LibraryViewModel()
     @State private var documentPicker = BookDocumentPicker()
-    @State private var kindlePicker = KindleNotebookPicker()
     @State private var activeSheet: LibrarySheet?
     @State private var pendingDelete: Book?
     @State private var focusedBookID: String?
@@ -40,8 +37,6 @@ struct LibraryView: View {
     @State private var pendingFocusID: String?
     @State private var jacketTabs: [String: LibraryJacketTab] = [:]
     @State private var descriptionLookups: [String: BookDescriptionLookupState] = [:]
-    @State private var goodreadsPicker = CopyDocumentPicker()
-    @State private var isImportingGoodreads = false
     @State private var rollingBookID: String?
     @State private var diceRollTask: Task<Void, Never>?
     @State private var handledDiceRequestID = 0
@@ -51,7 +46,6 @@ struct LibraryView: View {
     private enum TopBarControl: Hashable {
         case search
         case filter
-        case add
     }
 
     @State private var restoreFocusAfterSheetID: String?
@@ -146,12 +140,6 @@ struct LibraryView: View {
                 .presentationDragIndicator(.visible)
                 .presentationCornerRadius(26)
                 .presentationBackground(RectoColors.bgPrimary)
-            case .readingList:
-                ReadingListSheet()
-                    .presentationDetents([.large])
-                    .presentationDragIndicator(.visible)
-                    .presentationCornerRadius(26)
-                    .presentationBackground(RectoColors.bgPrimary)
             case let .diceResult(book):
                 LibraryDiceResultSheet(
                     book: book,
@@ -322,20 +310,19 @@ struct LibraryView: View {
                 .accessibilityLabel(hasActiveFilter(viewModel: viewModel) ? "Filter and sort books, filters active" : "Filter and sort books")
                 .accessibilityFocused($focusedTopBarControl, equals: .filter)
 
-                Menu {
-                    addMenu()
+                Button {
+                    appModel.requestDiceRoll()
                 } label: {
-                    if appModel.importing {
-                        ProgressView()
-                            .controlSize(.small)
-                            .frame(width: 44, height: 44)
-                    } else {
-                        topBarIcon("plus", size: 18, weight: .medium)
-                    }
+                    Image(systemName: "die.face.5.fill")
+                        .font(.system(size: 17, weight: .medium))
+                        .foregroundStyle(appModel.isDiceRolling ? RectoColors.textSecondary : RectoColors.accent)
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
                 }
-                .disabled(appModel.importing)
-                .accessibilityLabel("Add")
-                .accessibilityFocused($focusedTopBarControl, equals: .add)
+                .disabled(appModel.isDiceRolling)
+                .opacity(appModel.isDiceRolling ? 0.6 : 1)
+                .accessibilityLabel(appModel.isDiceRolling ? "Rolling through books" : "Pick a random unread book")
+                .accessibilityHint("Rolls through your library and lands on an Up next book.")
             }
             .padding(.horizontal, 1)
             .frame(height: 44)
@@ -587,9 +574,6 @@ struct LibraryView: View {
             },
             onIndex: {
                 activeSheet = .index
-            },
-            onDice: {
-                appModel.requestDiceRoll()
             }
         )
     }
@@ -980,43 +964,6 @@ struct LibraryView: View {
         }
     }
 
-    @ViewBuilder
-    private func addMenu() -> some View {
-        Button {
-            presentImporter()
-        } label: {
-            Label("Import Book", systemImage: "book")
-        }
-        Button {
-            presentKindleImporter()
-        } label: {
-            Label("Import Kindle Highlights", systemImage: "square.and.arrow.down")
-        }
-        Button {
-            presentGoodreadsImporter()
-        } label: {
-            Label("Import Goodreads History", systemImage: "star.circle")
-        }
-        .disabled(isImportingGoodreads)
-        Button {
-            sheetOpenerControl = .add
-            activeSheet = .readingList
-        } label: {
-            Label(
-                viewModel.placeholderBookCount > 0
-                    ? "Reading List (\(viewModel.placeholderBookCount))"
-                    : "Reading List",
-                systemImage: "bookmark"
-            )
-        }
-        Button {
-            sheetOpenerControl = .add
-            activeSheet = .collections
-        } label: {
-            Label("Create Collection", systemImage: "folder.badge.plus")
-        }
-    }
-
     // MARK: Context menu
 
     @ViewBuilder
@@ -1094,41 +1041,6 @@ struct LibraryView: View {
         documentPicker.present { urls in
             Task { @MainActor in
                 await appModel.importURLs(urls)
-            }
-        }
-    }
-
-    private func presentGoodreadsImporter() {
-        guard !appModel.importing, !isImportingGoodreads else { return }
-        Task { @MainActor in
-            // Let the SwiftUI add menu finish dismissing before UIKit presents
-            // the Files picker.
-            try? await Task.sleep(nanoseconds: 140_000_000)
-            guard !appModel.importing, !isImportingGoodreads else { return }
-            goodreadsPicker.present(contentTypes: [.data]) { urls in
-                guard let url = urls.first else { return }
-                Task { @MainActor in
-                    isImportingGoodreads = true
-                    await appModel.importGoodreadsHistory(from: url)
-                    isImportingGoodreads = false
-                }
-            }
-        }
-    }
-
-    private func presentKindleImporter() {
-        guard !appModel.importing else { return }
-        Task { @MainActor in
-            // Let the SwiftUI options menu finish dismissing before UIKit
-            // presents the Files picker.
-            try? await Task.sleep(nanoseconds: 140_000_000)
-            guard !appModel.importing else { return }
-            kindlePicker.present { urls in
-                Task { @MainActor in
-                    for url in urls {
-                        await appModel.importKindleNotebook(from: url)
-                    }
-                }
             }
         }
     }

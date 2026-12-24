@@ -125,7 +125,7 @@ final class AppModel {
         selectedRootTab = .notes
     }
 
-    /// Invoked by the dice button beside the Library scrubber.
+    /// Invoked by the dice button in the Library top bar.
     func requestDiceRoll() {
         selectedRootTab = .library
         diceRollRequestID += 1
