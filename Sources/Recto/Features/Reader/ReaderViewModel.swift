@@ -63,6 +63,7 @@ final class ReaderViewModel {
     @ObservationIgnored private var progressSaveTask: Task<Void, Never>?
     @ObservationIgnored private var pageTurnTask: Task<Void, Never>?
     @ObservationIgnored private var pageCurlController: PageCurlTransitionController?
+    @ObservationIgnored private var interactivePageCurlController: InteractivePageCurlController?
     @ObservationIgnored private var pageTurnSwipeController: PageTurnSwipeController?
     @ObservationIgnored private var activitySaveTask: Task<Void, Never>?
     @ObservationIgnored private var activityTracker: ReadingActivityTracker
@@ -217,8 +218,8 @@ final class ReaderViewModel {
 
     private func setupNavigator(_ navigator: EPUBNavigatorViewController) {
         navigator.delegate = self
-        pageCurlController?.teardown()
-        pageCurlController = nil
+        interactivePageCurlController?.teardown()
+        interactivePageCurlController = nil
         pageTurnSwipeController?.uninstall()
 
         // 1. Image taps are consumed before the generic tap observer.
@@ -236,28 +237,30 @@ final class ReaderViewModel {
             self?.handleDecorationActivated(event)
         }
 
-        let curlController = PageCurlTransitionController(host: navigator)
-        curlController.canBeginTurn = { [weak self] forward in
+        pageCurlController = PageCurlTransitionController(host: navigator)
+
+        let interactive = InteractivePageCurlController(host: navigator)
+        interactive.canBeginTurn = { [weak self] forward in
             self?.canCurlTurnPage(forward: forward) ?? false
         }
-        curlController.isRTL = { [weak self] in
+        interactive.isRTL = { [weak self] in
             self?.navigator?.presentation.readingProgression == ReadingProgression.rtl
         }
-        curlController.movePage = { [weak self] forward in
+        interactive.movePage = { [weak self] forward in
             guard let self, let navigator = self.navigator else { return false }
             let options = NavigatorGoOptions(animated: false)
             return forward
                 ? await navigator.goForward(options: options)
                 : await navigator.goBackward(options: options)
         }
-        curlController.backgroundColor = { [weak self] in
+        interactive.backgroundColor = { [weak self] in
             guard let self else { return .systemBackground }
             return UIColor(hex: self.themeSpec.backgroundHex)
         }
-        curlController.onTurnFinished = { [weak self] in
+        interactive.onTurnFinished = { [weak self] in
             self?.configurePageTurnScrollViews()
         }
-        pageCurlController = curlController
+        interactivePageCurlController = interactive
 
         // Reduce Motion skips the interactive curl; keep the simple swipe
         // recognizer as the non-animated fallback.
@@ -678,14 +681,13 @@ final class ReaderViewModel {
             && loadError == nil
             && !isLoading
             && navigator?.view.window != nil
-            && pageCurlController?.isBusy != true
+            && interactivePageCurlController?.isBusy != true
     }
 
     private func canCurlTurnPage(forward: Bool) -> Bool {
         guard canSwipeTurnPage(),
               !UIAccessibility.isReduceMotionEnabled,
-              pageTurnTask == nil,
-              pageCurlController?.isBusy != true
+              pageTurnTask == nil
         else { return false }
         // Do not start a curl past the first or last page; Readium has no
         // destination to show underneath the turning sheet.
@@ -698,12 +700,12 @@ final class ReaderViewModel {
     private func configurePageTurnScrollViews() {
         guard let view = navigator?.view else { return }
         pageTurnSwipeController?.configureScrollViews(in: view)
-        pageCurlController?.configureScrollViews(in: view)
+        interactivePageCurlController?.configureScrollViews(in: view)
     }
 
     private func requestPageTurn(forward: Bool) {
         guard let navigator else { return }
-        guard pageTurnTask == nil, pageCurlController?.isBusy != true else { return }
+        guard pageTurnTask == nil, interactivePageCurlController?.isBusy != true else { return }
         pageTurnTask = Task { @MainActor [weak self] in
             await self?.performPageTurn(forward: forward, navigator: navigator)
             self?.pageTurnTask = nil
