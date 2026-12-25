@@ -20,18 +20,27 @@ uses the FlareStore/AltStore route instead:
 
 - Toolchain upgraded to xtool 1.26.0 with slim SDK `epoch=4,darwinTools=1.1.0,oam=1.4.1`.
 - `xtool dev build -c release --ipa` passed with zero warnings and produced a
-  36.36 MB unsigned `Recto.ipa` (version 1.0.31, build 32).
-- Published **v1.0.31 (32)** to `Prathamesh913/Recto` — **Interactive Page
-  Curl**:
-  - Paginated page turns now follow the finger: `UIPageViewController`'s native
-    page-curl pan gesture is attached to the Readium navigator so dragging
-    curls the sheet interactively, releasing past the commit point completes
-    the turn, and letting go early lays the page back down.
-  - Taps and volume buttons keep the programmatic native curl; Reduce Motion
-    keeps the non-animated swipe fallback; page-edge guards prevent curling
-    past the first or last page; manga/manhwa RTL progression is preserved.
-  - Readium page movement and destination snapshots update underneath the
-    turning sheet so completion and cancellation land seam-free.
+  36.39 MB unsigned `Recto.ipa` (version 1.0.32, build 33).
+- Published **v1.0.32 (33)** to `Prathamesh913/Recto` — **Interactive Page
+  Curl Fix**:
+  - Fixed swipes being swallowed in 1.0.31: the page-curl pan is now a
+    dedicated `InteractivePageCurlController` recognizer driving Core Image
+    curl frames over frozen outgoing/incoming page stills, with Readium moved
+    underneath and restored on cancellation.
+  - Taps and volume buttons keep the native `UIPageViewController` curl;
+    Reduce Motion keeps the instant fallback; page-edge guards and RTL
+    manga/manhwa progression remain.
+  - `RectoCore` (89) and `RectoData` (11) tests pass; debug and release builds
+    zero warnings.
+  - Release SHA-256: `fcc77a86bfd79635712fb5c951d905196403c9177bca1cc8b4208d6acf45c924`;
+    FlareStore feed size and digest verified against the release asset.
+- Previous release: **v1.0.31 (32)**, 36.36 MB, Interactive Page Curl:
+  - First interactive curl release. It attached `UIPageViewController`'s pan
+    to the Readium view, which swallowed swipes on device and was replaced by
+    the 1.0.32 dedicated pan recognizer and Core Image renderer.
+  - Taps and volume buttons kept the programmatic native curl; Reduce Motion
+    kept the non-animated swipe fallback; page-edge guards and manga/manhwa
+    RTL progression were preserved.
   - `RectoCore` (89) and `RectoData` (11) tests pass; debug and release builds
     zero warnings.
   - Release SHA-256: `83d84ba35a308fc949df1ec840fac04a3b8e965fd676d2d72d58034584be38d6`;
