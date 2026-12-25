@@ -16,12 +16,22 @@
       "iconURL": "https://raw.githubusercontent.com/Prathamesh913/Recto/main/icon.png",
       "tintColor": "BC432B",
       "category": "productivity",
-      "size": 38126303,
+      "size": 38157783,
       "appPermissions": {
         "entitlements": [],
         "privacy": {}
       },
       "versions": [
+        {
+          "version": "1.0.32",
+          "buildVersion": "33",
+          "date": "2026-12-25",
+          "localizedDescription": "Recto 1.0.32 (33) — Interactive Page Curl Fix. Page swipes now turn pages again: drag a page and it lifts and curls under your finger with a dedicated pan recognizer and Core Image page-curl renderer, finishes when released past the commit point, and lays back down when cancelled. Taps and volume buttons keep the native UIPageViewController curl, Reduce Motion keeps the instant fallback, and page-edge and right-to-left manga/manhwa guards still apply. Core 89 and Data 11 tests pass.",
+          "downloadURL": "https://github.com/Prathamesh913/Recto/releases/download/v1.0.32-b33/Recto.ipa",
+          "size": 38157783,
+          "sha256": "fcc77a86bfd79635712fb5c951d905196403c9177bca1cc8b4208d6acf45c924",
+          "minOSVersion": "17.0"
+        },
         {
           "version": "1.0.31",
           "buildVersion": "32",
