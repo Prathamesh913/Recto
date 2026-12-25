@@ -20,10 +20,20 @@ uses the FlareStore/AltStore route instead:
 
 - Toolchain upgraded to xtool 1.26.0 with slim SDK `epoch=4,darwinTools=1.1.0,oam=1.4.1`.
 - `xtool dev build -c release --ipa` passed with zero warnings and produced a
-  37.86 MB unsigned `Recto.ipa` (version 1.0.33, build 34).
-- Published **v1.0.33 (34)** to `Prathamesh913/Recto` — **Shrink Comics on
-  Import**:
-  - CBZ imports now shrink the archive before hashing and storing it, on by
+  37.86 MB unsigned `Recto.ipa` (version 1.0.34, build 35).
+- Published **v1.0.34 (35)** to `Prathamesh913/Recto` — **Book Size in
+  Details**:
+  - The Folio **Details** tab now shows each book's stored **Size** alongside
+    Format, Rating and Completed, using the stored `Book.fileSizeBytes` value
+    (the shrunk CBZ size for comics imported with shrinking, or the original
+    size otherwise), formatted with `RectoFormatting.byteCount`. Entries
+    without an attached file show `—`.
+  - `Blood` (7), `RectoCore` (90) and `RectoData` (11) tests pass; debug and
+    release builds zero warnings.
+  - Release SHA-256: `4b44156f7e5783164ab4d6c5cc5fc8c1b5f2e5f70cc8935e42e024c5ca8cfa1d`;
+    FlareStore feed size and digest verified against the release asset.
+- Previous release: **v1.0.33 (34)**, 37.86 MB, Shrink Comics on Import:
+  - CBZ imports shrink the archive before hashing and storing it, on by
     default, with a **Shrink Comics on Import** toggle in Settings → Library &
     Storage. The user's original file is never modified.
   - Pages are re-encoded at JPEG quality 85 with 4:2:0 chroma and over 2560 px
