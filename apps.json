@@ -16,12 +16,22 @@
       "iconURL": "https://raw.githubusercontent.com/Prathamesh913/Recto/main/icon.png",
       "tintColor": "BC432B",
       "category": "productivity",
-      "size": 39700983,
+      "size": 39679007,
       "appPermissions": {
         "entitlements": [],
         "privacy": {}
       },
       "versions": [
+        {
+          "version": "1.0.35",
+          "buildVersion": "36",
+          "date": "2026-12-25",
+          "localizedDescription": "Recto 1.0.35 (36) — Smarter Comic Compression. CBZ imports now aim for a 15 MB budget: the Blood shrinker starts at JPEG quality 85 and 2560 px on the long edge, then automatically steps resolution down (to 1080 px) and quality down (to 40) until the archive fits, while keeping ComicInfo.xml, page order and non-image entries intact. PNG pages are converted to JPEG too, and pages or archives that would not shrink stay unchanged. In host checks a 61 MB CBZ shrank to 14.38 MB, an 84 MB CBZ to 14.17 MB and a 155 MB CBZ to 12.05 MB; a 12-page PNG CBZ went from 14.94 MB to 8.96 MB. Blood 12, Core 90 and Data 11 tests pass.",
+          "downloadURL": "https://github.com/Prathamesh913/Recto/releases/download/v1.0.35-b36/Recto.ipa",
+          "size": 39679007,
+          "sha256": "9fc2db9af539abe61569942e4924111cc6c60f978ddb4ceb0d5036092cd2601b",
+          "minOSVersion": "17.0"
+        },
         {
           "version": "1.0.34",
           "buildVersion": "35",
