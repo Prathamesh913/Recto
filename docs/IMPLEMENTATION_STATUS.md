@@ -5,7 +5,7 @@ Darwin iPhoneOS 27.1 SDK.
 
 | PRD slice | Scope | Status | Verification |
 | --- | --- | --- | --- |
-| 1. Foundation & storage | SwiftPM app + `RectoCore` + `RectoData`, theme tokens, migrations, SHA-256 / partial-MD5, durable file store | Implemented | `swift test --package-path Packages/RectoCore` (89 tests), `swift test --package-path Packages/RectoData` (11 tests) |
+| 1. Foundation & storage | SwiftPM app + `RectoCore` + `RectoData`, theme tokens, migrations, SHA-256 / partial-MD5, durable file store | Implemented | `swift test --package-path Packages/RectoCore` (90 tests), `swift test --package-path Packages/RectoData` (11 tests) |
 | 2. Ingestion & library UI | Copy-mode multi-file document picker via UIKit, coordinated staging, Open In, metadata/cover extraction, fallback covers, status tabs + cover Reel + cardless Folio panel, bottom scrubber with preview and haptics, grouped Index sheet, search sheet, collections/tags, sort, FTS5 search, inline editor | Implemented | Core/Data tests for hashing, duplicate identity, filters, sort, FTS5, collections/tags; app compiles arm64 iOS 17+ with zero warnings |
 | 3. Core EPUB reader | Readium navigator wrapper, auto-hiding HUD, dual footer, chapter scrubber, jump stack / Back Pill, tap zones, brightness edge, TOC, in-book search | Implemented | App compiles arm64 iOS 17+ (debug + release) with zero warnings; gesture and WebKit behavior requires on-device check |
 | 4. Typography & CSS engine | Global/per-book overrides, 4 themes, fonts, size/leading/margins/alignment/flow, 3 CSS tiers, table CSS, image lightbox, footnote sheet | Implemented | Core tests cover inheritance, clamping, theme/ink tokens, strict CSS generation; first-paint CSS injection via `TransformingContainer`; on-device rendering requires check |
@@ -20,10 +20,29 @@ uses the FlareStore/AltStore route instead:
 
 - Toolchain upgraded to xtool 1.26.0 with slim SDK `epoch=4,darwinTools=1.1.0,oam=1.4.1`.
 - `xtool dev build -c release --ipa` passed with zero warnings and produced a
-  36.39 MB unsigned `Recto.ipa` (version 1.0.32, build 33).
-- Published **v1.0.32 (33)** to `Prathamesh913/Recto` — **Interactive Page
-  Curl Fix**:
-  - Fixed swipes being swallowed in 1.0.31: the page-curl pan is now a
+  37.86 MB unsigned `Recto.ipa` (version 1.0.33, build 34).
+- Published **v1.0.33 (34)** to `Prathamesh913/Recto` — **Shrink Comics on
+  Import**:
+  - CBZ imports now shrink the archive before hashing and storing it, on by
+    default, with a **Shrink Comics on Import** toggle in Settings → Library &
+    Storage. The user's original file is never modified.
+  - Pages are re-encoded at JPEG quality 85 with 4:2:0 chroma and over 2560 px
+    on the long edge are scaled proportionally with Lanczos resampling.
+    `ComicInfo.xml`, page order and non-image entries are preserved, and any
+    page that cannot decode or would not get smaller keeps its original bytes.
+    The whole archive falls back to the original when nothing improved, so an
+    import never grows or fails because of shrinking.
+  - The shrink pipeline (ZIP read/write, image decode/resize/encode, C entry
+    point) is written in Blood in `Blood/CbzShrink`, tested with 7 Blood tests,
+    and linked into the app as an `ios-arm64` static library via
+    `Sources/CRectoCbzShrink`. `make build`/`make ipa`/`make publish-ipa` build
+    the Blood library first.
+  - `Blood` (7), `RectoCore` (90) and `RectoData` (11) tests pass; debug and
+    release builds zero warnings.
+  - Release SHA-256: `e44a283767290aed6641d4a3d8d0182ab8559bc55b1730cc6083145f8ec71d57`;
+    FlareStore feed size and digest verified against the release asset.
+- Previous release: **v1.0.32 (33)**, 36.39 MB, Interactive Page Curl Fix:
+  - Fixed swipes being swallowed in 1.0.31: the page-curl pan is a
     dedicated `InteractivePageCurlController` recognizer driving Core Image
     curl frames over frozen outgoing/incoming page stills, with Readium moved
     underneath and restored on cancellation.
