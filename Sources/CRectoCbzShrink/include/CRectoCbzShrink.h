@@ -17,7 +17,8 @@ int32_t recto_cbz_shrink_path(
     const char *src_path,
     const char *dst_path,
     uint32_t max_edge,
-    uint32_t jpeg_quality
+    uint32_t jpeg_quality,
+    uint64_t target_bytes
 );
 
 #ifdef __cplusplus

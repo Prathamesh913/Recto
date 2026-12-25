@@ -34,10 +34,15 @@ test "shrinks JPEG and PNG pages, keeps ComicInfo and entry order" {
     source.put("notes.txt", std.bytes.of_str(notes).view_of(), zip.Method.Deflated)?
     let raw = zip.Archive.to_bytes(source)
 
-    let output = shrink_archive(raw.view_of(), Policy { max_long_edge: 480u32, jpeg_quality: 70u32 })?
+    let output = shrink_archive(raw.view_of(), Policy {
+        max_long_edge: 480u32,
+        jpeg_quality: 70u32,
+        target_bytes: 0u64,
+    })?
     assert !output.stats.kept_original
     assert output.stats.pages_reencoded == 2u64
     assert output.stats.pages_resized == 2u64
+    assert output.stats.attempts == 1u64
     assert output.bytes.len() < raw.len()
     assert output.stats.output_bytes == output.bytes.len()
 
@@ -46,7 +51,7 @@ test "shrinks JPEG and PNG pages, keeps ComicInfo and entry order" {
     assert entries.len() == 4u64
     assert entries[0].path == "001.jpg"
     assert entries[1].path == "ComicInfo.xml"
-    assert entries[2].path == "002.png"
+    assert entries[2].path == "002.jpg"
     assert entries[3].path == "notes.txt"
 
     let opts = zip.Options.default()
@@ -62,8 +67,199 @@ test "shrinks JPEG and PNG pages, keeps ComicInfo and entry order" {
 
     let png = zip.Archive.bytes_at(shrunk, 2u64, opts)?
     let png_header = image.inspect(png.view_of(), image.Caps.default())?
-    assert png_header.format == image.Format.Png
+    assert png_header.format == image.Format.Jpeg
     assert png_header.w == 320u32 && png_header.h == 480u32
+}
+
+test "re-encodes deflated pages and rejects a mismatched deflate CRC" {
+    let page = page_jpeg(640, 960, 95)?
+    let small = page_jpeg(64, 96, 50)?
+    let packed: Vec<u8> = std.compress.deflate.deflate(small.view_of())
+    let bad_crc: u32 = std.hash.crc32(small.view_of()) ^ 1u32
+    let source = zip.Archive.new()
+    source.put("001.jpg", page.view_of(), zip.Method.Deflated)?
+    source.put_entry(zip.Entry {
+        path: "002.jpg",
+        method: zip.Method.Deflated,
+        crc32: bad_crc,
+        uncompressed_size: small.len(),
+        raw_compressed: packed.clone(),
+    })?
+    let raw = zip.Archive.to_bytes(source)
+
+    let output = shrink_archive(raw.view_of(), Policy {
+        max_long_edge: 480u32,
+        jpeg_quality: 70u32,
+        target_bytes: 0u64,
+    })?
+    assert !output.stats.kept_original
+    assert output.stats.pages_reencoded == 1u64
+    assert output.stats.pages_resized == 1u64
+    assert output.stats.attempts == 1u64
+    assert output.bytes.len() < raw.len()
+
+    let shrunk = zip.Archive.from_bytes(output.bytes.view_of())?
+    let entries = zip.Archive.entries(shrunk)
+    assert entries.len() == 2u64
+    assert entries[0].path == "001.jpg"
+    assert entries[1].path == "002.jpg"
+    let opts = zip.Options.default()
+    let shrunk_page = zip.Archive.bytes_at(shrunk, 0u64, opts)?
+    let header = image.inspect(shrunk_page.view_of(), image.Caps.default())?
+    assert header.format == image.Format.Jpeg
+    assert header.w == 320u32 && header.h == 480u32
+    assert entries[1].method == zip.Method.Deflated
+    assert entries[1].crc32 == bad_crc
+    assert std.bytes.eq(entries[1].raw_compressed.view_of(), packed.view_of())
+}
+
+test "adaptive targeting reaches a byte budget" {
+    let page1 = page_jpeg(720, 1800, 95)?
+    let page2 = page_jpeg(720, 1800, 95)?
+    let comicinfo = "<ComicInfo><Title>Adaptive</Title><Manga>YesAndRightToLeft</Manga></ComicInfo>"
+    let source = zip.Archive.new()
+    source.put("001.jpg", page1.view_of(), zip.Method.Stored)?
+    source.put("ComicInfo.xml", std.bytes.of_str(comicinfo).view_of(), zip.Method.Deflated)?
+    source.put("002.jpg", page2.view_of(), zip.Method.Stored)?
+    let raw = zip.Archive.to_bytes(source)
+
+    let initial = shrink_archive(raw.view_of(), Policy { target_bytes: 0u64 })?
+    assert !initial.stats.kept_original
+    assert initial.stats.attempts == 1u64
+    let target: u64 = initial.bytes.len() / 2u64
+
+    let output = shrink_archive(raw.view_of(), Policy { target_bytes: target })?
+    assert !output.stats.kept_original
+    assert output.stats.output_bytes <= target
+    assert output.stats.output_bytes == output.bytes.len()
+    assert output.stats.attempts >= 2u64
+    assert output.bytes.len() < raw.len()
+
+    let shrunk = zip.Archive.from_bytes(output.bytes.view_of())?
+    let entries = zip.Archive.entries(shrunk)
+    assert entries.len() == 3u64
+    assert entries[0].path == "001.jpg"
+    assert entries[1].path == "ComicInfo.xml"
+    assert entries[2].path == "002.jpg"
+    let opts = zip.Options.default()
+    let kept_xml = zip.Archive.bytes_at(shrunk, 1u64, opts)?
+    assert std.bytes.eq(kept_xml.view_of(), std.bytes.of_str(comicinfo).view_of())
+    for i in [0u64, 2u64] {
+        let page = zip.Archive.bytes_at(shrunk, i, opts)?
+        let header = image.inspect(page.view_of(), image.Caps.default())?
+        assert header.format == image.Format.Jpeg
+        let long = std.num.max<u32>(header.w, header.h)
+        assert long <= DEFAULT_MAX_LONG_EDGE
+        assert long >= DEFAULT_MIN_LONG_EDGE
+    }
+}
+
+test "next_attempt scales edge by sqrt then lowers quality at the floor" {
+    let policy = Policy {
+        max_long_edge: 2560u32,
+        jpeg_quality: 85u32,
+        target_bytes: 1_000_000u64,
+        min_long_edge: 1080u32,
+        min_jpeg_quality: 40u32,
+        max_attempts: 7u32,
+    }
+    let current = Attempt { max_long_edge: 2560u32, jpeg_quality: 85u32 }
+    assert next_attempt(current, 4_000_000u64, policy) == Option.Some(Attempt {
+        max_long_edge: 1241u32,
+        jpeg_quality: 85u32,
+    })
+    assert next_attempt(current, 4_000_000u64, Policy { target_bytes: 1_000u64 }) == Option.Some(Attempt {
+        max_long_edge: 1080u32,
+        jpeg_quality: 85u32,
+    })
+
+    let at_floor = Attempt { max_long_edge: 1080u32, jpeg_quality: 85u32 }
+    assert next_attempt(at_floor, 4_000_000u64, policy) == Option.Some(Attempt {
+        max_long_edge: 1080u32,
+        jpeg_quality: 79u32,
+    })
+    let near_quality_floor = Attempt { max_long_edge: 1080u32, jpeg_quality: 42u32 }
+    assert next_attempt(near_quality_floor, 4_000_000u64, policy) == Option.Some(Attempt {
+        max_long_edge: 1080u32,
+        jpeg_quality: 40u32,
+    })
+
+    let at_both_floors = Attempt { max_long_edge: 1080u32, jpeg_quality: 40u32 }
+    assert next_attempt(at_both_floors, 4_000_000u64, policy) == Option.None
+    assert next_attempt(current, 4_000_000u64, Policy { target_bytes: 0u64 }) == Option.None
+    assert next_attempt(current, 500_000u64, policy) == Option.None
+}
+
+test "Policy normalization clamps adaptive fields" {
+    let raw = Policy {
+        max_long_edge: 1000u32,
+        jpeg_quality: 0u32,
+        target_bytes: 12_345u64,
+        min_long_edge: 5000u32,
+        min_jpeg_quality: 200u32,
+        max_attempts: 0u32,
+    }.normalized()
+    assert raw.max_long_edge == 1000u32
+    assert raw.jpeg_quality == DEFAULT_JPEG_QUALITY
+    assert raw.target_bytes == 12_345u64
+    assert raw.min_long_edge == 1000u32
+    assert raw.min_jpeg_quality == DEFAULT_JPEG_QUALITY
+    assert raw.max_attempts == 1u32
+
+    let no_edge = Policy {
+        max_long_edge: 0u32,
+        jpeg_quality: 250u32,
+        min_long_edge: 999u32,
+        min_jpeg_quality: 0u32,
+    }.normalized()
+    assert no_edge.jpeg_quality == 100u32
+    assert no_edge.min_long_edge == 0u32
+    assert no_edge.min_jpeg_quality == 1u32
+
+    let defaults = Policy.default()
+    assert defaults.max_long_edge == DEFAULT_MAX_LONG_EDGE
+    assert defaults.jpeg_quality == DEFAULT_JPEG_QUALITY
+    assert defaults.target_bytes == DEFAULT_TARGET_BYTES
+    assert defaults.min_long_edge == DEFAULT_MIN_LONG_EDGE
+    assert defaults.min_jpeg_quality == DEFAULT_MIN_JPEG_QUALITY
+    assert defaults.max_attempts == DEFAULT_MAX_ATTEMPTS
+}
+
+test "PNG conversion skips a target path that collides case-insensitively" {
+    let png = page_png(320, 480)?
+    let jpg = page_jpeg(640, 960, 95)?
+    let comicinfo = "<ComicInfo><Title>Collision</Title></ComicInfo>"
+    let source = zip.Archive.new()
+    source.put("001.png", png.view_of(), zip.Method.Stored)?
+    source.put("001.jpg", jpg.view_of(), zip.Method.Stored)?
+    source.put("ComicInfo.xml", std.bytes.of_str(comicinfo).view_of(), zip.Method.Deflated)?
+    let raw = zip.Archive.to_bytes(source)
+
+    let output = shrink_archive(raw.view_of(), Policy {
+        max_long_edge: 480u32,
+        jpeg_quality: 70u32,
+        target_bytes: 0u64,
+    })?
+    assert !output.stats.kept_original
+    assert output.stats.pages_reencoded == 1u64
+    assert output.stats.pages_resized == 1u64
+    assert output.bytes.len() < raw.len()
+
+    let shrunk = zip.Archive.from_bytes(output.bytes.view_of())?
+    let entries = zip.Archive.entries(shrunk)
+    assert entries.len() == 3u64
+    assert entries[0].path == "001.png"
+    assert entries[1].path == "001.jpg"
+    assert entries[2].path == "ComicInfo.xml"
+    let opts = zip.Options.default()
+    let kept_png = zip.Archive.bytes_at(shrunk, 0u64, opts)?
+    assert std.bytes.eq(kept_png.view_of(), png.view_of())
+    let kept_xml = zip.Archive.bytes_at(shrunk, 2u64, opts)?
+    assert std.bytes.eq(kept_xml.view_of(), std.bytes.of_str(comicinfo).view_of())
+    let shrunk_jpg = zip.Archive.bytes_at(shrunk, 1u64, opts)?
+    let header = image.inspect(shrunk_jpg.view_of(), image.Caps.default())?
+    assert header.format == image.Format.Jpeg
+    assert header.w == 320u32 && header.h == 480u32
 }
 
 test "keeps the original when no page gets smaller" {
@@ -72,9 +268,14 @@ test "keeps the original when no page gets smaller" {
     source.put("001.jpg", page.view_of(), zip.Method.Stored)?
     let raw = zip.Archive.to_bytes(source)
 
-    let output = shrink_archive(raw.view_of(), Policy { max_long_edge: 4096u32, jpeg_quality: 100u32 })?
+    let output = shrink_archive(raw.view_of(), Policy {
+        max_long_edge: 4096u32,
+        jpeg_quality: 100u32,
+        target_bytes: 0u64,
+    })?
     assert output.stats.kept_original
     assert output.stats.pages_reencoded == 0u64
+    assert output.stats.attempts == 1u64
     assert output.bytes.len() == raw.len()
     assert std.bytes.eq(output.bytes.view_of(), raw.view_of())
 }
@@ -87,7 +288,11 @@ test "keeps undecodable and non-page entries unchanged while shrinking valid pag
     source.put("001.jpg", page.view_of(), zip.Method.Stored)?
     let raw = zip.Archive.to_bytes(source)
 
-    let output = shrink_archive(raw.view_of(), Policy { max_long_edge: 480u32, jpeg_quality: 70u32 })?
+    let output = shrink_archive(raw.view_of(), Policy {
+        max_long_edge: 480u32,
+        jpeg_quality: 70u32,
+        target_bytes: 0u64,
+    })?
     assert !output.stats.kept_original
     assert output.stats.pages_reencoded == 1u64
 
@@ -105,10 +310,15 @@ test "shrinking is deterministic" {
     let source = zip.Archive.new()
     source.put("001.jpg", page.view_of(), zip.Method.Stored)?
     let raw = zip.Archive.to_bytes(source)
-    let policy = Policy { max_long_edge: 480u32, jpeg_quality: 70u32 }
+    let policy = Policy {
+        max_long_edge: 480u32,
+        jpeg_quality: 70u32,
+        target_bytes: 0u64,
+    }
     let first = shrink_archive(raw.view_of(), policy)?
     let second = shrink_archive(raw.view_of(), policy)?
     assert first.stats.kept_original == second.stats.kept_original
+    assert first.stats.attempts == second.stats.attempts
     assert std.bytes.eq(first.bytes.view_of(), second.bytes.view_of())
 }
 
@@ -117,7 +327,11 @@ test "zero max_long_edge keeps dimensions but still re-encodes" {
     let source = zip.Archive.new()
     source.put("001.jpg", page.view_of(), zip.Method.Stored)?
     let raw = zip.Archive.to_bytes(source)
-    let output = shrink_archive(raw.view_of(), Policy { max_long_edge: 0u32, jpeg_quality: 70u32 })?
+    let output = shrink_archive(raw.view_of(), Policy {
+        max_long_edge: 0u32,
+        jpeg_quality: 70u32,
+        target_bytes: 0u64,
+    })?
     assert !output.stats.kept_original
     assert output.stats.pages_resized == 0u64
     let shrunk = zip.Archive.from_bytes(output.bytes.view_of())?
@@ -134,7 +348,11 @@ test "shrink_file writes through the Fs service and reports statuses" {
         let raw = zip.Archive.to_bytes(source)
 
         std.sys.Fs.write_atomic("/in.cbz", raw.view_of())?
-        let status = shrink_file("/in.cbz", "/out.cbz", Policy { max_long_edge: 480u32, jpeg_quality: 70u32 })
+        let status = shrink_file("/in.cbz", "/out.cbz", Policy {
+            max_long_edge: 480u32,
+            jpeg_quality: 70u32,
+            target_bytes: 0u64,
+        })
         assert status == STATUS_SHRUNK
         let stored = std.sys.Fs.read("/out.cbz")?
         assert stored.len() < raw.len()
@@ -164,13 +382,13 @@ test "exported C entry point handles path bytes" {
 
         let src_bytes = std.bytes.of_str(in_path)
         let dst_bytes = std.bytes.of_str(out_path)
-        let status = recto_cbz_shrink(src_bytes.view_of(), dst_bytes.view_of(), 480u32, 70u32)
+        let status = recto_cbz_shrink(src_bytes.view_of(), dst_bytes.view_of(), 480u32, 70u32, 0u64)
         assert status == STATUS_SHRUNK
         let stored = std.sys.Fs.read(out_path)?
         assert stored.len() < raw.len()
 
         let empty: Vec<u8> = Vec.new<u8>()
-        let invalid = recto_cbz_shrink(empty.view_of(), dst_bytes.view_of(), 480u32, 70u32)
+        let invalid = recto_cbz_shrink(empty.view_of(), dst_bytes.view_of(), 480u32, 70u32, 0u64)
         assert invalid == STATUS_INVALID_ARGUMENT
     }
 }

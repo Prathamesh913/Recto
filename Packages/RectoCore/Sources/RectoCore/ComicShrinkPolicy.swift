@@ -12,4 +12,6 @@ public enum ComicShrinkPolicy {
     public static let maxLongEdge: UInt32 = 2560
     /// JPEG quality (IJG scale, 4:2:0 chroma) for re-encoded pages.
     public static let jpegQuality: UInt32 = 85
+    /// Byte budget the shrunk CBZ tries not to exceed (15 MB).
+    public static let targetBytes: UInt64 = 15_000_000
 }

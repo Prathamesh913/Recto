@@ -22,12 +22,19 @@ enum ComicShrinkService {
         from sourceURL: URL,
         to destinationURL: URL,
         maxLongEdge: UInt32 = ComicShrinkPolicy.maxLongEdge,
-        jpegQuality: UInt32 = ComicShrinkPolicy.jpegQuality
+        jpegQuality: UInt32 = ComicShrinkPolicy.jpegQuality,
+        targetBytes: UInt64 = ComicShrinkPolicy.targetBytes
     ) -> ComicShrinkOutcome {
         let originalBytes = fileSize(at: sourceURL)
         let status = sourceURL.path.withCString { sourcePath in
             destinationURL.path.withCString { destinationPath in
-                recto_cbz_shrink_path(sourcePath, destinationPath, maxLongEdge, jpegQuality)
+                recto_cbz_shrink_path(
+                    sourcePath,
+                    destinationPath,
+                    maxLongEdge,
+                    jpegQuality,
+                    targetBytes
+                )
             }
         }
         let resultBytes = fileSize(at: destinationURL)

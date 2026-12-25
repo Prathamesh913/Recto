@@ -532,7 +532,7 @@ struct SettingsView: View {
             toggleRow(
                 icon: "rectangle.compress.vertical",
                 title: "Shrink Comics on Import",
-                subtitle: "Re-encodes CBZ pages at high quality to save space. The original file is never modified.",
+                subtitle: "Re-encodes CBZ pages to fit 15 MB when possible. The original file is never modified.",
                 isOn: Binding(
                     get: { appModel.defaults.shrinkComicsOnImport },
                     set: { value in appModel.updateDefaults { $0.shrinkComicsOnImport = value } }

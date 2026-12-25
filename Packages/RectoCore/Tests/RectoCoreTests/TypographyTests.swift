@@ -225,6 +225,7 @@ struct TypographyTests {
         #expect(ReadingDefaults.standard.shrinkComicsOnImport)
         #expect(ComicShrinkPolicy.maxLongEdge == 2560)
         #expect(ComicShrinkPolicy.jpegQuality == 85)
+        #expect(ComicShrinkPolicy.targetBytes == 15_000_000)
 
         let suite = "recto.tests.shrink.\(UUID().uuidString)"
         let defaults = try #require(UserDefaults(suiteName: suite))
