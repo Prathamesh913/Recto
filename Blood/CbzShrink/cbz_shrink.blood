@@ -78,22 +78,35 @@ priv struct Attempt {
     jpeg_quality: u32
 }
 
-/// Next attempt toward the byte budget: shrink the edge first, then lower quality
-/// once at the resolution floor.
-priv fn next_attempt(current: Attempt, result_size: u64, policy: Policy) -> Option<Attempt> {
+/// Next attempt toward the byte budget. The edge is scaled first using the
+/// page size that actually produced `result_size`: the current cap when pages
+/// were resized, otherwise the largest source page. If the edge is already at
+/// or below the floor, quality steps down instead.
+priv fn next_attempt(
+    current: Attempt,
+    result_size: u64,
+    pages_resized: u64,
+    natural_edge: u32,
+    policy: Policy
+) -> Option<Attempt> {
     let effective = policy.normalized()
     if effective.target_bytes == 0u64 || result_size <= effective.target_bytes {
         return Option.None
     }
-    if current.max_long_edge > effective.min_long_edge {
+    let base_edge: u32 = if pages_resized > 0u64 || natural_edge == 0u32 {
+        current.max_long_edge
+    } else {
+        std.num.min(current.max_long_edge, natural_edge)
+    }
+    if base_edge > effective.min_long_edge {
         let ratio: f64 = effective.target_bytes.to_f64() / result_size.to_f64()
         let lo: f64 = effective.min_long_edge.to_f64()
-        let hi: f64 = current.max_long_edge.to_f64()
+        let hi: f64 = base_edge.to_f64()
         let proposed: f64 = hi * std.f64.sqrt(ratio) * 0.97
         let clamped: f64 = std.f64.clamp(proposed, lo, hi)
         let proposed_edge: u32 = clamped.to_u32()
-        let next_edge: u32 = if proposed_edge >= current.max_long_edge {
-            current.max_long_edge - 1u32
+        let next_edge: u32 = if proposed_edge >= base_edge {
+            base_edge - 1u32
         } else {
             proposed_edge
         }
@@ -303,15 +316,21 @@ priv fn deflated_plain_bytes(entry: zip.Entry, opts: zip.Options) -> Option<Vec<
     }
 }
 
+priv struct PreparedSources {
+    entries: Vec<SourceEntry>
+    max_long_edge: u32
+}
+
 /// Model each input entry once: resolve its output path (PNG to JPEG unless the
 /// target collides case-insensitively with any existing entry), validate page
 /// payloads, and inflate Deflated pages once so attempts never re-inflate them.
-priv fn prepare_entries(move entries: Vec<zip.Entry>, opts: zip.Options) -> Vec<SourceEntry> {
+priv fn prepare_entries(move entries: Vec<zip.Entry>, opts: zip.Options) -> PreparedSources {
     let claimed_paths: Set<str> = Set.new()
     for entry in entries {
         claimed_paths.insert(std.text.lower(entry.path))
     }
     let sources: Vec<SourceEntry> = Vec.with_capacity<SourceEntry>(entries.len())
+    let max_long_edge: u32 = 0u32
     for entry in move entries {
         let detected: PageFormat = page_format(entry.path)
         let format: PageFormat = detected
@@ -347,6 +366,19 @@ priv fn prepare_entries(move entries: Vec<zip.Entry>, opts: zip.Options) -> Vec<
                 },
             }
         }
+        if !(format is .Keep) {
+            let plain: [u8] = match entry.method {
+                .Stored => entry.raw_compressed.view_of(),
+                .Deflated => inflated.view_of(),
+            }
+            match image.probe(plain, image.Caps.default()) {
+                .Some(header) => {
+                    let long = std.num.max(header.w, header.h)
+                    if long > max_long_edge { max_long_edge = long }
+                }
+                .None => {}
+            }
+        }
         sources.push(SourceEntry {
             entry: move entry,
             output_path,
@@ -354,7 +386,7 @@ priv fn prepare_entries(move entries: Vec<zip.Entry>, opts: zip.Options) -> Vec<
             inflated,
         })
     }
-    sources
+    PreparedSources { entries: sources, max_long_edge }
 }
 
 /// Encode one attempt and build its candidate ZIP in the original entry order.
@@ -395,14 +427,19 @@ priv fn encode_attempt(sources: Vec<SourceEntry>, attempt: Attempt, policy: Poli
     Option.Some(Optimized { bytes, pages_reencoded: reencoded, pages_resized: resized })
 }
 
-priv fn load_sources(raw: [u8]) -> Vec<SourceEntry> fails { zip.Error } {
+priv fn load_sources(raw: [u8]) -> PreparedSources fails { zip.Error } {
     let opts = archive_options()
     let archive = zip.Archive.from_bytes_with(raw, opts)?
     let entries = zip.Archive.into_entries(move archive)
     prepare_entries(move entries, opts)
 }
 
-priv fn search_sources(sources: Vec<SourceEntry>, input_bytes: u64, policy: Policy) -> SearchOutcome fails { zip.Error } {
+priv fn search_sources(
+    sources: Vec<SourceEntry>,
+    natural_edge: u32,
+    input_bytes: u64,
+    policy: Policy
+) -> SearchOutcome fails { zip.Error } {
     let effective = policy.normalized()
     let current = Attempt {
         max_long_edge: effective.max_long_edge,
@@ -415,9 +452,11 @@ priv fn search_sources(sources: Vec<SourceEntry>, input_bytes: u64, policy: Poli
     while attempts < effective.max_attempts.to_u64() {
         attempts += 1u64
         let candidate: Option<Optimized> = encode_attempt(sources, current, effective)?
+        let resized_pages: u64 = 0u64
         let result_size: u64 = match candidate {
             .Some(encoded) => {
                 let len: u64 = encoded.bytes.len()
+                resized_pages = encoded.pages_resized
                 let improved: bool = len < input_bytes
                 let within_target: bool = effective.target_bytes > 0u64 && len <= effective.target_bytes
                 if improved && within_target {
@@ -445,7 +484,7 @@ priv fn search_sources(sources: Vec<SourceEntry>, input_bytes: u64, policy: Poli
         if effective.target_bytes > 0u64 && input_bytes <= effective.target_bytes {
             break
         }
-        match next_attempt(current, result_size, effective) {
+        match next_attempt(current, result_size, resized_pages, natural_edge, effective) {
             .Some(value) => current = value,
             .None => break,
         }
@@ -454,8 +493,8 @@ priv fn search_sources(sources: Vec<SourceEntry>, input_bytes: u64, policy: Poli
 }
 
 priv fn search_archive(raw: [u8], policy: Policy) -> SearchOutcome fails { zip.Error } {
-    let sources = load_sources(raw)?
-    search_sources(sources, raw.len(), policy)?
+    let prepared = load_sources(raw)?
+    search_sources(prepared.entries, prepared.max_long_edge, raw.len(), policy)?
 }
 
 /// Shrink a CBZ archive held in memory. Returns the smaller archive, or the
@@ -509,7 +548,7 @@ pub fn shrink_file(src: str, dst: str, policy: Policy) -> i32 needs { std.sys.Fs
         },
     }
     let input_bytes: u64 = raw.len()
-    let sources: Vec<SourceEntry> = try {
+    let prepared: PreparedSources = try {
         load_sources(raw.view_of())?
     } catch {
         e => {
@@ -520,7 +559,7 @@ pub fn shrink_file(src: str, dst: str, policy: Policy) -> i32 needs { std.sys.Fs
     // The entries own their payloads now; release the original archive before encoding attempts.
     let _ = std.mem.replace<Vec<u8>>(mut raw, Vec.new<u8>())
     let outcome: SearchOutcome = try {
-        search_sources(sources, input_bytes, policy)?
+        search_sources(prepared.entries, prepared.max_long_edge, input_bytes, policy)?
     } catch {
         e => {
             let _ = e
@@ -564,6 +603,7 @@ pub fn shrink_file(src: str, dst: str, policy: Policy) -> i32 needs { std.sys.Fs
 /// C entry point linked into Recto. `src` and `dst` are UTF-8 paths.
 /// Returns STATUS_SHRUNK (0) when `dst` is a smaller rewrite, STATUS_KEPT_ORIGINAL (1)
 /// when `dst` is the unchanged input, or a negative status on failure.
+@target(os: "linux", os: "macos", os: "windows")
 @export("recto_cbz_shrink")
 pub fn recto_cbz_shrink(src: [u8], dst: [u8], max_edge: u32, quality: u32, target_bytes: u64) -> i32 {
     provide { std.sys.SystemFs } {
@@ -590,4 +630,38 @@ pub fn recto_cbz_shrink(src: [u8], dst: [u8], max_edge: u32, quality: u32, targe
             target_bytes,
         })
     }
+}
+
+/// C entry point for the WebAssembly build: shrinks `input` into `output`
+/// (which must be at least `input.len()` bytes) and returns the number of
+/// bytes written, or a negative status on failure.
+@target(os: "wasm")
+@export("recto_cbz_shrink_bytes")
+pub fn recto_cbz_shrink_bytes(
+    input: [u8],
+    mut output: [u8],
+    max_edge: u32,
+    quality: u32,
+    target_bytes: u64,
+) -> i64 {
+    if input.len() == 0u64 || output.len() < input.len() {
+        return STATUS_INVALID_ARGUMENT.to_i64()
+    }
+    let result: Output = try {
+        shrink_archive(input, Policy {
+            max_long_edge: max_edge,
+            jpeg_quality: quality,
+            target_bytes,
+        })?
+    } catch {
+        e => {
+            let _ = e
+            return STATUS_ARCHIVE_FAILED.to_i64()
+        },
+    }
+    let written: u64 = std.slice.copy_bytes(mut output, result.bytes.view_of())
+    if written != result.bytes.len() {
+        return STATUS_WRITE_FAILED.to_i64()
+    }
+    written.to_i64()
 }

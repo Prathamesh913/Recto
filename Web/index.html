@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#fbf9f5">
+  <meta name="description" content="Shrink CBZ comics toward a target size locally in your browser with Recto Tools.">
+  <title>Recto Tools · CBZ Shrinker</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%23bc432b'/%3E%3Cpath d='M16 18h14c5 0 8 3 8 8v22c0-4-3-7-8-7H16V18zm32 0H34c-5 0-8 3-8 8v22c0-4 3-7 8-7h14V18z' fill='%23fbf9f5'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+
+  <header class="site-header">
+    <div class="brand">
+      <div class="brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 40 40" width="40" height="40" fill="none">
+          <rect width="40" height="40" rx="11" fill="currentColor"/>
+          <path d="M10 11h8.5c3.1 0 5 1.9 5 5v15.4c0-2.5-1.9-4.4-5-4.4H10V11Z" fill="#fbf9f5"/>
+          <path d="M30 11h-8.5c-3.1 0-5 1.9-5 5v15.4c0-2.5 1.9-4.4 5-4.4H30V11Z" fill="#fbf9f5"/>
+          <path d="M12.5 15.5h6.2M12.5 19h5.2M21.3 15.5h6.2M22.3 19h5.2" stroke="#bc432b" stroke-width="1.4" stroke-linecap="round"/>
+        </svg>
+      </div>
+      <div class="brand-copy">
+        <p class="brand-name">Recto <span>Tools</span></p>
+        <p class="brand-subtitle">CBZ Shrinker</p>
+      </div>
+    </div>
+    <p class="local-badge">
+      <svg viewBox="0 0 20 20" width="15" height="15" aria-hidden="true" fill="none">
+        <path d="M5.5 9V6.6a4.5 4.5 0 0 1 9 0V9M4.7 9h10.6v7.2H4.7V9Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/>
+      </svg>
+      Runs on your device
+    </p>
+  </header>
+
+  <main id="main">
+    <section class="hero" aria-labelledby="page-title">
+      <p class="kicker">Reading, lighter.</p>
+      <h1 id="page-title">Make your comics lighter.</h1>
+      <p class="lede">Shrink CBZ comics toward a size you choose. Pages, page order and ComicInfo.xml stay intact, and everything runs in your browser.</p>
+    </section>
+
+    <div class="top-grid">
+      <section class="panel dropzone" id="dropzone" aria-labelledby="drop-title">
+        <input id="file-input" type="file" accept=".cbz,application/vnd.comicbook+zip" multiple hidden>
+        <div class="drop-art" aria-hidden="true">
+          <svg viewBox="0 0 120 88" width="120" height="88" fill="none">
+            <rect x="22" y="22" width="64" height="50" rx="8" transform="rotate(-7 22 22)" fill="#f1e9df" stroke="#d8ccbe" stroke-width="1.5"/>
+            <rect x="30" y="16" width="64" height="50" rx="8" fill="#fffdf9" stroke="#cdbfaf" stroke-width="1.5"/>
+            <path d="M42 30h28M42 39h40M42 48h22" stroke="#b6a797" stroke-width="3" stroke-linecap="round"/>
+            <circle cx="92" cy="62" r="16" fill="#bc432b"/>
+            <path d="M92 54v16M85 63l7 7 7-7" stroke="#fbf9f5" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+        </div>
+        <h2 id="drop-title">Drop CBZ comics here</h2>
+        <p class="drop-sub">Multiple files welcome. Your original files are never modified.</p>
+        <button type="button" class="btn btn-primary" id="choose-button">Choose CBZ files</button>
+        <p class="micro">Processed locally with Blood + WebAssembly. Nothing is uploaded.</p>
+      </section>
+
+      <section class="panel settings" aria-labelledby="target-title">
+        <div class="panel-heading">
+          <h2 id="target-title">Target size</h2>
+          <span class="target-summary" id="target-summary">15 MB</span>
+        </div>
+        <div class="preset-grid" role="radiogroup" aria-labelledby="target-title" id="preset-grid">
+          <button type="button" class="preset" role="radio" aria-checked="false" data-preset="compact">
+            <span class="preset-size">10 MB</span>
+            <span class="preset-label">Compact</span>
+          </button>
+          <button type="button" class="preset" role="radio" aria-checked="true" data-preset="standard">
+            <span class="preset-size">15 MB</span>
+            <span class="preset-label">Standard</span>
+          </button>
+          <button type="button" class="preset" role="radio" aria-checked="false" data-preset="tablet">
+            <span class="preset-size">25 MB</span>
+            <span class="preset-label">Tablet</span>
+          </button>
+          <button type="button" class="preset" role="radio" aria-checked="false" data-preset="custom">
+            <span class="preset-size">Custom</span>
+            <span class="preset-label">Your call</span>
+          </button>
+        </div>
+        <div class="custom-row" id="custom-row" hidden>
+          <label for="custom-mb">Target size</label>
+          <div class="custom-input">
+            <input id="custom-mb" type="number" min="1" max="500" step="1" value="15" inputmode="decimal">
+            <span>MB</span>
+          </div>
+        </div>
+        <p class="policy-note">Starts at 2560 px on the long edge and JPEG quality 85. Steps resolution down to 1080 px first, then quality down to 40, until the comic fits.</p>
+      </section>
+    </div>
+
+    <section class="panel queue" aria-labelledby="queue-title">
+      <div class="queue-head">
+        <div>
+          <h2 id="queue-title">Queue</h2>
+          <p class="queue-summary" id="queue-summary">No comics yet.</p>
+        </div>
+        <div class="queue-actions">
+          <button type="button" class="btn btn-primary" id="shrink-button" disabled>Shrink comics</button>
+          <button type="button" class="btn" id="cancel-button" hidden>Cancel</button>
+          <button type="button" class="btn" id="download-all-button" hidden>Download all (.zip)</button>
+          <button type="button" class="btn btn-quiet" id="clear-button" hidden>Clear</button>
+        </div>
+      </div>
+      <p class="notice" id="notice" role="status" aria-live="polite" hidden></p>
+      <div class="empty-queue" id="empty-queue">
+        <p>Comics you add will appear here with their before and after sizes.</p>
+      </div>
+      <ul class="queue-list" id="queue-list" aria-live="polite"></ul>
+    </section>
+
+    <section class="notes-panel" aria-label="How it works">
+      <details>
+        <summary>What happens to each page?</summary>
+        <div class="notes-body">
+          <p>Each JPEG and PNG page is decoded and re-encoded as JPEG, then the archive is rebuilt in the original entry order.</p>
+          <ul>
+            <li>The first attempt uses 2560 px on the long edge and JPEG quality 85.</li>
+            <li>If the comic is still over the target, resolution scales down toward 1080 px, then quality steps down by 6 toward 40, for up to 7 attempts. The first attempt that fits wins.</li>
+            <li>ComicInfo.xml, non-image files and page order are preserved byte-for-byte.</li>
+            <li>A page that cannot be decoded or would not get smaller keeps its original bytes. If no attempt improves the archive, your original CBZ is kept.</li>
+            <li>PNG pages become JPEG and are renamed from .png to .jpg unless that name already exists.</li>
+          </ul>
+        </div>
+      </details>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <p>Recto Tools · Local-first reading utilities.</p>
+    <p><a href="https://github.com/Prathamesh913/Recto" rel="noopener">Source on GitHub</a></p>
+  </footer>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>

@@ -60,6 +60,17 @@ make run
 
 `make test` runs the host tests. `make build` creates `xtool/Recto.app`. `make run` builds, signs and launches on a connected device. Signed device builds need `xtool auth login`.
 
+## Web tools
+
+`Web/` contains Recto Tools, a local-first browser utility for preparing comics. The MVP is the CBZ Shrinker, which runs the same Blood compression pipeline compiled to WebAssembly.
+
+```bash
+make web-serve   # builds Web/cbz_shrink.wasm and serves Web/ on http://localhost:4173
+make web-test    # runs the Web helper and WebAssembly tests
+```
+
+See [Web/README.md](Web/README.md) for the browser build details.
+
 ## More
 
 - [Product requirements](docs/PRD.md)

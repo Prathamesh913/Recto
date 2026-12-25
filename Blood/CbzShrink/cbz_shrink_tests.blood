@@ -164,30 +164,39 @@ test "next_attempt scales edge by sqrt then lowers quality at the floor" {
         max_attempts: 7u32,
     }
     let current = Attempt { max_long_edge: 2560u32, jpeg_quality: 85u32 }
-    assert next_attempt(current, 4_000_000u64, policy) == Option.Some(Attempt {
+    assert next_attempt(current, 4_000_000u64, 1u64, 4000u32, policy) == Option.Some(Attempt {
         max_long_edge: 1241u32,
         jpeg_quality: 85u32,
     })
-    assert next_attempt(current, 4_000_000u64, Policy { target_bytes: 1_000u64 }) == Option.Some(Attempt {
+    assert next_attempt(current, 4_000_000u64, 1u64, 4000u32, Policy { target_bytes: 1_000u64 }) == Option.Some(Attempt {
         max_long_edge: 1080u32,
         jpeg_quality: 85u32,
     })
-
+    // With no resize last time, scaling starts from the largest source page instead of an oversized cap.
+    assert next_attempt(current, 2_000_000u64, 0u64, 1800u32, policy) == Option.Some(Attempt {
+        max_long_edge: 1234u32,
+        jpeg_quality: 85u32,
+    })
+    // A source already below the floor cannot shrink by edge, so quality steps down.
+    assert next_attempt(current, 4_000_000u64, 0u64, 720u32, policy) == Option.Some(Attempt {
+        max_long_edge: 2560u32,
+        jpeg_quality: 79u32,
+    })
     let at_floor = Attempt { max_long_edge: 1080u32, jpeg_quality: 85u32 }
-    assert next_attempt(at_floor, 4_000_000u64, policy) == Option.Some(Attempt {
+    assert next_attempt(at_floor, 4_000_000u64, 1u64, 4000u32, policy) == Option.Some(Attempt {
         max_long_edge: 1080u32,
         jpeg_quality: 79u32,
     })
     let near_quality_floor = Attempt { max_long_edge: 1080u32, jpeg_quality: 42u32 }
-    assert next_attempt(near_quality_floor, 4_000_000u64, policy) == Option.Some(Attempt {
+    assert next_attempt(near_quality_floor, 4_000_000u64, 0u64, 4000u32, policy) == Option.Some(Attempt {
         max_long_edge: 1080u32,
         jpeg_quality: 40u32,
     })
 
     let at_both_floors = Attempt { max_long_edge: 1080u32, jpeg_quality: 40u32 }
-    assert next_attempt(at_both_floors, 4_000_000u64, policy) == Option.None
-    assert next_attempt(current, 4_000_000u64, Policy { target_bytes: 0u64 }) == Option.None
-    assert next_attempt(current, 500_000u64, policy) == Option.None
+    assert next_attempt(at_both_floors, 4_000_000u64, 1u64, 4000u32, policy) == Option.None
+    assert next_attempt(current, 4_000_000u64, 1u64, 4000u32, Policy { target_bytes: 0u64 }) == Option.None
+    assert next_attempt(current, 500_000u64, 1u64, 4000u32, policy) == Option.None
 }
 
 test "Policy normalization clamps adaptive fields" {

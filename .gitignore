@@ -11,6 +11,7 @@ prototypes/
 # Blood build products and compiler store
 Blood/CbzShrink/.blood/
 Blood/build/
+Web/cbz_shrink.wasm
 
 # Xcode
 xcuserdata/

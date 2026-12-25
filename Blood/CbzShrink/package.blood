@@ -5,5 +5,5 @@ Package {
         Dep { name: "image", source: .Blood },
         Dep { name: "zip", source: .Blood },
     ]
-    ffi: Ffi { symbols: ["recto_cbz_shrink"] }
+    ffi: Ffi { symbols: ["recto_cbz_shrink", "recto_cbz_shrink_bytes"] }
 }
