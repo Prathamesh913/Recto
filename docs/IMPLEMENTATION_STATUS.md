@@ -1,6 +1,6 @@
 # Recto implementation status
 
-Verified on 2026-12-24 on the Linux build host with Swift 6.4.4, xtool, and the
+Verified on 2026-12-25 on the Linux build host with Swift 6.4.4, xtool, and the
 Darwin iPhoneOS 27.1 SDK.
 
 | PRD slice | Scope | Status | Verification |
@@ -20,9 +20,24 @@ uses the FlareStore/AltStore route instead:
 
 - Toolchain upgraded to xtool 1.26.0 with slim SDK `epoch=4,darwinTools=1.1.0,oam=1.4.1`.
 - `xtool dev build -c release --ipa` passed with zero warnings and produced a
-  36.33 MB unsigned `Recto.ipa` (version 1.0.30, build 31).
-- Published **v1.0.30 (31)** to `Prathamesh913/Recto` — **Comics, Manga &
-  Manhwa + Library Polish**:
+  36.36 MB unsigned `Recto.ipa` (version 1.0.31, build 32).
+- Published **v1.0.31 (32)** to `Prathamesh913/Recto` — **Interactive Page
+  Curl**:
+  - Paginated page turns now follow the finger: `UIPageViewController`'s native
+    page-curl pan gesture is attached to the Readium navigator so dragging
+    curls the sheet interactively, releasing past the commit point completes
+    the turn, and letting go early lays the page back down.
+  - Taps and volume buttons keep the programmatic native curl; Reduce Motion
+    keeps the non-animated swipe fallback; page-edge guards prevent curling
+    past the first or last page; manga/manhwa RTL progression is preserved.
+  - Readium page movement and destination snapshots update underneath the
+    turning sheet so completion and cancellation land seam-free.
+  - `RectoCore` (89) and `RectoData` (11) tests pass; debug and release builds
+    zero warnings.
+  - Release SHA-256: `83d84ba35a308fc949df1ec840fac04a3b8e965fd676d2d72d58034584be38d6`;
+    FlareStore feed size and digest verified against the release asset.
+- Previous release: **v1.0.30 (31)**, 36.33 MB, Comics, Manga & Manhwa +
+  Library Polish:
   - Added DRM-free CBZ comic, manga and manhwa import alongside EPUBs from
     Files, Open In, share sheets and folders. Readium renders page images as
     fixed-layout publications; `ComicInfo.xml` supplies title, series, writer,
