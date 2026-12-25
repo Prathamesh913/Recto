@@ -23,6 +23,16 @@
       },
       "versions": [
         {
+          "version": "1.0.34",
+          "buildVersion": "35",
+          "date": "2026-12-25",
+          "localizedDescription": "Recto 1.0.34 (35) — Book Size in Details. The Folio Details tab now shows each book's stored Size alongside Format, Rating and Completed, so you can check how much space a shrunk CBZ comic (or an EPUB) takes on device; entries without an attached file show —. Blood 7, Core 90 and Data 11 tests pass.",
+          "downloadURL": "https://github.com/Prathamesh913/Recto/releases/download/v1.0.34-b35/Recto.ipa",
+          "size": 39700983,
+          "sha256": "4b44156f7e5783164ab4d6c5cc5fc8c1b5f2e5f70cc8935e42e024c5ca8cfa1d",
+          "minOSVersion": "17.0"
+        },
+        {
           "version": "1.0.33",
           "buildVersion": "34",
           "date": "2026-12-25",
