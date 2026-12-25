@@ -188,8 +188,12 @@ struct LibraryJacketModel {
         if readingSeconds > 0 {
             rows.append(("Time read", ReadingDurationFormatter.compact(readingSeconds)))
         }
+        let size = book.fileSizeBytes > 0
+            ? RectoFormatting.byteCount(Int64(book.fileSizeBytes))
+            : "—"
         rows.append(contentsOf: [
             ("Format", book.format.label),
+            ("Size", size),
             ("Rating", book.rating.map { "\($0)/5" } ?? "—"),
             ("Completed", book.dateRead.flatMap { $0.isEmpty ? nil : $0 } ?? "—"),
         ])
