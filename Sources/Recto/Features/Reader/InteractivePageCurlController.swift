@@ -240,12 +240,9 @@ final class InteractivePageCurlController: NSObject, UIGestureRecognizerDelegate
                 // Ensure the move has fully settled before restoring.
                 let moved = await moveTask.value
                 guard self.turn === newTurn else { return }
-                if moved {
-                    newTurn.moved = true
-                    self.failTurn(newTurn)
-                } else {
-                    self.failTurn(newTurn)
-                }
+                newTurn.moved = newTurn.moved || moved
+                newTurn.moveSettled = true
+                self.failTurn(newTurn)
                 return
             }
 
@@ -363,6 +360,7 @@ final class InteractivePageCurlController: NSObject, UIGestureRecognizerDelegate
                 guard let self, let turn else { return }
                 _ = await turn.moveTask?.value
                 guard self.turn === turn else { return }
+                turn.moveSettled = true
                 _ = await self.movePage(!turn.forward)
                 try? await Task.sleep(nanoseconds: 30_000_000)
                 guard self.turn === turn else { return }

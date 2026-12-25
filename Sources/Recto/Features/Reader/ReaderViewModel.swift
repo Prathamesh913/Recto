@@ -246,8 +246,8 @@ final class ReaderViewModel {
         interactive.isRTL = { [weak self] in
             self?.navigator?.presentation.readingProgression == ReadingProgression.rtl
         }
-        interactive.movePage = { [weak self] forward in
-            guard let self, let navigator = self.navigator else { return false }
+        interactive.movePage = { [weak navigator] forward in
+            guard let navigator else { return false }
             let options = NavigatorGoOptions(animated: false)
             return forward
                 ? await navigator.goForward(options: options)
