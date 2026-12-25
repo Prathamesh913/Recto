@@ -16,12 +16,22 @@
       "iconURL": "https://raw.githubusercontent.com/Prathamesh913/Recto/main/icon.png",
       "tintColor": "BC432B",
       "category": "productivity",
-      "size": 38091503,
+      "size": 38126303,
       "appPermissions": {
         "entitlements": [],
         "privacy": {}
       },
       "versions": [
+        {
+          "version": "1.0.31",
+          "buildVersion": "32",
+          "date": "2026-12-25",
+          "localizedDescription": "Recto 1.0.31 (32) — Interactive Page Curl. Paginated page turns now follow your finger: drag a page and the native Apple Books-style curl bends with your touch, releasing past the commit point finishes the turn while letting go early lays the page back down. Taps, volume buttons, the non-animated Reduce Motion fallback, manga/manhwa right-to-left progression, page-edge guards and CBZ comic reading are preserved. Core 89 and Data 11 tests pass.",
+          "downloadURL": "https://github.com/Prathamesh913/Recto/releases/download/v1.0.31-b32/Recto.ipa",
+          "size": 38126303,
+          "sha256": "83d84ba35a308fc949df1ec840fac04a3b8e965fd676d2d72d58034584be38d6",
+          "minOSVersion": "17.0"
+        },
         {
           "version": "1.0.30",
           "buildVersion": "31",
