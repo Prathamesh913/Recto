@@ -20,10 +20,31 @@ uses the FlareStore/AltStore route instead:
 
 - Toolchain upgraded to xtool 1.26.0 with slim SDK `epoch=4,darwinTools=1.1.0,oam=1.4.1`.
 - `xtool dev build -c release --ipa` passed with zero warnings and produced a
-  37.86 MB unsigned `Recto.ipa` (version 1.0.34, build 35).
-- Published **v1.0.34 (35)** to `Prathamesh913/Recto` — **Book Size in
-  Details**:
-  - The Folio **Details** tab now shows each book's stored **Size** alongside
+  37.84 MB unsigned `Recto.ipa` (version 1.0.35, build 36).
+- Published **v1.0.35 (36)** to `Prathamesh913/Recto` — **Smarter Comic
+  Compression**:
+  - CBZ shrinking now targets a **15 MB** byte budget instead of a fixed
+    encode. It starts at JPEG quality 85 and 2560 px on the long edge, then
+    retries with a proportional edge reduction (square-root size scaling,
+    floored at 1080 px) and finally quality steps of 6 (floored at 40), up to
+    7 attempts. The best attempt that fits the budget wins; if none fits, the
+    smallest attempt smaller than the original is stored, and otherwise the
+    original is kept.
+  - PNG pages are converted to JPEG (flattened onto white) and renamed from
+    `.png` to `.jpg` (skipped on case-insensitive path collisions), which makes
+    PNG-based CBZs compressible too. `ComicInfo.xml`, page order and all
+    non-image entries are preserved byte-for-byte.
+  - Adaptive attempts reuse prepared entries (deflated pages are inflated once;
+    stored pages are read in place) to keep import memory bounded.
+  - Host measurements with the Blood C entry point: 61.4 MB CBZ → 14.38 MB,
+    83.8 MB → 14.17 MB, 155.0 MB → 12.05 MB (all JPEG, 22–30 pages); a
+    14.94 MB 12-page PNG CBZ → 8.96 MB; a 6.92 MB fixture stayed at 4.76 MB.
+  - `Blood` (12), `RectoCore` (90) and `RectoData` (11) tests pass; debug and
+    release builds zero warnings.
+  - Release SHA-256: `9fc2db9af539abe61569942e4924111cc6c60f978ddb4ceb0d5036092cd2601b`;
+    FlareStore feed size and digest verified against the release asset.
+- Previous release: **v1.0.34 (35)**, 37.86 MB, Book Size in Details:
+  - The Folio **Details** tab shows each book's stored **Size** alongside
     Format, Rating and Completed, using the stored `Book.fileSizeBytes` value
     (the shrunk CBZ size for comics imported with shrinking, or the original
     size otherwise), formatted with `RectoFormatting.byteCount`. Entries
