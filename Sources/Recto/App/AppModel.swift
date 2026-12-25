@@ -206,7 +206,10 @@ final class AppModel {
             importing = false
             importStatus = nil
         }
-        let service = ImportService(container: container)
+        let service = ImportService(
+            container: container,
+            shrinkComicsOnImport: defaults.shrinkComicsOnImport
+        )
         let outcome = await service.importURLs(
             urls,
             onProgress: { [weak self] status in
@@ -435,7 +438,10 @@ final class AppModel {
             importing = false
             importStatus = nil
         }
-        let outcome = await ImportService(container: container).importURLs(
+        let outcome = await ImportService(
+            container: container,
+            shrinkComicsOnImport: defaults.shrinkComicsOnImport
+        ).importURLs(
             [url],
             onProgress: { [weak self] status in
                 self?.importStatus = status

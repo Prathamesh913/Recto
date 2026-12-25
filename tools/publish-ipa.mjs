@@ -182,6 +182,7 @@ function main() {
 
   if (!opts.skipBuild) {
     console.log(`Building unsigned release IPA for Recto ${version} (${buildVersion})...`);
+    run('make', ['blood-ios'], ROOT);
     run('xtool', ['dev', 'build', '-c', 'release', '--ipa']);
   }
 

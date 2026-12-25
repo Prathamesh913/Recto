@@ -529,6 +529,15 @@ struct SettingsView: View {
 
     private var storageSection: some View {
         settingsSection("Library & Storage") {
+            toggleRow(
+                icon: "rectangle.compress.vertical",
+                title: "Shrink Comics on Import",
+                subtitle: "Re-encodes CBZ pages at high quality to save space. The original file is never modified.",
+                isOn: Binding(
+                    get: { appModel.defaults.shrinkComicsOnImport },
+                    set: { value in appModel.updateDefaults { $0.shrinkComicsOnImport = value } }
+                )
+            )
             statRow(icon: "books.vertical", label: "Books in library", value: "\(bookCount)")
             statRow(icon: "highlighter", label: "Highlights & notes", value: "\(annotationCount)")
             statRow(icon: "internaldrive", label: "Book storage used", value: RectoFormatting.byteCount(storageBytes))

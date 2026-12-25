@@ -219,6 +219,30 @@ struct TypographyTests {
         let decoded = try JSONDecoder().decode(ReadingDefaults.self, from: legacyData)
         #expect(decoded.einkGrayscaleEnabled)
     }
+
+    @Test("Comics shrink on import by default and the preference round-trips")
+    func shrinkComicsDefaults() throws {
+        #expect(ReadingDefaults.standard.shrinkComicsOnImport)
+        #expect(ComicShrinkPolicy.maxLongEdge == 2560)
+        #expect(ComicShrinkPolicy.jpegQuality == 85)
+
+        let suite = "recto.tests.shrink.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let store = ReadingDefaultsStore(defaults: defaults)
+        var updated = ReadingDefaults.standard
+        updated.shrinkComicsOnImport = false
+        store.current = updated
+        #expect(store.current.shrinkComicsOnImport == false)
+
+        // Simulate a payload written before the setting existed.
+        let encoded = try JSONEncoder().encode(ReadingDefaults.standard)
+        var object = try #require(JSONSerialization.jsonObject(with: encoded) as? [String: Any])
+        object.removeValue(forKey: "shrink_comics_on_import")
+        let legacyData = try JSONSerialization.data(withJSONObject: object)
+        let decoded = try JSONDecoder().decode(ReadingDefaults.self, from: legacyData)
+        #expect(decoded.shrinkComicsOnImport)
+    }
 }
 
 @Suite("Sorting and progress rules")

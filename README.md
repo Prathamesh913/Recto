@@ -8,7 +8,7 @@ No account. No storefront. No ads. No tracking.
 
 ## What you can do
 
-- **Build your own shelf.** Import several EPUB or CBZ files at once from Files, Safari, AirDrop, Mail or other apps. Recto pulls in covers and book details, catches duplicates, and helps you organize with collections, tags, ratings and search. Tap the dice in the Library top bar to roll through your library and land on an Up next pick.
+- **Build your own shelf.** Import several EPUB or CBZ files at once from Files, Safari, AirDrop, Mail or other apps. CBZ comics are shrunk on import by default: pages are re-encoded at high quality, pages over 2560 px on the long edge are scaled down, and ComicInfo.xml and page order are preserved. You can turn this off in Settings → Library & Storage. Recto pulls in covers and book details, catches duplicates, and helps you organize with collections, tags, ratings and search. Tap the dice in the Library top bar to roll through your library and land on an Up next pick.
 - **Read without clutter.** A clean reading page for EPUB books and CBZ comics, manga and manhwa, with an optional footer, tap zones, an interactive Apple Books-style page curl that follows your finger for paginated turns, a chapter-aware progress bar, table of contents, in-book search, footnotes, bookmarks, and a Back button for when you jump around. Manga and manhwa CBZ files with ComicInfo.xml right-to-left metadata turn in the right direction.
 - **Make the page yours.** Pick from four reading themes or a pure white and black E-Ink theme. Adjust the font, size, spacing, margins, alignment and reading flow. Choose publisher styles, a balanced default, or strict plain text. Each book can keep its own settings. You can also choose from three app icons and four app themes: Terracotta, Lime, Signal and Orbital.
 - **Highlight and annotate.** Four ink colors, underlines, notes, and a searchable Notes view across your library. Tap a highlight or note to jump straight to that passage. Export everything to Markdown, JSON or CSV with no limits.
@@ -69,4 +69,4 @@ make run
 
 ## Credits
 
-Built with the Readium Swift Toolkit. The bundled fonts Literata, Inter and Atkinson Hyperlegible Next are under the SIL Open Font License 1.1; license files are in `Assets/Fonts/Licenses/`. The sample book, *Alice's Adventures in Wonderland*, comes from Project Gutenberg and is public domain in the USA.
+Built with the Readium Swift Toolkit. CBZ size reduction is implemented in Blood (`Blood/CbzShrink`) and linked into the app as a static library. The bundled fonts Literata, Inter and Atkinson Hyperlegible Next are under the SIL Open Font License 1.1; license files are in `Assets/Fonts/Licenses/`. The sample book, *Alice's Adventures in Wonderland*, comes from Project Gutenberg and is public domain in the USA.

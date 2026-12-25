@@ -1,0 +1,176 @@
+namespace cbz_shrink
+
+priv fn pattern_image(w: u32, h: u32) -> image.Image {
+    let pixels: Vec<u8> = Vec.with_capacity_u8(w.to_u64() * h.to_u64() * 4u64)
+    for y in 0..h {
+        for x in 0..w {
+            let noise = (x * 37u32 + y * 17u32 + ((x * y) % 251u32)) % 256u32
+            pixels.push((noise ^ (x % 256u32)).to_u8())
+            pixels.push(((x * 5u32 + y * 29u32) % 256u32).to_u8())
+            pixels.push(((noise + y) % 256u32).to_u8())
+            pixels.push(255u8)
+        }
+    }
+    image.Image { w, h, pixels }
+}
+
+priv fn page_jpeg(w: u32, h: u32, quality: u32) -> Vec<u8> fails { image.Error } {
+    image.jpeg_encode_420(pattern_image(w, h), quality)?
+}
+
+priv fn page_png(w: u32, h: u32) -> Vec<u8> fails { image.Error } {
+    image.png_encode(pattern_image(w, h))?
+}
+
+test "shrinks JPEG and PNG pages, keeps ComicInfo and entry order" {
+    let page1 = page_jpeg(640, 960, 95)?
+    let page2 = page_png(640, 960)?
+    let comicinfo = "<ComicInfo><Title>Test</Title><Manga>YesAndRightToLeft</Manga></ComicInfo>"
+    let notes = "read me"
+    let source = zip.Archive.new()
+    source.put("001.jpg", page1.view_of(), zip.Method.Stored)?
+    source.put("ComicInfo.xml", std.bytes.of_str(comicinfo).view_of(), zip.Method.Deflated)?
+    source.put("002.png", page2.view_of(), zip.Method.Stored)?
+    source.put("notes.txt", std.bytes.of_str(notes).view_of(), zip.Method.Deflated)?
+    let raw = zip.Archive.to_bytes(source)
+
+    let output = shrink_archive(raw.view_of(), Policy { max_long_edge: 480u32, jpeg_quality: 70u32 })?
+    assert !output.stats.kept_original
+    assert output.stats.pages_reencoded == 2u64
+    assert output.stats.pages_resized == 2u64
+    assert output.bytes.len() < raw.len()
+    assert output.stats.output_bytes == output.bytes.len()
+
+    let shrunk = zip.Archive.from_bytes(output.bytes.view_of())?
+    let entries = zip.Archive.entries(shrunk)
+    assert entries.len() == 4u64
+    assert entries[0].path == "001.jpg"
+    assert entries[1].path == "ComicInfo.xml"
+    assert entries[2].path == "002.png"
+    assert entries[3].path == "notes.txt"
+
+    let opts = zip.Options.default()
+    let kept_xml = zip.Archive.bytes_at(shrunk, 1u64, opts)?
+    assert std.bytes.eq(kept_xml.view_of(), std.bytes.of_str(comicinfo).view_of())
+    let kept_notes = zip.Archive.bytes_at(shrunk, 3u64, opts)?
+    assert std.bytes.eq(kept_notes.view_of(), std.bytes.of_str(notes).view_of())
+
+    let jpg = zip.Archive.bytes_at(shrunk, 0u64, opts)?
+    let jpg_header = image.inspect(jpg.view_of(), image.Caps.default())?
+    assert jpg_header.format == image.Format.Jpeg
+    assert jpg_header.w == 320u32 && jpg_header.h == 480u32
+
+    let png = zip.Archive.bytes_at(shrunk, 2u64, opts)?
+    let png_header = image.inspect(png.view_of(), image.Caps.default())?
+    assert png_header.format == image.Format.Png
+    assert png_header.w == 320u32 && png_header.h == 480u32
+}
+
+test "keeps the original when no page gets smaller" {
+    let page = page_jpeg(16, 24, 10)?
+    let source = zip.Archive.new()
+    source.put("001.jpg", page.view_of(), zip.Method.Stored)?
+    let raw = zip.Archive.to_bytes(source)
+
+    let output = shrink_archive(raw.view_of(), Policy { max_long_edge: 4096u32, jpeg_quality: 100u32 })?
+    assert output.stats.kept_original
+    assert output.stats.pages_reencoded == 0u64
+    assert output.bytes.len() == raw.len()
+    assert std.bytes.eq(output.bytes.view_of(), raw.view_of())
+}
+
+test "keeps undecodable and non-page entries unchanged while shrinking valid pages" {
+    let page = page_jpeg(640, 960, 95)?
+    let broken = "this is not a jpeg"
+    let source = zip.Archive.new()
+    source.put("broken.jpg", std.bytes.of_str(broken).view_of(), zip.Method.Deflated)?
+    source.put("001.jpg", page.view_of(), zip.Method.Stored)?
+    let raw = zip.Archive.to_bytes(source)
+
+    let output = shrink_archive(raw.view_of(), Policy { max_long_edge: 480u32, jpeg_quality: 70u32 })?
+    assert !output.stats.kept_original
+    assert output.stats.pages_reencoded == 1u64
+
+    let shrunk = zip.Archive.from_bytes(output.bytes.view_of())?
+    let opts = zip.Options.default()
+    let broken_bytes = zip.Archive.bytes_at(shrunk, 0u64, opts)?
+    assert std.bytes.eq(broken_bytes.view_of(), std.bytes.of_str(broken).view_of())
+    let page_bytes = zip.Archive.bytes_at(shrunk, 1u64, opts)?
+    let header = image.inspect(page_bytes.view_of(), image.Caps.default())?
+    assert header.w == 320u32 && header.h == 480u32
+}
+
+test "shrinking is deterministic" {
+    let page = page_jpeg(640, 960, 95)?
+    let source = zip.Archive.new()
+    source.put("001.jpg", page.view_of(), zip.Method.Stored)?
+    let raw = zip.Archive.to_bytes(source)
+    let policy = Policy { max_long_edge: 480u32, jpeg_quality: 70u32 }
+    let first = shrink_archive(raw.view_of(), policy)?
+    let second = shrink_archive(raw.view_of(), policy)?
+    assert first.stats.kept_original == second.stats.kept_original
+    assert std.bytes.eq(first.bytes.view_of(), second.bytes.view_of())
+}
+
+test "zero max_long_edge keeps dimensions but still re-encodes" {
+    let page = page_jpeg(640, 960, 95)?
+    let source = zip.Archive.new()
+    source.put("001.jpg", page.view_of(), zip.Method.Stored)?
+    let raw = zip.Archive.to_bytes(source)
+    let output = shrink_archive(raw.view_of(), Policy { max_long_edge: 0u32, jpeg_quality: 70u32 })?
+    assert !output.stats.kept_original
+    assert output.stats.pages_resized == 0u64
+    let shrunk = zip.Archive.from_bytes(output.bytes.view_of())?
+    let bytes = zip.Archive.bytes_at(shrunk, 0u64, zip.Options.default())?
+    let header = image.inspect(bytes.view_of(), image.Caps.default())?
+    assert header.w == 640u32 && header.h == 960u32
+}
+
+test "shrink_file writes through the Fs service and reports statuses" {
+    provide { std.sys.MemFs } {
+        let page = page_jpeg(640, 960, 95)?
+        let source = zip.Archive.new()
+        source.put("001.jpg", page.view_of(), zip.Method.Stored)?
+        let raw = zip.Archive.to_bytes(source)
+
+        std.sys.Fs.write_atomic("/in.cbz", raw.view_of())?
+        let status = shrink_file("/in.cbz", "/out.cbz", Policy { max_long_edge: 480u32, jpeg_quality: 70u32 })
+        assert status == STATUS_SHRUNK
+        let stored = std.sys.Fs.read("/out.cbz")?
+        assert stored.len() < raw.len()
+
+        let missing = shrink_file("/missing.cbz", "/never.cbz", Policy {})
+        assert missing == STATUS_READ_FAILED
+
+        let garbage: Vec<u8> = b"not a zip"
+        std.sys.Fs.write_atomic("/bad.cbz", garbage.view_of())?
+        let bad = shrink_file("/bad.cbz", "/bad-out.cbz", Policy {})
+        assert bad == STATUS_ARCHIVE_FAILED
+    }
+}
+
+test "exported C entry point handles path bytes" {
+    provide { std.sys.SystemEnv, std.sys.SystemFs } {
+        let dir = std.test.TempDir.with_prefix("cbz-shrink")?
+        defer std.test.TempDir.close_quiet(move dir)
+        let in_path = std.test.TempDir.join(dir, "in.cbz")?
+        let out_path = std.test.TempDir.join(dir, "out.cbz")?
+
+        let page = page_jpeg(640, 960, 95)?
+        let source = zip.Archive.new()
+        source.put("001.jpg", page.view_of(), zip.Method.Stored)?
+        let raw = zip.Archive.to_bytes(source)
+        std.sys.Fs.write_atomic(in_path, raw.view_of())?
+
+        let src_bytes = std.bytes.of_str(in_path)
+        let dst_bytes = std.bytes.of_str(out_path)
+        let status = recto_cbz_shrink(src_bytes.view_of(), dst_bytes.view_of(), 480u32, 70u32)
+        assert status == STATUS_SHRUNK
+        let stored = std.sys.Fs.read(out_path)?
+        assert stored.len() < raw.len()
+
+        let empty: Vec<u8> = Vec.new<u8>()
+        let invalid = recto_cbz_shrink(empty.view_of(), dst_bytes.view_of(), 480u32, 70u32)
+        assert invalid == STATUS_INVALID_ARGUMENT
+    }
+}

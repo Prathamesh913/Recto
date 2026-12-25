@@ -70,6 +70,8 @@ public struct ReadingDefaults: Codable, Equatable, Sendable {
     public var imageFilter: ReaderImageFilter
     public var dailyReadingGoal: DailyReadingGoal
     public var appTheme: RectoAppTheme
+    /// Whether imported CBZ comics are shrunk before they are stored.
+    public var shrinkComicsOnImport: Bool
 
     public init(
         typography: ResolvedTypography = .default,
@@ -84,7 +86,8 @@ public struct ReadingDefaults: Codable, Equatable, Sendable {
         keepScreenAwake: Bool = false,
         imageFilter: ReaderImageFilter = .none,
         dailyReadingGoal: DailyReadingGoal = .off,
-        appTheme: RectoAppTheme = .terracotta
+        appTheme: RectoAppTheme = .terracotta,
+        shrinkComicsOnImport: Bool = true
     ) {
         self.typography = typography
         self.tapZoneMode = tapZoneMode
@@ -99,6 +102,7 @@ public struct ReadingDefaults: Codable, Equatable, Sendable {
         self.imageFilter = imageFilter
         self.dailyReadingGoal = dailyReadingGoal
         self.appTheme = appTheme
+        self.shrinkComicsOnImport = shrinkComicsOnImport
     }
 
     public static let standard = ReadingDefaults()
@@ -117,6 +121,7 @@ public struct ReadingDefaults: Codable, Equatable, Sendable {
         case imageFilter = "image_filter"
         case dailyReadingGoal = "daily_reading_goal"
         case appTheme = "app_theme"
+        case shrinkComicsOnImport = "shrink_comics_on_import"
     }
 
     public init(from decoder: Decoder) throws {
@@ -135,6 +140,7 @@ public struct ReadingDefaults: Codable, Equatable, Sendable {
         imageFilter = try container.decodeIfPresent(ReaderImageFilter.self, forKey: .imageFilter) ?? fallback.imageFilter
         dailyReadingGoal = try container.decodeIfPresent(DailyReadingGoal.self, forKey: .dailyReadingGoal) ?? fallback.dailyReadingGoal
         appTheme = try container.decodeIfPresent(RectoAppTheme.self, forKey: .appTheme) ?? fallback.appTheme
+        shrinkComicsOnImport = try container.decodeIfPresent(Bool.self, forKey: .shrinkComicsOnImport) ?? fallback.shrinkComicsOnImport
     }
 
     public func resolved(overrides: BookTypographyOverrides?) -> ResolvedTypography {

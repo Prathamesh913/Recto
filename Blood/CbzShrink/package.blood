@@ -1,0 +1,9 @@
+Package {
+    name: "cbz_shrink"
+    version: "0.1.0"
+    deps: [
+        Dep { name: "image", source: .Blood },
+        Dep { name: "zip", source: .Blood },
+    ]
+    ffi: Ffi { symbols: ["recto_cbz_shrink"] }
+}

@@ -51,9 +51,11 @@ enum ImportServiceError: Error {
 @MainActor
 final class ImportService {
     private let container: AppContainer
+    private let shrinkComicsOnImport: Bool
 
-    init(container: AppContainer) {
+    init(container: AppContainer, shrinkComicsOnImport: Bool = true) {
         self.container = container
+        self.shrinkComicsOnImport = shrinkComicsOnImport
     }
 
     func importURLs(
@@ -179,9 +181,17 @@ final class ImportService {
             ))
         }
         var tempConsumed = false
+        var workingURL = tempURL
+        var shrinkTempURL: URL?
         defer {
             if !tempConsumed {
+                container.fileStore.discardTemp(workingURL)
+            }
+            if tempURL != workingURL {
                 container.fileStore.discardTemp(tempURL)
+            }
+            if let shrinkTempURL, shrinkTempURL != workingURL {
+                container.fileStore.discardTemp(shrinkTempURL)
             }
         }
 
@@ -201,7 +211,36 @@ final class ImportService {
             ))
         }
 
-        let attributes = try? FileManager.default.attributesOfItem(atPath: tempURL.path)
+        // By default shrink CBZ comics before they are hashed and stored. The
+        // Blood shrinker re-encodes pages at high quality and keeps the
+        // original archive whenever it cannot make it smaller, so a failed or
+        // non-beneficial shrink never blocks the import.
+        if format == .cbz, shrinkComicsOnImport,
+           let candidateURL = try? container.fileStore.makeTempURL(fileExtension: format.fileExtension)
+        {
+            shrinkTempURL = candidateURL
+            let src = tempURL
+            let dst = candidateURL
+            let outcome = await Task.detached(priority: .userInitiated) {
+                ComicShrinkService.shrink(from: src, to: dst)
+            }.value
+            switch outcome {
+            case let .shrunk(originalBytes, shrunkBytes):
+                workingURL = candidateURL
+                container.fileStore.discardTemp(tempURL)
+                NSLog("[RectoImport] shrunk CBZ %lld -> %lld bytes", originalBytes, shrunkBytes)
+            case let .keptOriginal(bytes):
+                container.fileStore.discardTemp(candidateURL)
+                shrinkTempURL = nil
+                NSLog("[RectoImport] kept original CBZ (%lld bytes)", bytes)
+            case let .failed(status):
+                container.fileStore.discardTemp(candidateURL)
+                shrinkTempURL = nil
+                NSLog("[RectoImport] CBZ shrink skipped (status %d)", status)
+            }
+        }
+
+        let attributes = try? FileManager.default.attributesOfItem(atPath: workingURL.path)
         let fileSize = (attributes?[.size] as? NSNumber)?.intValue ?? 0
 
         // Storage check before parsing and committing.
@@ -218,7 +257,7 @@ final class ImportService {
         // Hash off the main actor.
         let hashes: ContentHashResult
         do {
-            let url = tempURL
+            let url = workingURL
             hashes = try await Task.detached(priority: .userInitiated) {
                 try ContentHasher.hash(fileAt: url)
             }.value
@@ -241,9 +280,9 @@ final class ImportService {
         do {
             switch format {
             case .epub:
-                try await inspectEPUBForDRM(at: tempURL)
+                try await inspectEPUBForDRM(at: workingURL)
             case .cbz:
-                try await inspectComicArchive(at: tempURL)
+                try await inspectComicArchive(at: workingURL)
             }
         } catch ImportServiceError.drmProtected {
             return .failure(ImportIssue(
@@ -267,7 +306,7 @@ final class ImportService {
 
         NSLog("[RectoImport] archive inspection passed")
         // Parse with Readium.
-        let opened = await container.readium.openPublication(at: tempURL)
+        let opened = await container.readium.openPublication(at: workingURL)
 
         let publication: Publication
         switch opened {
@@ -340,7 +379,7 @@ final class ImportService {
         let relativePath: String
         do {
             relativePath = try container.fileStore.commitBook(
-                from: tempURL,
+                from: workingURL,
                 hash: hashes.partialMD5,
                 format: format
             )

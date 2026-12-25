@@ -7,7 +7,10 @@
 // `Packages/RectoCore` (foundation only, tested on Linux) and
 // `Packages/RectoData` (GRDB/SQLite persistence, also tested on Linux).
 // SwiftUI, UIKit and Readium live only in the app target.
+import Foundation
 import PackageDescription
+
+let packageRoot = URL(fileURLWithPath: #filePath).deletingLastPathComponent().path
 
 let package = Package(
     name: "Recto",
@@ -25,6 +28,18 @@ let package = Package(
     ],
     targets: [
         .target(
+            name: "CRectoCbzShrink",
+            path: "Sources/CRectoCbzShrink",
+            publicHeadersPath: "include",
+            linkerSettings: [
+                // Built from Blood/CbzShrink by `make blood-ios`.
+                .unsafeFlags([
+                    "-L", "\(packageRoot)/Blood/build/ios",
+                    "-lcbz_shrink",
+                ]),
+            ]
+        ),
+        .target(
             name: "Recto",
             dependencies: [
                 .product(name: "RectoCore", package: "RectoCore"),
@@ -33,6 +48,7 @@ let package = Package(
                 .product(name: "ReadiumStreamer", package: "swift-toolkit"),
                 .product(name: "ReadiumNavigator", package: "swift-toolkit"),
                 .product(name: "ReadiumZIPFoundation", package: "ZIPFoundation"),
+                "CRectoCbzShrink",
             ],
             linkerSettings: [
                 .unsafeFlags([

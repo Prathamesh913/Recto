@@ -8,6 +8,10 @@ DerivedData/
 .revyl/
 prototypes/
 
+# Blood build products and compiler store
+Blood/CbzShrink/.blood/
+Blood/build/
+
 # Xcode
 xcuserdata/
 *.xcuserstate
