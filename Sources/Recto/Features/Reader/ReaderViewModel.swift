@@ -217,6 +217,7 @@ final class ReaderViewModel {
 
     private func setupNavigator(_ navigator: EPUBNavigatorViewController) {
         navigator.delegate = self
+        pageCurlController?.teardown()
         pageCurlController = nil
         pageTurnSwipeController?.uninstall()
 
@@ -235,9 +236,35 @@ final class ReaderViewModel {
             self?.handleDecorationActivated(event)
         }
 
+        let curlController = PageCurlTransitionController(host: navigator)
+        curlController.canBeginTurn = { [weak self] forward in
+            self?.canCurlTurnPage(forward: forward) ?? false
+        }
+        curlController.isRTL = { [weak self] in
+            self?.navigator?.presentation.readingProgression == ReadingProgression.rtl
+        }
+        curlController.movePage = { [weak self] forward in
+            guard let self, let navigator = self.navigator else { return false }
+            let options = NavigatorGoOptions(animated: false)
+            return forward
+                ? await navigator.goForward(options: options)
+                : await navigator.goBackward(options: options)
+        }
+        curlController.backgroundColor = { [weak self] in
+            guard let self else { return .systemBackground }
+            return UIColor(hex: self.themeSpec.backgroundHex)
+        }
+        curlController.onTurnFinished = { [weak self] in
+            self?.configurePageTurnScrollViews()
+        }
+        pageCurlController = curlController
+
+        // Reduce Motion skips the interactive curl; keep the simple swipe
+        // recognizer as the non-animated fallback.
         let swipeController = PageTurnSwipeController()
         swipeController.shouldBegin = { [weak self] in
-            self?.canSwipeTurnPage() ?? false
+            guard let self, UIAccessibility.isReduceMotionEnabled else { return false }
+            return self.canSwipeTurnPage()
         }
         swipeController.onSwipe = { [weak self] movedLeft in
             guard let self else { return }
@@ -651,16 +678,32 @@ final class ReaderViewModel {
             && loadError == nil
             && !isLoading
             && navigator?.view.window != nil
+            && pageCurlController?.isBusy != true
+    }
+
+    private func canCurlTurnPage(forward: Bool) -> Bool {
+        guard canSwipeTurnPage(),
+              !UIAccessibility.isReduceMotionEnabled,
+              pageTurnTask == nil,
+              pageCurlController?.isBusy != true
+        else { return false }
+        // Do not start a curl past the first or last page; Readium has no
+        // destination to show underneath the turning sheet.
+        if forward {
+            return bookPosition < bookPositionCount
+        }
+        return bookPosition > 1
     }
 
     private func configurePageTurnScrollViews() {
-        guard resolved.flowMode != .scroll, let view = navigator?.view else { return }
+        guard let view = navigator?.view else { return }
         pageTurnSwipeController?.configureScrollViews(in: view)
+        pageCurlController?.configureScrollViews(in: view)
     }
 
     private func requestPageTurn(forward: Bool) {
         guard let navigator else { return }
-        guard pageTurnTask == nil else { return }
+        guard pageTurnTask == nil, pageCurlController?.isBusy != true else { return }
         pageTurnTask = Task { @MainActor [weak self] in
             await self?.performPageTurn(forward: forward, navigator: navigator)
             self?.pageTurnTask = nil
@@ -690,8 +733,15 @@ final class ReaderViewModel {
             return
         }
 
-        let curl = pageCurlController ?? PageCurlTransitionController(host: navigator)
-        pageCurlController = curl
+        guard let curl = pageCurlController else {
+            let options = NavigatorGoOptions(animated: true)
+            if forward {
+                _ = await navigator.goForward(options: options)
+            } else {
+                _ = await navigator.goBackward(options: options)
+            }
+            return
+        }
         guard let hostView = navigator.view else { return }
         guard let oldSnapshot = curl.snapshotCurrentPage() else {
             let options = NavigatorGoOptions(animated: true)
