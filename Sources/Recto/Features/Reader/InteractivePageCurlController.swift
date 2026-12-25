@@ -3,10 +3,14 @@ import QuartzCore
 import UIKit
 
 /// Drives an interactive page curl under the finger using Core Image's page
-/// curl renderer over two page stills. The current page stays frozen while
-/// Readium moves to the destination underneath; once the destination still is
-/// ready, each drag update renders the curl at the finger's progress. Releasing
-/// finishes the turn or lays the page back down and restores Readium.
+/// curl renderer over two page stills.
+///
+/// The outgoing still and its overlay live in a sibling of the Readium view,
+/// so the navigator can move to the destination page underneath without ever
+/// being exposed. As soon as the pagination scroll view adopts the new page,
+/// the destination still is captured and every drag update renders a curl
+/// frame directly from the finger's travel. Releasing either finishes the
+/// turn or lays the page back down and restores Readium.
 @MainActor
 final class InteractivePageCurlController: NSObject, UIGestureRecognizerDelegate {
     weak var host: UIViewController?
@@ -21,18 +25,25 @@ final class InteractivePageCurlController: NSObject, UIGestureRecognizerDelegate
     private let pan = UIPanGestureRecognizer()
     private weak var hostView: UIView?
     private var turn: Turn?
+    /// Maximum capture scale. Two times keeps the turning page crisp while
+    /// halving the pixel work of capturing and rendering compared with a 3x
+    /// display.
+    private static let maxCaptureScale: CGFloat = 2.0
 
     private final class Turn {
         let id = UUID()
         let forward: Bool
         let visualForward: Bool
         let hostView: UIView
+        let overlay: UIView
         let outgoing: CGImage
         let freezeView: UIImageView
         var frames: PageCurlFrames?
         var curlView: PageCurlView?
+        var moveTask: Task<Bool, Never>?
         var prepareTask: Task<Void, Never>?
         var moved = false
+        var moveSettled = false
         var translationX: CGFloat = 0
         var velocityX: CGFloat = 0
         var progress: CGFloat = 0
@@ -47,6 +58,7 @@ final class InteractivePageCurlController: NSObject, UIGestureRecognizerDelegate
             forward: Bool,
             visualForward: Bool,
             hostView: UIView,
+            overlay: UIView,
             outgoing: CGImage,
             freezeView: UIImageView,
             completion: (() -> Void)?
@@ -54,6 +66,7 @@ final class InteractivePageCurlController: NSObject, UIGestureRecognizerDelegate
             self.forward = forward
             self.visualForward = visualForward
             self.hostView = hostView
+            self.overlay = overlay
             self.outgoing = outgoing
             self.freezeView = freezeView
             self.completion = completion
@@ -74,8 +87,8 @@ final class InteractivePageCurlController: NSObject, UIGestureRecognizerDelegate
     func teardown() {
         if let turn {
             turn.prepareTask?.cancel()
-            turn.freezeView.removeFromSuperview()
-            turn.curlView?.removeFromSuperview()
+            turn.moveTask?.cancel()
+            turn.overlay.removeFromSuperview()
         }
         turn = nil
         isBusy = false
@@ -93,8 +106,8 @@ final class InteractivePageCurlController: NSObject, UIGestureRecognizerDelegate
         guard gestureRecognizer === pan, !isBusy, let hostView = host?.view else { return false }
         let translation = pan.translation(in: hostView)
         let velocity = pan.velocity(in: hostView)
-        let horizontal = abs(translation.x) > abs(translation.y) * 1.15
-            || abs(velocity.x) > abs(velocity.y) * 1.15
+        let horizontal = abs(translation.x) > abs(translation.y) * 1.1
+            || abs(velocity.x) > abs(velocity.y) * 1.1
         guard horizontal else { return false }
         let movedLeft = abs(translation.x) > 1 ? translation.x < 0 : velocity.x < 0
         let forward = isRTL() ? !movedLeft : movedLeft
@@ -117,6 +130,8 @@ final class InteractivePageCurlController: NSObject, UIGestureRecognizerDelegate
 
     private func beginDrag(_ gesture: UIPanGestureRecognizer, hostView: UIView) {
         guard turn == nil else { return }
+        configureScrollViews(in: hostView)
+
         let translation = gesture.translation(in: hostView)
         let velocity = gesture.velocity(in: hostView)
         let movedLeft = abs(translation.x) > 1 ? translation.x < 0 : velocity.x < 0
@@ -125,19 +140,21 @@ final class InteractivePageCurlController: NSObject, UIGestureRecognizerDelegate
         guard let outgoing = capturePageImage(hostView, afterScreenUpdates: false) else { return }
 
         let background = backgroundColor()
+        let overlay = makeOverlay(for: hostView)
         let freeze = UIImageView(image: UIImage(cgImage: outgoing))
-        freeze.frame = hostView.bounds
+        freeze.frame = overlay.bounds
         freeze.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         freeze.backgroundColor = background
         freeze.contentMode = .scaleToFill
         freeze.isUserInteractionEnabled = false
         freeze.isAccessibilityElement = false
-        hostView.addSubview(freeze)
+        overlay.addSubview(freeze)
 
         let newTurn = Turn(
             forward: forward,
             visualForward: movedLeft,
             hostView: hostView,
+            overlay: overlay,
             outgoing: outgoing,
             freezeView: freeze,
             completion: onTurnFinished
@@ -154,24 +171,81 @@ final class InteractivePageCurlController: NSObject, UIGestureRecognizerDelegate
         startPreparing(newTurn)
     }
 
+    /// Places the curl overlay beside the Readium view, never inside it, so
+    /// capturing the navigator can never capture the curl itself and the
+    /// overlay never has to be hidden during a capture.
+    private func makeOverlay(for hostView: UIView) -> UIView {
+        let overlay = UIView()
+        overlay.backgroundColor = .clear
+        overlay.isUserInteractionEnabled = false
+        overlay.isAccessibilityElement = false
+        if let superview = hostView.superview {
+            overlay.frame = hostView.convert(hostView.bounds, to: superview)
+            overlay.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+            superview.insertSubview(overlay, aboveSubview: hostView)
+        } else {
+            overlay.frame = hostView.bounds
+            overlay.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+            hostView.addSubview(overlay)
+        }
+        return overlay
+    }
+
     private func startPreparing(_ newTurn: Turn) {
+        let hostView = newTurn.hostView
+        let paginationScrollView = paginationScrollView(in: hostView)
+
         newTurn.prepareTask = Task { @MainActor [weak self, weak newTurn] in
             guard let self, let newTurn else { return }
-            let moved = await self.movePage(newTurn.forward)
-            guard self.turn === newTurn else { return }
-            guard moved else {
-                self.failTurn(newTurn)
-                return
+
+            let offsetBeforeMove = paginationScrollView?.contentOffset
+            let moveTask = Task { @MainActor [weak self] in
+                guard let self else { return false }
+                return await self.movePage(newTurn.forward)
             }
-            newTurn.moved = true
-            // Let Readium draw the committed page underneath the still.
-            try? await Task.sleep(nanoseconds: 55_000_000)
+            newTurn.moveTask = moveTask
+
+            // Readium's non-animated page move updates its paging scroll view
+            // immediately, then sleeps 100 ms before returning. Watch the
+            // offset so the destination still can be captured a frame later
+            // instead of waiting out that delay.
+            var destinationShown = false
+            if let scrollView = paginationScrollView, let offsetBeforeMove {
+                for _ in 0..<30 {
+                    await Task.yield()
+                    if scrollView.contentOffset != offsetBeforeMove {
+                        destinationShown = true
+                        break
+                    }
+                    try? await Task.sleep(nanoseconds: 2_000_000)
+                    if self.turn !== newTurn { return }
+                }
+            }
+
+            if destinationShown {
+                // Let the destination page draw before capturing it.
+                try? await Task.sleep(nanoseconds: 8_000_000)
+            } else {
+                let moved = await moveTask.value
+                guard self.turn === newTurn else { return }
+                if !moved {
+                    self.failTurn(newTurn)
+                    return
+                }
+            }
             guard self.turn === newTurn else { return }
-            newTurn.freezeView.isHidden = true
-            let incoming = self.capturePageImage(newTurn.hostView, afterScreenUpdates: true)
-            newTurn.freezeView.isHidden = false
-            guard let incoming else {
-                self.failTurn(newTurn)
+            newTurn.moved = true
+
+            guard let incoming = self.capturePageImage(hostView, afterScreenUpdates: true) else {
+                // Ensure the move has fully settled before restoring.
+                let moved = await moveTask.value
+                guard self.turn === newTurn else { return }
+                if moved {
+                    newTurn.moved = true
+                    self.failTurn(newTurn)
+                } else {
+                    self.failTurn(newTurn)
+                }
                 return
             }
 
@@ -180,17 +254,29 @@ final class InteractivePageCurlController: NSObject, UIGestureRecognizerDelegate
                 incoming: incoming,
                 forward: newTurn.visualForward
             )
-            let curl = PageCurlView(frame: newTurn.hostView.bounds, frames: frames)
+            let curl = PageCurlView(frame: newTurn.overlay.bounds, frames: frames)
             curl.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-            newTurn.hostView.addSubview(curl)
-            newTurn.freezeView.removeFromSuperview()
+            newTurn.overlay.addSubview(curl)
             newTurn.frames = frames
             newTurn.curlView = curl
+            curl.show(newTurn.progress)
+            newTurn.freezeView.removeFromSuperview()
+
+            Task { @MainActor [weak self, weak newTurn] in
+                guard let self, let newTurn else { return }
+                let moved = await moveTask.value
+                guard self.turn === newTurn else { return }
+                newTurn.moved = newTurn.moved || moved
+                newTurn.moveSettled = true
+                if newTurn.released {
+                    self.finishTurn(newTurn)
+                } else if newTurn.finishing {
+                    self.cleanupIfReady(newTurn)
+                }
+            }
 
             if newTurn.released {
                 self.finishTurn(newTurn)
-            } else {
-                curl.show(newTurn.progress)
             }
         }
     }
@@ -236,11 +322,11 @@ final class InteractivePageCurlController: NSObject, UIGestureRecognizerDelegate
             return
         }
         let travelVelocity = turn.visualForward ? -turn.velocityX : turn.velocityX
-        let turns = !turn.cancelled && (turn.progress > 0.3 || travelVelocity > 450)
+        let turns = !turn.cancelled && (turn.progress > 0.25 || travelVelocity > 350)
 
         if turns {
             turn.restoreDone = true
-            turn.curlView?.finish(toward: 1, duration: 0.25) { [weak self, weak turn] in
+            turn.curlView?.finish(toward: 1, duration: 0.18) { [weak self, weak turn] in
                 Task { @MainActor in
                     guard let self, let turn else { return }
                     turn.animationDone = true
@@ -248,7 +334,7 @@ final class InteractivePageCurlController: NSObject, UIGestureRecognizerDelegate
                 }
             }
         } else {
-            turn.curlView?.finish(toward: 0, duration: 0.22) { [weak self, weak turn] in
+            turn.curlView?.finish(toward: 0, duration: 0.14) { [weak self, weak turn] in
                 Task { @MainActor in
                     guard let self, let turn else { return }
                     turn.animationDone = true
@@ -257,6 +343,8 @@ final class InteractivePageCurlController: NSObject, UIGestureRecognizerDelegate
             }
             Task { @MainActor [weak self, weak turn] in
                 guard let self, let turn else { return }
+                _ = await turn.moveTask?.value
+                guard self.turn === turn else { return }
                 _ = await self.movePage(!turn.forward)
                 try? await Task.sleep(nanoseconds: 30_000_000)
                 guard self.turn === turn else { return }
@@ -273,6 +361,8 @@ final class InteractivePageCurlController: NSObject, UIGestureRecognizerDelegate
         if turn.moved {
             Task { @MainActor [weak self, weak turn] in
                 guard let self, let turn else { return }
+                _ = await turn.moveTask?.value
+                guard self.turn === turn else { return }
                 _ = await self.movePage(!turn.forward)
                 try? await Task.sleep(nanoseconds: 30_000_000)
                 guard self.turn === turn else { return }
@@ -286,9 +376,10 @@ final class InteractivePageCurlController: NSObject, UIGestureRecognizerDelegate
     }
 
     private func cleanupIfReady(_ turn: Turn) {
-        guard self.turn === turn, turn.finishing, turn.animationDone, turn.restoreDone else { return }
-        turn.curlView?.removeFromSuperview()
-        turn.freezeView.removeFromSuperview()
+        guard self.turn === turn, turn.finishing, turn.animationDone, turn.restoreDone,
+              turn.moveSettled || !turn.moved
+        else { return }
+        turn.overlay.removeFromSuperview()
         turn.prepareTask?.cancel()
         let completion = turn.completion
         self.turn = nil
@@ -312,7 +403,8 @@ final class InteractivePageCurlController: NSObject, UIGestureRecognizerDelegate
         let bounds = view.bounds
         guard bounds.width > 0, bounds.height > 0 else { return nil }
         let format = UIGraphicsImageRendererFormat()
-        format.scale = max(view.window?.screen.scale ?? view.traitCollection.displayScale, 1)
+        let screenScale = view.window?.screen.scale ?? view.traitCollection.displayScale
+        format.scale = max(min(screenScale, Self.maxCaptureScale), 1)
         format.opaque = true
         let renderer = UIGraphicsImageRenderer(bounds: bounds, format: format)
         var drawn = false
@@ -323,6 +415,22 @@ final class InteractivePageCurlController: NSObject, UIGestureRecognizerDelegate
         }
         guard drawn, let cgImage = image.cgImage else { return nil }
         return cgImage
+    }
+
+    /// Finds Readium's paging scroll view (the one that holds one horizontally
+    /// paged spread per screen).
+    private func paginationScrollView(in view: UIView) -> UIScrollView? {
+        if let scrollView = view as? UIScrollView,
+           scrollView.isPagingEnabled,
+           scrollView.contentSize.width > scrollView.bounds.width {
+            return scrollView
+        }
+        for subview in view.subviews {
+            if let found = paginationScrollView(in: subview) {
+                return found
+            }
+        }
+        return nil
     }
 
     private func scrollViews(in view: UIView) -> [UIScrollView] {
@@ -337,34 +445,42 @@ final class InteractivePageCurlController: NSObject, UIGestureRecognizerDelegate
     }
 }
 
-/// Renders one Core Image page-curl frame from the outgoing and incoming
-/// page stills. A forward swipe peels the outgoing page off its right edge;
-/// a backward swipe lays the previous page back in from the left.
-struct PageCurlFrames {
+/// Renders Core Image page-curl frames from the outgoing and incoming page
+/// stills. Static image inputs and the filter are prepared once per turn; each
+/// drag update only changes `inputTime` and renders one frame. A forward swipe
+/// peels the outgoing page off its right edge; a backward swipe lays the
+/// previous page back in from the left.
+@MainActor
+final class PageCurlFrames {
     let outgoing: CGImage
     let incoming: CGImage
     let forward: Bool
 
-    private static let context = CIContext()
+    private static let context = CIContext(options: [.cacheIntermediates: true])
 
-    func image(at progress: CGFloat) -> CGImage? {
-        let progress = min(max(progress, 0), 1)
+    private let extent: CGRect
+    private let filter: CIFilter?
+
+    init(outgoing: CGImage, incoming: CGImage, forward: Bool) {
+        self.outgoing = outgoing
+        self.incoming = incoming
+        self.forward = forward
+
         let sheet = CIImage(cgImage: forward ? outgoing : incoming)
         let under = CIImage(cgImage: forward ? incoming : outgoing)
-        if progress <= 0 || progress >= 1 {
-            return progress <= 0 ? outgoing : incoming
-        }
-        let extent = sheet.extent
+        let sheetExtent = sheet.extent
+        extent = sheetExtent
+
         // The back of the sheet shows the page faded into the paper colour so
         // dark themes never turn over a bright white sheet.
         let paperColor = sheet
-            .cropped(to: CGRect(x: extent.minX, y: extent.minY, width: 1, height: 1))
+            .cropped(to: CGRect(x: sheetExtent.minX, y: sheetExtent.minY, width: 1, height: 1))
             .clampedToExtent()
-            .cropped(to: extent)
+            .cropped(to: sheetExtent)
         let paper = sheet.applyingFilter("CIDissolveTransition", parameters: [
             kCIInputTargetImageKey: paperColor,
             kCIInputTimeKey: 0.7,
-        ]).cropped(to: extent)
+        ]).cropped(to: sheetExtent)
 
         // CIPageCurlWithShadowTransition paints a bright glint on dark pages;
         // dark themes use the plain curl filter instead.
@@ -373,41 +489,55 @@ struct PageCurlFrames {
             paperColor,
             toBitmap: &pixel,
             rowBytes: 4,
-            bounds: CGRect(x: extent.minX, y: extent.minY, width: 1, height: 1),
+            bounds: CGRect(x: sheetExtent.minX, y: sheetExtent.minY, width: 1, height: 1),
             format: .RGBA8,
             colorSpace: CGColorSpaceCreateDeviceRGB()
         )
         let isDark = Int(pixel[0]) + Int(pixel[1]) + Int(pixel[2]) < 3 * 96
 
-        var parameters: [String: Any] = [
-            kCIInputImageKey: sheet,
-            kCIInputTargetImageKey: under,
-            "inputBacksideImage": paper,
-            "inputExtent": CIVector(cgRect: extent),
-            kCIInputTimeKey: forward ? progress : 1 - progress,
-            kCIInputAngleKey: CGFloat.pi,
-            kCIInputRadiusKey: extent.width / 8,
-        ]
-        if isDark {
-            parameters["inputShadingImage"] = CIImage(
-                color: CIColor(red: 0, green: 0, blue: 0, alpha: 0)
-            ).cropped(to: extent)
-        }
         let filterName = isDark ? "CIPageCurlTransition" : "CIPageCurlWithShadowTransition"
-        guard let output = CIFilter(name: filterName, parameters: parameters)?.outputImage else {
-            return nil
+        let filter = CIFilter(name: filterName)
+        filter?.setValue(sheet, forKey: kCIInputImageKey)
+        filter?.setValue(under, forKey: kCIInputTargetImageKey)
+        filter?.setValue(paper, forKey: "inputBacksideImage")
+        filter?.setValue(CIVector(cgRect: sheetExtent), forKey: kCIInputExtentKey)
+        filter?.setValue(forward ? 0 : 1, forKey: kCIInputTimeKey)
+        filter?.setValue(CGFloat.pi, forKey: kCIInputAngleKey)
+        filter?.setValue(Float(sheetExtent.width / 8), forKey: kCIInputRadiusKey)
+        if isDark {
+            let shading = CIImage(
+                color: CIColor(red: 0, green: 0, blue: 0, alpha: 0)
+            ).cropped(to: sheetExtent)
+            filter?.setValue(shading, forKey: "inputShadingImage")
         }
+        self.filter = filter
+    }
+
+    func image(at progress: CGFloat) -> CGImage? {
+        let clamped = min(max(progress, 0), 1)
+        if clamped <= 0 { return outgoing }
+        if clamped >= 1 { return incoming }
+        guard let filter else { return nil }
+        let time: Float = forward ? Float(clamped) : Float(1 - clamped)
+        filter.setValue(time, forKey: kCIInputTimeKey)
+        guard let output = filter.outputImage else { return nil }
         return Self.context.createCGImage(output, from: extent)
     }
 }
 
 /// Draws one page-curl frame and animates the remaining turn on release.
+/// Release animation uses ease-out so motion starts immediately and settles
+/// quickly; drag updates are direct, with no delay or easing.
 @MainActor
 final class PageCurlView: UIView {
     private let frames: PageCurlFrames
-    private var timer: Timer?
+    private var displayLink: CADisplayLink?
     private(set) var progress: CGFloat = 0
     private var completion: (() -> Void)?
+    private var animationStart: CFTimeInterval = 0
+    private var animationDuration: TimeInterval = 0
+    private var animationFrom: CGFloat = 0
+    private var animationTarget: CGFloat = 0
 
     init(frame: CGRect, frames: PageCurlFrames) {
         self.frames = frames
@@ -428,35 +558,43 @@ final class PageCurlView: UIView {
     }
 
     func finish(toward target: CGFloat = 1, duration: TimeInterval = 0.45, completion: (() -> Void)? = nil) {
-        timer?.invalidate()
+        displayLink?.invalidate()
+        displayLink = nil
         self.completion = completion
-        let start = CACurrentMediaTime()
-        let from = progress
-        let timer = Timer(timeInterval: 1.0 / 60, repeats: true) { [weak self] timer in
-            MainActor.assumeIsolated {
-                guard let self else {
-                    timer.invalidate()
-                    return
-                }
-                let time = min(1, (CACurrentMediaTime() - start) / max(duration, 0.01))
-                let eased = CGFloat(time * time * (3 - 2 * time))
-                self.show(from + (target - from) * eased)
-                if time >= 1 {
-                    timer.invalidate()
-                    self.timer = nil
-                    let done = self.completion
-                    self.completion = nil
-                    done?()
-                }
-            }
+        if abs(progress - target) < 0.0001 {
+            show(target)
+            let done = self.completion
+            self.completion = nil
+            done?()
+            return
         }
-        self.timer = timer
-        RunLoop.main.add(timer, forMode: .common)
+        animationFrom = progress
+        animationTarget = target
+        animationDuration = max(duration, 0.01)
+        animationStart = CACurrentMediaTime()
+        let link = CADisplayLink(target: self, selector: #selector(tick(_:)))
+        link.add(to: .main, forMode: .common)
+        displayLink = link
+    }
+
+    @objc private func tick(_ link: CADisplayLink) {
+        let elapsed = CACurrentMediaTime() - animationStart
+        let t = min(max(elapsed / animationDuration, 0), 1)
+        // Ease-out cubic: responds immediately to the release, settles softly.
+        let eased = 1 - pow(1 - t, 3)
+        show(animationFrom + (animationTarget - animationFrom) * CGFloat(eased))
+        if t >= 1 {
+            link.invalidate()
+            displayLink = nil
+            let done = completion
+            completion = nil
+            done?()
+        }
     }
 
     override func removeFromSuperview() {
-        timer?.invalidate()
-        timer = nil
+        displayLink?.invalidate()
+        displayLink = nil
         super.removeFromSuperview()
     }
 }
