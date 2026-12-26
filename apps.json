@@ -16,12 +16,22 @@
       "iconURL": "https://raw.githubusercontent.com/Prathamesh913/Recto/main/icon.png",
       "tintColor": "BC432B",
       "category": "productivity",
-      "size": 39619207,
+      "size": 39865719,
       "appPermissions": {
         "entitlements": [],
         "privacy": {}
       },
       "versions": [
+        {
+          "version": "1.0.39",
+          "buildVersion": "40",
+          "date": "2026-12-26",
+          "localizedDescription": "Recto 1.0.39 (40) — Library UI & Editorial Polish. Cover Reel: subtle 3D depth and edge fade on peeking covers, adaptive rim highlight for dark covers, richer spine crease with trailing page-edge strip, two-layer hardcover drop shadow, tactile press detent, cached cover-tinted ambient glow (skipped in E-Ink grayscale), upgraded linen-style archival fallback covers, and native iOS 18+ cover-to-reader zoom transition. Folio: renders inline Markdown bold/italic cleanly in Literata without literal asterisks, removes the 3-line truncation on About with a soft bottom fade mask, sharpens the progress bar into a 2 pt hairline with quarter notches and a luminous leading dot, tints the active tab underline with the app accent, enriches the Highlight quote bar and opening glyph, formats Details as a 3-column colophon grid with hairline rules, and cross-fades the Folio as you switch books. Scrubber: camera-dial graduated ticks with outer edge fade and an ephemeral position counter shown only while dragging. Core 97 and Data 11 tests pass.",
+          "downloadURL": "https://github.com/Prathamesh913/Recto/releases/download/v1.0.39-b40/Recto.ipa",
+          "size": 39865719,
+          "sha256": "2f2e65601389cf21422bef08df3c681ea622ddf41266b8ac6f4a085973cc0fae",
+          "minOSVersion": "17.0"
+        },
         {
           "version": "1.0.38",
           "buildVersion": "39",
