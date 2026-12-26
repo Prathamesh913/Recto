@@ -552,7 +552,7 @@ struct LibraryView: View {
             readingSeconds: viewModel.readingSecondsByBook[book.id] ?? 0
         )
         let selected: LibraryJacketTab = jacketTabs[book.id] ?? .about
-        ZStack {
+        return ZStack {
             LibraryJacketCard(
                 model: model,
                 selectedTab: selected,
