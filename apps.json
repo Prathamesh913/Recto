@@ -12,16 +12,26 @@
       "bundleIdentifier": "com.recto.reader.ios",
       "developerName": "Prathamesh Jadhav",
       "subtitle": "Your books. Just the page.",
-      "localizedDescription": "Recto is a local-first, bring-your-own-EPUB reader for iOS. Import DRM-free EPUBs from Files or share sheets, organize large libraries with collections, tags, smart rating/completion/review filters, bulk edit, and FTS5 search, tune typography per book across five reading themes, highlight and annotate without limits, and export Markdown, JSON, or CSV. E-Ink comfort controls include app-wide grayscale, a pure white/black theme, high-contrast text, volume-button page turns, keep-screen-awake and image rendering. Bring Goodreads history in or export it back out, keep unmatched to-read titles in a separate attachable Reading List with Open Library covers, and view local Reading Stats / Year in Review. Your library stays on your device: no account, no storefront, no telemetry. If a book has no description, Recto automatically sends only its title to Open Library to fetch and save one locally; that is the only network request.",
+      "localizedDescription": "Recto is a local-first, bring-your-own-EPUB reader for iOS. Import DRM-free EPUBs and CBZ comics from Files or share sheets, organize large libraries with collections, tags, smart rating/completion/review filters, bulk edit, and FTS5 search, tune typography per book across five reading themes, highlight and annotate without limits, and export Markdown, JSON, or CSV. E-Ink comfort controls include app-wide grayscale, a pure white/black theme, high-contrast text, volume-button page turns, keep-screen-awake and image rendering. Bring Goodreads history in or export it back out, keep unmatched to-read titles in a separate attachable Reading List with Open Library covers, and view local Reading Stats / Year in Review. Your library stays on your device: no account, no storefront, no telemetry. If a title has no description, Recto looks one up by title—Open Library for EPUBs, or AniList, comic wikis and Wikipedia for CBZ comics—and saves it locally.",
       "iconURL": "https://raw.githubusercontent.com/Prathamesh913/Recto/main/icon.png",
       "tintColor": "BC432B",
       "category": "productivity",
-      "size": 39679007,
+      "size": 39737583,
       "appPermissions": {
         "entitlements": [],
         "privacy": {}
       },
       "versions": [
+        {
+          "version": "1.0.36",
+          "buildVersion": "37",
+          "date": "2026-12-26",
+          "localizedDescription": "Recto 1.0.36 (37) — Consistent Reel Layout & Comic Description Lookup. The Library Reel now locks the Folio evidence panel to a consistent height across books (with internal scrolling when content overflows), the progress row, and the top Index row, preventing cover resizing and vertical shifts while swiping. Index moved to the top bar across from the book count so the scrubber spans the full width, and the scrubber sits higher above the bottom tab bar for more breathing room. CBZ comics, manga and manhwa now look up descriptions from free, keyless sources instead of Open Library: Marvel, DC and Image Comics wikis (preferring spoiler-free solicits), AniList for manga/manhwa/manhua, and Wikipedia as a comic-guarded fallback; EPUBs continue using Open Library, and previously missed comics retry automatically. Core 97 and Data 11 tests pass.",
+          "downloadURL": "https://github.com/Prathamesh913/Recto/releases/download/v1.0.36-b37/Recto.ipa",
+          "size": 39737583,
+          "sha256": "2428feeb35ed8b495069917f4d95219bccb7db96880c77f8fa850ddb335a2997",
+          "minOSVersion": "17.0"
+        },
         {
           "version": "1.0.35",
           "buildVersion": "36",
