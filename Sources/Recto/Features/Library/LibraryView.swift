@@ -43,6 +43,9 @@ struct LibraryView: View {
     @State private var pendingDiceOpenBook: Book?
     @State private var pendingDiceRollAfterDismiss = false
     private let descriptionLookupMemory = BookDescriptionLookupMemory()
+    private let comicDescriptionLookupMemory = BookDescriptionLookupMemory(
+        storageKey: "recto.descriptionLookup.cbz.notFound.v1"
+    )
     private enum TopBarControl: Hashable {
         case search
         case filter
@@ -52,6 +55,8 @@ struct LibraryView: View {
     @State private var sheetOpenerControl: TopBarControl?
     @AccessibilityFocusState private var accessibleFocusedBookID: String?
     @AccessibilityFocusState private var focusedTopBarControl: TopBarControl?
+
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     private var isSheetPresented: Bool {
         if case .none = activeSheet { return false }
@@ -249,11 +254,10 @@ struct LibraryView: View {
             } else if let book = focusedBook {
                 statusTabs(viewModel: viewModel)
                     .padding(.horizontal, 20)
-                    .padding(.top, 6)
+                    .padding(.top, 4)
                 headRow(book: book, viewModel: viewModel)
                     .padding(.horizontal, 22)
-                    .padding(.top, 4)
-                    .padding(.bottom, 2)
+                    .padding(.top, 2)
                 reelView(book: book, viewModel: viewModel)
                     .frame(maxHeight: 440)
                     .frame(minHeight: 150)
@@ -263,8 +267,8 @@ struct LibraryView: View {
                 Spacer(minLength: 0)
                 scrubber(viewModel: viewModel)
                     .padding(.horizontal, 20)
-                    .padding(.top, 4)
-                    .padding(.bottom, 4)
+                    .padding(.top, 6)
+                    .padding(.bottom, 26)
             }
         }
     }
@@ -357,20 +361,41 @@ struct LibraryView: View {
     }
 
     private func headRow(book: Book, viewModel: LibraryViewModel) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 8) {
+        HStack(alignment: .center, spacing: 8) {
+            Button {
+                activeSheet = .index
+            } label: {
+                HStack(spacing: 5) {
+                    Image(systemName: "list.bullet")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(RectoColors.accent)
+                    Text("Index")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(RectoColors.textPrimary)
+                }
+                .padding(.vertical, 6)
+                .padding(.trailing, 8)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(RectoTactileButtonStyle(reduceMotion: reduceMotion))
+            .accessibilityLabel("Open index")
+
             if let collection = viewModel.activeCollection {
-                Text(collection.name)
+                Text("· \(collection.name)")
                     .font(.caption)
                     .foregroundStyle(RectoColors.textSecondary)
                     .lineLimit(1)
             }
+
             Spacer(minLength: 8)
+
             Text(positionLabel(book: book, viewModel: viewModel))
                 .font(.caption.weight(.medium))
                 .monospacedDigit()
                 .foregroundStyle(RectoColors.textSecondary)
                 .lineLimit(1)
         }
+        .frame(height: dynamicTypeSize.isAccessibilitySize ? nil : 28)
     }
 
     private func positionLabel(book: Book, viewModel: LibraryViewModel) -> String {
@@ -480,14 +505,19 @@ struct LibraryView: View {
         .frame(maxWidth: 420)
     }
 
+    private func lookupMemory(for book: Book) -> BookDescriptionLookupMemory {
+        book.format == .cbz ? comicDescriptionLookupMemory : descriptionLookupMemory
+    }
+
     /// Automatically fills a missing About description once per focused book.
-    /// A local "not found" memory prevents repeat automatic requests for books
-    /// Open Library has no description for; manual Try again still works.
+    /// EPUB books query Open Library; CBZ comics/manga/manhwa query AniList,
+    /// comic wikis, and Wikipedia. A local "not found" memory prevents repeat
+    /// automatic requests; manual Try again still works.
     private func startAutomaticDescriptionLookupIfNeeded(for book: Book) {
         guard hasMissingSynopsis(book) else { return }
         let state = descriptionLookups[book.id] ?? .idle
         guard state == .idle else { return }
-        if descriptionLookupMemory.wasNotFound(for: book.contentHash) {
+        if lookupMemory(for: book).wasNotFound(for: book.contentHash) {
             descriptionLookups[book.id] = .notFound
             return
         }
@@ -501,13 +531,15 @@ struct LibraryView: View {
         guard descriptionLookups[book.id] != .loading else { return }
         descriptionLookups[book.id] = .loading
 
+        let memory = lookupMemory(for: book)
+        let fallbackOffline = book.format == .cbz
+            ? "Couldn’t reach comic sources. Check your connection."
+            : "Couldn’t reach Open Library. Check your connection."
+
         Task { @MainActor in
             let result: BookDescriptionLookupResult
             do {
-                result = try await BookDescriptionLookupService().lookup(
-                    title: book.title,
-                    authors: book.authors
-                )
+                result = try await BookDescriptionLookupService().lookup(for: book)
             } catch is CancellationError {
                 if descriptionLookups[book.id] == .loading {
                     descriptionLookups[book.id] = .idle
@@ -517,13 +549,13 @@ struct LibraryView: View {
                 descriptionLookups[book.id] = .failed(error.userMessage)
                 return
             } catch {
-                descriptionLookups[book.id] = .failed("Couldn’t reach Open Library. Check your connection.")
+                descriptionLookups[book.id] = .failed(fallbackOffline)
                 return
             }
 
             switch result {
             case .notFound:
-                descriptionLookupMemory.markNotFound(for: book.contentHash)
+                memory.markNotFound(for: book.contentHash)
                 descriptionLookups[book.id] = .notFound
             case let .found(description):
                 do {
@@ -534,7 +566,7 @@ struct LibraryView: View {
                     updated.synopsis = description
                     updated.updatedAtMs = nowMs()
                     try await appModel.container.bookRepo.saveBook(updated)
-                    descriptionLookupMemory.clearNotFound(for: book.contentHash)
+                    memory.clearNotFound(for: book.contentHash)
                     // Keep the loading row visible until the reload above
                     // surfaces the saved synopsis, avoiding a fallback flash.
                     appModel.bumpDataRevision()
@@ -571,9 +603,6 @@ struct LibraryView: View {
             hapticsEnabled: appModel.defaults.hapticsEnabled,
             onSelect: { book in
                 focus(book: book, animated: true)
-            },
-            onIndex: {
-                activeSheet = .index
             }
         )
     }

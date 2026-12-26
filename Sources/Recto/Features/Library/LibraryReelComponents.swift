@@ -309,9 +309,15 @@ struct LibraryJacketCard: View {
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @ScaledMetric(relativeTo: .subheadline) private var baseEvidenceHeight: CGFloat = 96
     @Namespace private var tabIndicatorNamespace
 
+    private var evidenceHeight: CGFloat {
+        min(max(baseEvidenceHeight, 96), 148)
+    }
+
     private var book: Book { model.book }
+    private var isComic: Bool { book.format == .cbz }
     private var tabs: [LibraryJacketTab] { model.availableTabs }
     private var statusColor: Color { LibraryShelf.color(for: book.status) }
     private var statusInk: Color { LibraryShelf.statusInk(for: book.status) }
@@ -333,7 +339,7 @@ struct LibraryJacketCard: View {
             tabStrip
                 .padding(.top, 2)
             evidenceContent
-                .padding(.top, 12)
+                .padding(.top, 10)
         }
     }
 
@@ -358,6 +364,7 @@ struct LibraryJacketCard: View {
                 }
             }
         }
+        .frame(height: dynamicTypeSize.isAccessibilitySize ? nil : 34)
         .frame(minHeight: 34)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(model.percent)% read, \(model.statusLabel)")
@@ -528,31 +535,26 @@ struct LibraryJacketCard: View {
 
     // MARK: Tab content
 
-    /// All three tab bodies stay laid out together in one top-aligned stack,
-    /// with only the selected one visible and interactive. The stack always
-    /// takes the height of the tallest tab for the current book and Dynamic
-    /// Type size, so switching tabs never resizes the Folio card, shifts the
-    /// tabs or squeezes the cover Reel.
+    /// Keeps a single constant height across every book, tab and lookup state
+    /// so swiping between books never resizes the cover Reel or shifts the
+    /// progress bar and tabs. Any tab content taller than the slot (such as a
+    /// long highlight with a note) scrolls cleanly inside it.
     private var evidenceContent: some View {
-        ZStack(alignment: .topLeading) {
-            aboutContent
-                .opacity(selectedTab == .about ? 1 : 0)
-                .allowsHitTesting(selectedTab == .about)
-                .disabled(selectedTab != .about)
-                .accessibilityHidden(selectedTab != .about)
-
-            highlightContent
-                .opacity(selectedTab == .highlight ? 1 : 0)
-                .allowsHitTesting(selectedTab == .highlight)
-                .disabled(selectedTab != .highlight)
-                .accessibilityHidden(selectedTab != .highlight)
-
-            detailsContent
-                .opacity(selectedTab == .details ? 1 : 0)
-                .allowsHitTesting(selectedTab == .details)
-                .disabled(selectedTab != .details)
-                .accessibilityHidden(selectedTab != .details)
+        ScrollView(.vertical, showsIndicators: false) {
+            Group {
+                switch selectedTab {
+                case .about:
+                    aboutContent
+                case .highlight:
+                    highlightContent
+                case .details:
+                    detailsContent
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .topLeading)
         }
+        .id("\(book.id)-\(selectedTab.rawValue)")
+        .frame(height: evidenceHeight, alignment: .topLeading)
         .frame(maxWidth: .infinity, alignment: .topLeading)
     }
 
@@ -590,9 +592,13 @@ struct LibraryJacketCard: View {
     private var aboutFallbackMessage: String {
         switch lookupState {
         case .idle, .loading:
-            return "No description in this book’s metadata."
+            return isComic
+                ? "No description in this comic’s metadata."
+                : "No description in this book’s metadata."
         case .notFound:
-            return "Open Library has no description for this book."
+            return isComic
+                ? "No description found for this comic."
+                : "Open Library has no description for this book."
         case let .failed(message):
             return message
         }
@@ -605,7 +611,7 @@ struct LibraryJacketCard: View {
             HStack(spacing: 8) {
                 ProgressView()
                     .controlSize(.small)
-                Text("Looking up on Open Library…")
+                Text(isComic ? "Looking up comic description…" : "Looking up on Open Library…")
                     .font(.footnote.weight(.medium))
                     .foregroundStyle(RectoColors.textSecondary)
                     .lineLimit(2)
@@ -613,7 +619,7 @@ struct LibraryJacketCard: View {
             }
             .frame(minHeight: 44, alignment: .leading)
             .accessibilityElement(children: .combine)
-            .accessibilityLabel("Looking up description on Open Library")
+            .accessibilityLabel(isComic ? "Looking up comic description" : "Looking up description on Open Library")
         case .notFound, .failed:
             aboutRetryButton(
                 action: onLookupDescription
@@ -639,8 +645,16 @@ struct LibraryJacketCard: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(RectoTactileButtonStyle(reduceMotion: reduceMotion))
-        .accessibilityLabel("Try looking up the description on Open Library again")
-        .accessibilityHint("Sends this book’s title to openlibrary.org and saves the description on this device.")
+        .accessibilityLabel(
+            isComic
+                ? "Try looking up this comic’s description again"
+                : "Try looking up the description on Open Library again"
+        )
+        .accessibilityHint(
+            isComic
+                ? "Looks up the title on AniList, comic wikis and Wikipedia and saves the description locally."
+                : "Sends this book’s title to openlibrary.org and saves the description on this device."
+        )
     }
 
     @ViewBuilder
@@ -814,18 +828,12 @@ struct LibraryReelScrubber: View {
     let coverURLProvider: (Book) -> URL?
     let hapticsEnabled: Bool
     let onSelect: (Book) -> Void
-    let onIndex: () -> Void
 
     @State private var isScrubbing = false
     @State private var targetIndex: Int?
     @State private var haptics = ScrubHapticEngine()
     @GestureState private var isTouching = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @ScaledMetric(relativeTo: .footnote) private var scaledIndexButtonWidth: CGFloat = 82
-
-    private var indexButtonWidth: CGFloat {
-        min(max(scaledIndexButtonWidth, 82), 148)
-    }
 
     private static let previewWidth: CGFloat = 216
 
@@ -854,15 +862,12 @@ struct LibraryReelScrubber: View {
 
     var body: some View {
         GeometryReader { geo in
-            let trackWidth = max(1, geo.size.width - indexButtonWidth - 12)
-            HStack(spacing: 12) {
-                timeline(trackWidth: trackWidth)
-                indexButton
-            }
-            .frame(height: 44)
-            .overlay(alignment: .bottomLeading) {
-                previewOverlay(trackWidth: trackWidth, totalWidth: geo.size.width)
-            }
+            let trackWidth = max(1, geo.size.width)
+            timeline(trackWidth: trackWidth)
+                .frame(width: trackWidth, height: 44)
+                .overlay(alignment: .bottomLeading) {
+                    previewOverlay(trackWidth: trackWidth, totalWidth: geo.size.width)
+                }
         }
         .frame(height: 44)
         .onChange(of: isTouching) { _, touching in
@@ -948,26 +953,6 @@ struct LibraryReelScrubber: View {
                 onSelect(books[next])
             }
         }
-    }
-
-    private var indexButton: some View {
-        Button(action: onIndex) {
-            HStack(spacing: 5) {
-                Image(systemName: "list.bullet")
-                    .font(.footnote.weight(.semibold))
-                Text("Index")
-                    .font(.footnote.weight(.semibold))
-            }
-            .foregroundStyle(RectoColors.textPrimary)
-            .frame(width: indexButtonWidth, height: 36)
-            .background(RectoColors.bgElevated, in: Capsule())
-            .overlay(Capsule().strokeBorder(RectoColors.hairline, lineWidth: 0.5))
-            .shadow(color: Color.black.opacity(0.08), radius: 8, x: 0, y: 5)
-            .frame(width: indexButtonWidth, height: 44)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel("Open index")
     }
 
     @ViewBuilder

@@ -8,33 +8,34 @@ enum BookDescriptionLookupResult: Equatable {
 
 enum BookDescriptionLookupError: Error, Equatable {
     case invalidQuery
-    case offline
-    case timedOut
-    case busy
-    case unavailable
-    case invalidResponse
+    case offline(source: String)
+    case timedOut(source: String)
+    case busy(source: String)
+    case unavailable(source: String)
+    case invalidResponse(source: String)
 
     var userMessage: String {
         switch self {
         case .invalidQuery:
             return "This book doesn’t have enough title metadata to look up."
-        case .offline:
-            return "Couldn’t reach Open Library. Check your connection."
-        case .timedOut:
-            return "Open Library took too long to respond."
-        case .busy:
-            return "Open Library is busy. Try again in a moment."
-        case .unavailable:
-            return "Open Library is unavailable right now."
-        case .invalidResponse:
-            return "Open Library returned an unexpected response."
+        case let .offline(source):
+            return "Couldn’t reach \(source). Check your connection."
+        case let .timedOut(source):
+            return "\(source) took too long to respond."
+        case let .busy(source):
+            return "\(source) is busy. Try again in a moment."
+        case let .unavailable(source):
+            return "\(source) is unavailable right now."
+        case let .invalidResponse(source):
+            return "\(source) returned an unexpected response."
         }
     }
 }
 
-/// On-demand description lookup against Open Library's free, keyless API.
-/// This is the app's only network path and runs solely after the reader taps
-/// "Look up on Open Library" for a book with no description.
+/// On-demand description lookup against free, keyless public APIs.
+/// - EPUB books use Open Library (`openlibrary.org`).
+/// - CBZ comics, manga, and manhwa use AniList, Marvel/DC/Image Fandom wikis,
+///   and Wikipedia, ordered by local publisher/language metadata.
 struct BookDescriptionLookupService: Sendable {
     private let session: URLSession
 
@@ -42,11 +43,26 @@ struct BookDescriptionLookupService: Sendable {
         self.session = session
     }
 
+    func lookup(for book: Book) async throws -> BookDescriptionLookupResult {
+        switch book.format {
+        case .epub:
+            return try await lookup(title: book.title, authors: book.authors)
+        case .cbz:
+            return try await lookupComic(
+                title: book.title,
+                seriesName: book.seriesName,
+                seriesIndex: book.seriesIndex,
+                publisher: book.publisher,
+                language: book.language
+            )
+        }
+    }
+
     func lookup(title: String, authors: String) async throws -> BookDescriptionLookupResult {
         guard let searchURL = BookDescriptionLookup.searchURL(title: title) else {
             throw BookDescriptionLookupError.invalidQuery
         }
-        guard let searchData = try await fetch(searchURL) else {
+        guard let searchData = try await fetch(searchURL, source: "Open Library") else {
             return .notFound
         }
         let candidates = BookDescriptionLookup.parseSearchResponse(searchData)
@@ -60,7 +76,7 @@ struct BookDescriptionLookupService: Sendable {
             return .notFound
         }
 
-        guard let workData = try await fetch(workURL) else {
+        guard let workData = try await fetch(workURL, source: "Open Library") else {
             return .notFound
         }
         guard let description = BookDescriptionLookup.parseWorkDescription(workData) else {
@@ -69,18 +85,172 @@ struct BookDescriptionLookupService: Sendable {
         return .found(description)
     }
 
-    /// Returns `nil` for a 404 so a missing remote work reads as "not found"
+    // MARK: - Comics, manga & manhwa
+
+    private func lookupComic(
+        title: String,
+        seriesName: String?,
+        seriesIndex: Double?,
+        publisher: String?,
+        language: String?
+    ) async throws -> BookDescriptionLookupResult {
+        let baseTitle = ComicDescriptionLookup.baseTitle(from: title, seriesName: seriesName)
+        guard !baseTitle.isEmpty else {
+            throw BookDescriptionLookupError.invalidQuery
+        }
+
+        let sources = ComicDescriptionLookup.orderedSources(
+            publisher: publisher,
+            language: language
+        )
+        var lastError: BookDescriptionLookupError?
+        var sawResponse = false
+
+        for source in sources {
+            try Task.checkCancellation()
+            do {
+                if let description = try await fetchComicDescription(
+                    from: source,
+                    title: title,
+                    baseTitle: baseTitle,
+                    seriesName: seriesName,
+                    seriesIndex: seriesIndex
+                ) {
+                    return .found(description)
+                }
+                sawResponse = true
+            } catch is CancellationError {
+                throw CancellationError()
+            } catch let error as BookDescriptionLookupError {
+                lastError = error
+            }
+        }
+
+        // Only surface a network failure if every source failed to respond;
+        // if at least one answered with no match, treat it as not found.
+        if !sawResponse, let lastError {
+            throw lastError
+        }
+        return .notFound
+    }
+
+    private func fetchComicDescription(
+        from source: ComicDescriptionSource,
+        title: String,
+        baseTitle: String,
+        seriesName: String?,
+        seriesIndex: Double?
+    ) async throws -> String? {
+        switch source {
+        case .aniList:
+            return try await fetchAniList(title: title, baseTitle: baseTitle, seriesName: seriesName)
+        case .marvelFandom, .dcFandom, .imageFandom:
+            return try await fetchFandom(
+                source: source,
+                title: title,
+                seriesName: seriesName,
+                seriesIndex: seriesIndex
+            )
+        case .wikipedia:
+            return try await fetchWikipedia(title: title, baseTitle: baseTitle, seriesName: seriesName)
+        }
+    }
+
+    private func fetchAniList(
+        title: String,
+        baseTitle: String,
+        seriesName: String?
+    ) async throws -> String? {
+        guard let body = ComicDescriptionLookup.aniListRequestBody(query: baseTitle) else {
+            return nil
+        }
+        var request = URLRequest(url: ComicDescriptionLookup.aniListEndpoint)
+        request.httpMethod = "POST"
+        request.httpBody = body
+        request.timeoutInterval = 10
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
+        request.setValue("Recto/1.0 (iOS; local-first book reader)", forHTTPHeaderField: "User-Agent")
+
+        guard let data = try await send(request, source: ComicDescriptionSource.aniList.label) else {
+            return nil
+        }
+        let candidates = ComicDescriptionLookup.parseAniListResponse(data)
+        return ComicDescriptionLookup.bestAniListCandidate(
+            title: title,
+            seriesName: seriesName,
+            candidates: candidates
+        )
+    }
+
+    private func fetchFandom(
+        source: ComicDescriptionSource,
+        title: String,
+        seriesName: String?,
+        seriesIndex: Double?
+    ) async throws -> String? {
+        guard let query = ComicDescriptionLookup.fandomQuery(
+            title: title,
+            seriesName: seriesName,
+            seriesIndex: seriesIndex
+        ),
+              let searchURL = ComicDescriptionLookup.fandomSearchURL(source: source, query: query),
+              let searchData = try await fetch(searchURL, source: source.label)
+        else { return nil }
+
+        let candidates = ComicDescriptionLookup.parseFandomSearchTitles(searchData)
+        guard let bestTitle = ComicDescriptionLookup.bestFandomTitle(
+            title: title,
+            seriesName: seriesName,
+            seriesIndex: seriesIndex,
+            candidates: candidates
+        ),
+              let pageURL = ComicDescriptionLookup.fandomPageURL(source: source, title: bestTitle),
+              let pageData = try await fetch(pageURL, source: source.label)
+        else { return nil }
+
+        return ComicDescriptionLookup.parseFandomDescription(pageData)
+    }
+
+    private func fetchWikipedia(
+        title: String,
+        baseTitle: String,
+        seriesName: String?
+    ) async throws -> String? {
+        guard let searchURL = ComicDescriptionLookup.wikipediaSearchURL(query: baseTitle),
+              let searchData = try await fetch(searchURL, source: ComicDescriptionSource.wikipedia.label)
+        else { return nil }
+
+        let candidates = ComicDescriptionLookup.parseFandomSearchTitles(searchData)
+        guard let bestTitle = ComicDescriptionLookup.bestWikipediaTitle(
+            title: title,
+            seriesName: seriesName,
+            candidates: candidates
+        ),
+              let summaryURL = ComicDescriptionLookup.wikipediaSummaryURL(title: bestTitle),
+              let summaryData = try await fetch(summaryURL, source: ComicDescriptionSource.wikipedia.label)
+        else { return nil }
+
+        return ComicDescriptionLookup.parseWikipediaSummary(summaryData)
+    }
+
+    // MARK: - HTTP
+
+    /// Returns `nil` for a 404 so a missing remote entry reads as "not found"
     /// rather than a connection failure.
-    private func fetch(_ url: URL) async throws -> Data? {
+    private func fetch(_ url: URL, source: String) async throws -> Data? {
         var request = URLRequest(url: url)
         request.timeoutInterval = 12
         request.setValue("application/json", forHTTPHeaderField: "Accept")
         request.setValue("Recto/1.0 (iOS; local-first book reader)", forHTTPHeaderField: "User-Agent")
+        return try await send(request, source: source)
+    }
 
+    private func send(_ request: URLRequest, source: String) async throws -> Data? {
         do {
             let (data, response) = try await session.data(for: request)
             guard let http = response as? HTTPURLResponse else {
-                throw BookDescriptionLookupError.invalidResponse
+                throw BookDescriptionLookupError.invalidResponse(source: source)
             }
             switch http.statusCode {
             case 200...299:
@@ -88,11 +258,11 @@ struct BookDescriptionLookupService: Sendable {
             case 404:
                 return nil
             case 429:
-                throw BookDescriptionLookupError.busy
+                throw BookDescriptionLookupError.busy(source: source)
             case 500...599:
-                throw BookDescriptionLookupError.unavailable
+                throw BookDescriptionLookupError.unavailable(source: source)
             default:
-                throw BookDescriptionLookupError.invalidResponse
+                throw BookDescriptionLookupError.invalidResponse(source: source)
             }
         } catch let error as BookDescriptionLookupError {
             throw error
@@ -101,18 +271,18 @@ struct BookDescriptionLookupService: Sendable {
             case .cancelled:
                 throw CancellationError()
             case .timedOut:
-                throw BookDescriptionLookupError.timedOut
+                throw BookDescriptionLookupError.timedOut(source: source)
             case .notConnectedToInternet, .networkConnectionLost, .cannotFindHost,
                  .cannotConnectToHost, .dnsLookupFailed, .internationalRoamingOff,
                  .dataNotAllowed, .secureConnectionFailed:
-                throw BookDescriptionLookupError.offline
+                throw BookDescriptionLookupError.offline(source: source)
             default:
-                throw BookDescriptionLookupError.offline
+                throw BookDescriptionLookupError.offline(source: source)
             }
         } catch is CancellationError {
             throw CancellationError()
         } catch {
-            throw BookDescriptionLookupError.invalidResponse
+            throw BookDescriptionLookupError.invalidResponse(source: source)
         }
     }
 }

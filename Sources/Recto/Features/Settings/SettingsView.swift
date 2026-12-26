@@ -596,7 +596,7 @@ struct SettingsView: View {
 
             statRow(icon: "info.circle", label: "Version", value: Self.versionString)
 
-            Text("No accounts. No storefront. No telemetry. Your library stays on this device. If a book has no description, Recto automatically sends its title to Open Library to fetch one and saves it locally.")
+            Text("No accounts. No storefront. No telemetry. Your library stays on this device. If a title has no description, Recto looks one up by title—Open Library for EPUBs, or AniList, comic wikis and Wikipedia for CBZ comics—and saves it locally.")
                 .font(.footnote)
                 .foregroundStyle(RectoColors.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
