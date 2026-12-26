@@ -90,6 +90,19 @@ enum LibraryShelf {
             .trimmingCharacters(in: .whitespacesAndNewlines)
         return text.isEmpty ? nil : text
     }
+
+    /// Parses inline Markdown (`**bold**`, `*italic*`) after stripping HTML so
+    /// synopsis copy renders with real `Literata` weights instead of literal
+    /// asterisks. Falls back cleanly to plain text on malformed input.
+    static func attributedSynopsis(from plain: String) -> AttributedString {
+        let options = AttributedString.MarkdownParsingOptions(
+            interpretedSyntax: .inlineOnlyPreservingWhitespace
+        )
+        if let parsed = try? AttributedString(markdown: plain, options: options) {
+            return parsed
+        }
+        return AttributedString(plain)
+    }
 }
 
 // MARK: - Jacket model
@@ -238,7 +251,7 @@ struct LibraryJacketCard: View {
             tabStrip
                 .padding(.top, 2)
             evidenceContent
-                .padding(.top, 10)
+                .padding(.top, 8)
         }
     }
 
@@ -271,32 +284,47 @@ struct LibraryJacketCard: View {
 
     private var percentText: some View {
         Text("\(model.percent)%")
-            .font(RectoType.readingSerif(17, weight: .semibold, relativeTo: .headline))
-            .tracking(-0.3)
-            .foregroundStyle(RectoColors.textPrimary)
+            .font(RectoType.readingSerif(14.5, weight: model.percent > 0 ? .semibold : .medium, relativeTo: .subheadline))
+            .tracking(-0.2)
+            .foregroundStyle(model.percent > 0 ? RectoColors.textPrimary : RectoColors.textSecondary)
             .monospacedDigit()
             .fixedSize(horizontal: true, vertical: false)
     }
 
     private var segmentedBar: some View {
-        HStack(spacing: 4) {
-            ForEach(0..<4, id: \.self) { index in
-                let start = Double(index) * 0.25
-                let fillFraction = min(max((model.progress - start) / 0.25, 0), 1)
-                GeometryReader { proxy in
-                    ZStack(alignment: .leading) {
-                        Capsule(style: .continuous)
-                            .fill(Color.primary.opacity(0.14))
-                        if fillFraction > 0 {
-                            Capsule(style: .continuous)
-                                .fill(statusColor)
-                                .frame(width: proxy.size.width * CGFloat(fillFraction))
-                        }
-                    }
+        GeometryReader { proxy in
+            let width = max(proxy.size.width, 1)
+            let clamped = CGFloat(min(max(model.progress, 0), 1))
+            let filledWidth = width * clamped
+            ZStack(alignment: .leading) {
+                Capsule(style: .continuous)
+                    .fill(Color.primary.opacity(0.14))
+                    .frame(height: 2)
+
+                ForEach([0.25, 0.5, 0.75], id: \.self) { mark in
+                    Rectangle()
+                        .fill(RectoColors.bgPrimary)
+                        .frame(width: 2, height: 5)
+                        .offset(x: width * CGFloat(mark) - 1)
+                }
+
+                if clamped > 0 {
+                    Capsule(style: .continuous)
+                        .fill(statusColor)
+                        .frame(width: max(2, filledWidth), height: 2)
+                }
+
+                if clamped > 0 && clamped < 1 {
+                    Circle()
+                        .fill(statusColor)
+                        .frame(width: 6, height: 6)
+                        .shadow(color: statusColor.opacity(0.45), radius: 3, x: 0, y: 0)
+                        .offset(x: min(max(filledWidth - 3, 0), max(width - 6, 0)))
                 }
             }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
         }
-        .frame(height: 3)
+        .frame(height: 8)
         .animation(reduceMotion ? nil : .easeOut(duration: 0.24), value: model.progress)
         .accessibilityHidden(true)
     }
@@ -405,7 +433,7 @@ struct LibraryJacketCard: View {
                             Color.clear.frame(height: 2)
                             if isSelected {
                                 Capsule(style: .continuous)
-                                    .fill(RectoColors.textPrimary)
+                                    .fill(RectoColors.accent)
                                     .frame(height: 2)
                                     .matchedGeometryEffect(id: "jacketTabUnderline", in: tabIndicatorNamespace)
                             }
@@ -438,6 +466,10 @@ struct LibraryJacketCard: View {
     /// so swiping between books never resizes the cover Reel or shifts the
     /// progress bar and tabs. Any tab content taller than the slot (such as a
     /// long highlight with a note) scrolls cleanly inside it.
+    private var shouldFadeBottom: Bool {
+        selectedTab == .about && (model.synopsis?.isEmpty == false)
+    }
+
     private var evidenceContent: some View {
         ScrollView(.vertical, showsIndicators: false) {
             Group {
@@ -450,21 +482,36 @@ struct LibraryJacketCard: View {
                     detailsContent
                 }
             }
+            .padding(.bottom, shouldFadeBottom ? 14 : 0)
             .frame(maxWidth: .infinity, alignment: .topLeading)
         }
         .id("\(book.id)-\(selectedTab.rawValue)")
         .frame(height: evidenceHeight, alignment: .topLeading)
         .frame(maxWidth: .infinity, alignment: .topLeading)
+        .mask {
+            if shouldFadeBottom {
+                VStack(spacing: 0) {
+                    Color.black
+                    LinearGradient(
+                        colors: [.black, .black.opacity(0.08)],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
+                    .frame(height: 18)
+                }
+            } else {
+                Color.black
+            }
+        }
     }
 
     @ViewBuilder
     private var aboutContent: some View {
         if let synopsis = model.synopsis, !synopsis.isEmpty {
-            Text(synopsis)
+            Text(LibraryShelf.attributedSynopsis(from: synopsis))
                 .font(RectoType.readingSerif(14, relativeTo: .subheadline))
-                .lineSpacing(3)
+                .lineSpacing(3.5)
                 .foregroundStyle(RectoColors.textSecondary)
-                .lineLimit(3)
                 .multilineTextAlignment(.leading)
                 .fixedSize(horizontal: false, vertical: true)
         } else {
@@ -564,25 +611,30 @@ struct LibraryJacketCard: View {
                 HStack(alignment: .top, spacing: 11) {
                     RoundedRectangle(cornerRadius: 1.5, style: .continuous)
                         .fill(color)
-                        .frame(width: 2.5)
+                        .frame(width: 3)
                         .accessibilityHidden(true)
                     VStack(alignment: .leading, spacing: 5) {
                         if let quote = model.annotationQuote {
-                            Text("“\(quote)”")
-                                .font(.custom("Literata", size: 14, relativeTo: .subheadline).italic())
-                                .lineSpacing(2.5)
-                                .foregroundStyle(RectoColors.textPrimary)
-                                .lineLimit(3)
-                                .multilineTextAlignment(.leading)
-                                .fixedSize(horizontal: false, vertical: true)
+                            HStack(alignment: .firstTextBaseline, spacing: 3) {
+                                Text("“")
+                                    .font(RectoType.readingSerif(18, weight: .bold, relativeTo: .headline))
+                                    .foregroundStyle(color)
+                                    .accessibilityHidden(true)
+                                Text(quote)
+                                    .font(.custom("Literata", size: 14, relativeTo: .subheadline).italic())
+                                    .lineSpacing(2.5)
+                                    .foregroundStyle(RectoColors.textPrimary)
+                                    .multilineTextAlignment(.leading)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
                         }
                         if let note = model.annotationNote {
                             Text("Note · \(note)")
                                 .font(.footnote)
                                 .foregroundStyle(RectoColors.textSecondary)
-                                .lineLimit(2)
                                 .multilineTextAlignment(.leading)
                                 .fixedSize(horizontal: false, vertical: true)
+                                .padding(.leading, 12)
                         }
                     }
                 }
@@ -618,30 +670,36 @@ struct LibraryJacketCard: View {
     }
 
     private var detailColumnCount: Int {
-        dynamicTypeSize > .xLarge ? 2 : 4
+        dynamicTypeSize > .xLarge ? 2 : 3
     }
 
     private var detailsContent: some View {
         let rows = stride(from: 0, to: model.details.count, by: detailColumnCount).map { start in
             Array(start..<min(start + detailColumnCount, model.details.count))
         }
-        return VStack(alignment: .leading, spacing: 12) {
-            ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
+        return VStack(alignment: .leading, spacing: 0) {
+            ForEach(Array(rows.enumerated()), id: \.offset) { rowIndex, row in
+                if rowIndex > 0 {
+                    HairlineDivider()
+                        .padding(.vertical, 8)
+                }
                 HStack(alignment: .top, spacing: 0) {
                     ForEach(Array(row.enumerated()), id: \.element) { colIndex, index in
                         let item = model.details[index]
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text(item.label)
-                                .font(.caption)
-                                .foregroundStyle(RectoColors.textSecondary)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(item.label.uppercased())
+                                .font(.system(size: 9.5, weight: .semibold))
+                                .tracking(0.6)
+                                .foregroundStyle(RectoColors.textSecondary.opacity(0.85))
                                 .lineLimit(1)
                             Text(item.value)
-                                .font(RectoType.readingSerif(13.5, weight: .medium, relativeTo: .subheadline))
+                                .font(RectoType.readingSerif(13, weight: .medium, relativeTo: .footnote))
                                 .foregroundStyle(RectoColors.textPrimary)
                                 .lineLimit(1)
+                                .minimumScaleFactor(0.8)
                                 .monospacedDigit()
                         }
-                        .padding(.leading, colIndex == 0 ? 0 : 11)
+                        .padding(.leading, colIndex == 0 ? 0 : 10)
                         .padding(.trailing, colIndex == row.count - 1 ? 0 : 6)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .overlay(alignment: .leading) {
@@ -790,31 +848,52 @@ struct LibraryReelScrubber: View {
 
             let activePreviewIndex = previewIndex
             let isPreviewing = activePreviewIndex != nil
+            let anchorIndex = activePreviewIndex ?? focusedIndex
 
             for (index, book) in books.enumerated() {
                 let x = tickX(for: index)
                 let isTarget = isPreviewing && activePreviewIndex == index
                 let isFocused = focusedIndex == index
-                var width: CGFloat = 2
+                var width: CGFloat = 1.75
                 var height: CGFloat = 6
                 var opacity: Double = 0.42
                 var color = LibraryShelf.color(for: book.status)
 
+                // Camera-dial graduation near the active needle.
+                if let anchorIndex {
+                    let distance = abs(index - anchorIndex)
+                    switch distance {
+                    case 0: height = 18
+                    case 1: height = 13; opacity = 0.72
+                    case 2: height = 10; opacity = 0.58
+                    case 3: height = 8; opacity = 0.48
+                    default: height = 6
+                    }
+                }
+
+                // Softly fade the outermost ticks on dense shelves.
+                if books.count > 12 {
+                    let edgeDist = min(index, books.count - 1 - index)
+                    if edgeDist == 0 { opacity *= 0.42 }
+                    else if edgeDist == 1 { opacity *= 0.65 }
+                    else if edgeDist == 2 { opacity *= 0.85 }
+                }
+
                 if isPreviewing {
                     if isTarget {
                         width = 2.5
-                        height = 16
+                        height = 18
                         opacity = 1
                         color = LibraryShelf.color(for: book.status)
                     } else if isFocused {
                         width = 2
-                        height = 6
-                        opacity = 0.28
+                        height = max(6, height * 0.75)
+                        opacity = 0.34
                         color = RectoColors.textPrimary
                     }
                 } else if isFocused {
                     width = 2.5
-                    height = 16
+                    height = 18
                     opacity = 1
                     color = RectoColors.textPrimary
                 }
@@ -825,8 +904,8 @@ struct LibraryReelScrubber: View {
 
             if let activePreviewIndex, books.indices.contains(activePreviewIndex) {
                 let x = tickX(for: activePreviewIndex)
-                let rect = CGRect(x: x - 1.5, y: centerY - 12, width: 3, height: 24)
-                context.fill(Path(roundedRect: rect, cornerRadius: 1.5), with: .color(RectoColors.accent))
+                let rect = CGRect(x: x - 1.25, y: centerY - 11, width: 2.5, height: 22)
+                context.fill(Path(roundedRect: rect, cornerRadius: 1.25), with: .color(RectoColors.accent))
             }
         }
         .frame(width: trackWidth, height: 44)
@@ -870,6 +949,7 @@ struct LibraryReelScrubber: View {
                 book: book,
                 progress: progressProvider(book),
                 coverURL: coverURLProvider(book),
+                positionText: "\(previewIndex + 1) / \(books.count)",
                 caretOffset: caretOffset
             )
             .frame(width: cardWidth)
@@ -934,6 +1014,7 @@ struct ScrubPreviewCard: View {
     let book: Book
     let progress: Double
     let coverURL: URL?
+    var positionText: String? = nil
     var caretOffset: CGFloat = 108
 
     private var percent: Int { LibraryShelf.percent(progress) }
@@ -953,6 +1034,14 @@ struct ScrubPreviewCard: View {
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(statusInk)
                         .lineLimit(1)
+                    if let positionText {
+                        Spacer(minLength: 4)
+                        Text(positionText)
+                            .font(.caption2.weight(.medium))
+                            .monospacedDigit()
+                            .foregroundStyle(RectoColors.textSecondary)
+                            .lineLimit(1)
+                    }
                 }
                 Text(book.title)
                     .font(RectoType.editorialTitle(14))

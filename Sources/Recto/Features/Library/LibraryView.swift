@@ -26,8 +26,11 @@ enum LibrarySheet: Identifiable {
 }
 
 struct LibraryView: View {
+    var readerZoomNamespace: Namespace.ID? = nil
+
     @Environment(AppModel.self) private var appModel
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.colorScheme) private var colorScheme
     @State private var viewModel = LibraryViewModel()
     @State private var documentPicker = BookDocumentPicker()
     @State private var activeSheet: LibrarySheet?
@@ -260,7 +263,7 @@ struct LibraryView: View {
                     .frame(minHeight: 150)
                     .layoutPriority(1)
                 jacketCard(for: book, viewModel: viewModel)
-                    .padding(.top, 2)
+                    .padding(.top, 8)
                 Spacer(minLength: 0)
                 scrubber(viewModel: viewModel)
                     .padding(.horizontal, 20)
@@ -414,64 +417,121 @@ struct LibraryView: View {
 
     // MARK: Reel
 
+    private func reelAmbientGlowColor(for book: Book) -> Color? {
+        guard !appModel.defaults.einkGrayscaleEnabled else { return nil }
+        if let coverURL = appModel.container.fileStore.coverURL(for: book),
+           let sampled = CoverImageCache.shared.dominantColor(for: coverURL) {
+            return sampled
+        }
+        return CoverView.fallbackGlowColor(for: book)
+    }
+
     private func reelView(book: Book, viewModel: LibraryViewModel) -> some View {
         let motionReduced = reduceMotion
+        let glowColor = reelAmbientGlowColor(for: book)
+        let isDark = colorScheme == .dark
         return GeometryReader { proxy in
-            let coverHeight = min(max(proxy.size.height - 20, 150), 420)
+            let coverHeight = min(max(proxy.size.height - 22, 150), 420)
             let coverWidth = coverHeight * 2.0 / 3.0
             let sideMargin = max(20, (proxy.size.width - coverWidth) / 2)
 
-            ScrollView(.horizontal, showsIndicators: false) {
-                LazyHStack(spacing: 16) {
-                    ForEach(viewModel.books) { item in
-                        let isActive = item.id == book.id
-                        let itemIndex = viewModel.books.firstIndex(where: { $0.id == item.id })
-                        let previousBook = itemIndex.flatMap { $0 > 0 ? viewModel.books[$0 - 1] : nil }
-                        let nextBook = itemIndex.flatMap { $0 < viewModel.books.count - 1 ? viewModel.books[$0 + 1] : nil }
-                        Button {
-                            if isActive {
-                                appModel.openBook(item)
-                            } else {
-                                focus(book: item, animated: true)
+            ZStack {
+                if let glowColor {
+                    RadialGradient(
+                        colors: [
+                            glowColor.opacity(isDark ? 0.24 : 0.14),
+                            glowColor.opacity(isDark ? 0.08 : 0.04),
+                            .clear,
+                        ],
+                        center: .center,
+                        startRadius: coverWidth * 0.15,
+                        endRadius: max(proxy.size.width, proxy.size.height) * 0.62
+                    )
+                    .frame(width: proxy.size.width, height: proxy.size.height + 40)
+                    .allowsHitTesting(false)
+                    .animation(motionReduced ? nil : .easeOut(duration: 0.35), value: book.id)
+                }
+
+                ScrollView(.horizontal, showsIndicators: false) {
+                    LazyHStack(spacing: 18) {
+                        ForEach(viewModel.books) { item in
+                            let isActive = item.id == book.id
+                            let itemIndex = viewModel.books.firstIndex(where: { $0.id == item.id })
+                            let previousBook = itemIndex.flatMap { $0 > 0 ? viewModel.books[$0 - 1] : nil }
+                            let nextBook = itemIndex.flatMap { $0 < viewModel.books.count - 1 ? viewModel.books[$0 + 1] : nil }
+                            Button {
+                                if isActive {
+                                    appModel.openBook(item)
+                                } else {
+                                    focus(book: item, animated: true)
+                                }
+                            } label: {
+                                CoverView(
+                                    book: item,
+                                    coverURL: appModel.container.fileStore.coverURL(for: item),
+                                    progress: viewModel.progress(for: item)
+                                )
+                                .frame(width: coverWidth, height: coverHeight)
+                                .shadow(
+                                    color: Color.black.opacity(isDark ? 0.42 : 0.14),
+                                    radius: isActive ? 4 : 2,
+                                    x: 0,
+                                    y: isActive ? 3 : 2
+                                )
+                                .shadow(
+                                    color: Color.black.opacity(isDark ? 0.48 : 0.18),
+                                    radius: isActive ? 20 : 8,
+                                    x: 0,
+                                    y: isActive ? 12 : 6
+                                )
+                                .scrollTransition(.interactive, axis: .horizontal) { content, phase in
+                                    content
+                                        .scaleEffect(motionReduced || phase.isIdentity ? 1 : 0.84)
+                                        .opacity(motionReduced || phase.isIdentity ? 1 : 0.44)
+                                        .rotation3DEffect(
+                                            .degrees(motionReduced || phase.isIdentity ? 0 : phase.value * -9),
+                                            axis: (x: 0, y: 1, z: 0),
+                                            perspective: 0.45
+                                        )
+                                        .offset(y: motionReduced || phase.isIdentity ? 0 : abs(phase.value) * 8)
+                                }
                             }
-                        } label: {
-                            CoverView(
-                                book: item,
-                                coverURL: appModel.container.fileStore.coverURL(for: item),
-                                progress: viewModel.progress(for: item)
+                            .buttonStyle(RectoCoverPressStyle(reduceMotion: motionReduced))
+                            .modifier(ReaderZoomSourceModifier(id: item.id, namespace: readerZoomNamespace))
+                            .id(item.id)
+                            .contextMenu {
+                                bookContextMenu(item, viewModel: viewModel)
+                            }
+                            .accessibilityLabel(
+                                "\(item.title), by \(item.authors), \(LibraryShelf.percent(viewModel.progress(for: item)))% read"
                             )
-                            .frame(width: coverWidth, height: coverHeight)
-                            .scrollTransition(.interactive, axis: .horizontal) { content, phase in
-                                content
-                                    .scaleEffect(motionReduced || phase.isIdentity ? 1 : 0.8)
-                                    .opacity(motionReduced || phase.isIdentity ? 1 : 0.46)
-                            }
+                            .accessibilityHint(isActive ? "Opens the book" : "Selects this book")
+                            .accessibilityAddTraits(isActive ? [.isButton, .isSelected] : .isButton)
+                            .accessibilityFocused($accessibleFocusedBookID, equals: item.id)
+                            .modifier(ReelItemAccessibilityActions(
+                                hasPrevious: previousBook != nil,
+                                hasNext: nextBook != nil,
+                                onPrevious: { if let previousBook { focusFromAccessibilityAction(previousBook) } },
+                                onNext: { if let nextBook { focusFromAccessibilityAction(nextBook) } }
+                            ))
                         }
-                        .buttonStyle(.plain)
-                        .id(item.id)
-                        .contextMenu {
-                            bookContextMenu(item, viewModel: viewModel)
-                        }
-                        .accessibilityLabel(
-                            "\(item.title), by \(item.authors), \(LibraryShelf.percent(viewModel.progress(for: item)))% read"
-                        )
-                        .accessibilityHint(isActive ? "Opens the book" : "Selects this book")
-                        .accessibilityAddTraits(isActive ? [.isButton, .isSelected] : .isButton)
-                        .accessibilityFocused($accessibleFocusedBookID, equals: item.id)
-                        .modifier(ReelItemAccessibilityActions(
-                            hasPrevious: previousBook != nil,
-                            hasNext: nextBook != nil,
-                            onPrevious: { if let previousBook { focusFromAccessibilityAction(previousBook) } },
-                            onNext: { if let nextBook { focusFromAccessibilityAction(nextBook) } }
-                        ))
+                    }
+                    .scrollTargetLayout()
+                }
+                .modifier(ReelScrollTargetBehavior())
+                .scrollPosition(id: $scrollPositionID)
+                .contentMargins(.horizontal, sideMargin, for: .scrollContent)
+                .mask {
+                    HStack(spacing: 0) {
+                        LinearGradient(colors: [.clear, .black], startPoint: .leading, endPoint: .trailing)
+                            .frame(width: 20)
+                        Color.black
+                        LinearGradient(colors: [.black, .clear], startPoint: .leading, endPoint: .trailing)
+                            .frame(width: 20)
                     }
                 }
-                .scrollTargetLayout()
+                .frame(height: proxy.size.height)
             }
-            .modifier(ReelScrollTargetBehavior())
-            .scrollPosition(id: $scrollPositionID)
-            .contentMargins(.horizontal, sideMargin, for: .scrollContent)
-            .frame(height: proxy.size.height)
             .onChange(of: proxy.size.width) { _, _ in
                 recenterFocusedBook()
             }
@@ -492,22 +552,27 @@ struct LibraryView: View {
             readingSeconds: viewModel.readingSecondsByBook[book.id] ?? 0
         )
         let selected: LibraryJacketTab = jacketTabs[book.id] ?? .about
-        return LibraryJacketCard(
-            model: model,
-            selectedTab: selected,
-            onSelectTab: { tab in
-                withAnimation(reduceMotion ? nil : .easeOut(duration: 0.16)) {
-                    jacketTabs[book.id] = tab
+        ZStack {
+            LibraryJacketCard(
+                model: model,
+                selectedTab: selected,
+                onSelectTab: { tab in
+                    withAnimation(reduceMotion ? nil : .easeOut(duration: 0.16)) {
+                        jacketTabs[book.id] = tab
+                    }
+                },
+                onOpenNotes: {
+                    appModel.openNotes(for: book.id)
+                },
+                lookupState: descriptionLookups[book.id] ?? .idle,
+                onLookupDescription: {
+                    lookupDescription(for: book, automatic: false)
                 }
-            },
-            onOpenNotes: {
-                appModel.openNotes(for: book.id)
-            },
-            lookupState: descriptionLookups[book.id] ?? .idle,
-            onLookupDescription: {
-                lookupDescription(for: book, automatic: false)
-            }
-        )
+            )
+            .id(book.id)
+            .transition(reduceMotion ? .identity : .opacity.combined(with: .offset(y: 4)))
+        }
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: book.id)
         .padding(.horizontal, 22)
         .frame(maxWidth: 420)
     }
@@ -1109,6 +1174,30 @@ private struct ReelScrollTargetBehavior: ViewModifier {
             content.scrollTargetBehavior(.viewAligned(limitBehavior: .alwaysByOne))
         } else {
             content.scrollTargetBehavior(.viewAligned)
+        }
+    }
+}
+
+private struct RectoCoverPressStyle: ButtonStyle {
+    let reduceMotion: Bool
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed && !reduceMotion ? 0.97 : 1)
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.14), value: configuration.isPressed)
+    }
+}
+
+private struct ReaderZoomSourceModifier: ViewModifier {
+    let id: String
+    let namespace: Namespace.ID?
+
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if #available(iOS 18.0, *), let namespace {
+            content.matchedTransitionSource(id: id, in: namespace)
+        } else {
+            content
         }
     }
 }

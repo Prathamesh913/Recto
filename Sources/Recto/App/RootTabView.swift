@@ -17,6 +17,7 @@ struct RootTabView: View {
     @State private var selectedTab = 0
     @State private var previousTab = 0
     @State private var showAdd = false
+    @Namespace private var readerZoomNamespace
 
     private static let addTabValue = 3
 
@@ -60,11 +61,7 @@ struct RootTabView: View {
         }
         .animation(.easeOut(duration: 0.2), value: appModel.toast)
         .fullScreenCover(item: $appModel.activeReader) { session in
-            ReaderView(session: session)
-                .id(session.id)
-                .environment(appModel)
-                .rectoAppGrayscale()
-                .interactiveDismissDisabled(true)
+            readerDestination(for: session)
         }
         .alert(
             appModel.alert?.title ?? "",
@@ -128,6 +125,20 @@ struct RootTabView: View {
     }
 
     @ViewBuilder
+    private func readerDestination(for session: ReaderSession) -> some View {
+        let base = ReaderView(session: session)
+            .id(session.id)
+            .environment(appModel)
+            .rectoAppGrayscale()
+            .interactiveDismissDisabled(true)
+        if #available(iOS 18.0, *) {
+            base.navigationTransition(.zoom(sourceID: session.bookID, in: readerZoomNamespace))
+        } else {
+            base
+        }
+    }
+
+    @ViewBuilder
     private var tabs: some View {
         if #available(iOS 18.0, *) {
             modernTabs
@@ -143,7 +154,7 @@ struct RootTabView: View {
     private var modernTabs: some View {
         TabView(selection: $selectedTab) {
             Tab(value: 0) {
-                LibraryView()
+                LibraryView(readerZoomNamespace: readerZoomNamespace)
             } label: {
                 Image(systemName: "books.vertical")
                     .accessibilityLabel("Library")
