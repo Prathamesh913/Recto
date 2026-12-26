@@ -177,7 +177,8 @@ struct NotesFolioBleedFeed: View {
     }
 
     var body: some View {
-        GeometryReader { geo in
+        let motionReduced = reduceMotion
+        return GeometryReader { geo in
             let cardWidth = max(1, geo.size.width)
             let cardHeight = max(240, geo.size.height)
 
@@ -223,8 +224,8 @@ struct NotesFolioBleedFeed: View {
                             .frame(width: cardWidth, height: cardHeight)
                             .scrollTransition(.interactive, axis: .vertical) { content, phase in
                                 content
-                                    .scaleEffect(reduceMotion || phase.isIdentity ? 1 : 0.96)
-                                    .opacity(reduceMotion || phase.isIdentity ? 1 : 0.72)
+                                    .scaleEffect(motionReduced || phase.isIdentity ? 1 : 0.96)
+                                    .opacity(motionReduced || phase.isIdentity ? 1 : 0.72)
                             }
                             .id(item.id)
                         }
