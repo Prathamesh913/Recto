@@ -16,12 +16,22 @@
       "iconURL": "https://raw.githubusercontent.com/Prathamesh913/Recto/main/icon.png",
       "tintColor": "BC432B",
       "category": "productivity",
-      "size": 39737583,
+      "size": 39653951,
       "appPermissions": {
         "entitlements": [],
         "privacy": {}
       },
       "versions": [
+        {
+          "version": "1.0.37",
+          "buildVersion": "38",
+          "date": "2026-12-26",
+          "localizedDescription": "Recto 1.0.37 (38) — Cleaner Library Header. Removed the redundant segmented status tabs (All / Reading / Up next / Finished) from above the Reel—those filters remain in the top-bar Filter menu—freeing more space for book covers and leaving just the Recto bar and the Index / position row. When a status, collection, rating, completion, or review filter is active, a compact tappable pill appears beside Index so you can see what is filtered and clear it in one tap. Core 97 and Data 11 tests pass.",
+          "downloadURL": "https://github.com/Prathamesh913/Recto/releases/download/v1.0.37-b38/Recto.ipa",
+          "size": 39653951,
+          "sha256": "daecb2c4f0282ca09a26e1e762ba2328d636bc5a835db9b83ed9542a0f5c4db1",
+          "minOSVersion": "17.0"
+        },
         {
           "version": "1.0.36",
           "buildVersion": "37",
