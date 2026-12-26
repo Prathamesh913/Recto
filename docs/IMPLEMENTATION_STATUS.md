@@ -20,9 +20,24 @@ uses the FlareStore/AltStore route instead:
 
 - Toolchain upgraded to xtool 1.26.0 with slim SDK `epoch=4,darwinTools=1.1.0,oam=1.4.1`.
 - `xtool dev build -c release --ipa` passed with zero warnings and produced a
-  37.90 MB unsigned `Recto.ipa` (version 1.0.36, build 37).
-- Published **v1.0.36 (37)** to `Prathamesh913/Recto` — **Consistent Reel
-  Layout & Comic Description Lookup**:
+  37.82 MB unsigned `Recto.ipa` (version 1.0.37, build 38).
+- Published **v1.0.37 (38)** to `Prathamesh913/Recto` — **Cleaner Library
+  Header**:
+  - Removed the redundant segmented `LibraryStatusTabs` row above the Reel
+    (`All / Reading / Up next / Finished` remain in the top-bar Filter menu),
+    freeing vertical space for book covers and leaving just the `Recto` bar
+    and the `Index` / position row.
+  - Added a compact, tappable active-filter clear pill beside `Index` in
+    `headRow` that appears only when a status, collection, rating,
+    completion, or review filter is active (with `+<n>` when multiple filters
+    apply).
+  - `RectoCore` (97) and `RectoData` (11) tests pass; release build completed
+    with zero warnings.
+  - Release SHA-256: `daecb2c4f0282ca09a26e1e762ba2328d636bc5a835db9b83ed9542a0f5c4db1`;
+    FlareStore feed size (`39,653,951` bytes) and digest verified against the
+    release asset.
+- Previous release: **v1.0.36 (37)**, 37.90 MB, Consistent Reel Layout &
+  Comic Description Lookup:
   - Locked `LibraryJacketCard.evidenceContent` to a single Dynamic Type–scaled
     height (`96–148 pt`) with internal vertical scrolling when content
     overflows, `progressRow` to `34 pt`, and `headRow` to `28 pt` at standard
