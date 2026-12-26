@@ -49,6 +49,7 @@ struct LibraryView: View {
     private enum TopBarControl: Hashable {
         case search
         case filter
+        case index
     }
 
     @State private var restoreFocusAfterSheetID: String?
@@ -249,9 +250,11 @@ struct LibraryView: View {
                 )
                 Spacer(minLength: 0)
             } else if let book = focusedBook {
-                headRow(book: book, viewModel: viewModel)
-                    .padding(.horizontal, 22)
-                    .padding(.top, 4)
+                if let summary = activeFilterSummary(viewModel: viewModel) {
+                    activeFilterRow(summary: summary)
+                        .padding(.horizontal, 20)
+                        .padding(.top, 2)
+                }
                 reelView(book: book, viewModel: viewModel)
                     .frame(maxHeight: 440)
                     .frame(minHeight: 150)
@@ -307,6 +310,15 @@ struct LibraryView: View {
                 }
                 .accessibilityLabel(hasActiveFilter(viewModel: viewModel) ? "Filter and sort books, filters active" : "Filter and sort books")
                 .accessibilityFocused($focusedTopBarControl, equals: .filter)
+
+                Button {
+                    sheetOpenerControl = .index
+                    activeSheet = .index
+                } label: {
+                    topBarIcon("list.bullet", size: 17)
+                }
+                .accessibilityLabel("Open index")
+                .accessibilityFocused($focusedTopBarControl, equals: .index)
 
                 Button {
                     appModel.requestDiceRoll()
@@ -369,68 +381,35 @@ struct LibraryView: View {
         return "\(parts[0]) +\(parts.count - 1)"
     }
 
-    private func headRow(book: Book, viewModel: LibraryViewModel) -> some View {
+    private func activeFilterRow(summary: String) -> some View {
         HStack(alignment: .center, spacing: 8) {
             Button {
-                activeSheet = .index
+                pendingFocusID = nil
+                viewModel.clearFilters()
             } label: {
-                HStack(spacing: 5) {
-                    Image(systemName: "list.bullet")
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(RectoColors.accent)
-                    Text("Index")
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(RectoColors.textPrimary)
+                HStack(spacing: 4) {
+                    Text(summary)
+                        .lineLimit(1)
+                    Image(systemName: "xmark")
+                        .font(.system(size: 9, weight: .bold))
                 }
-                .padding(.vertical, 6)
-                .padding(.trailing, 8)
-                .contentShape(Rectangle())
+                .font(.caption.weight(.medium))
+                .foregroundStyle(RectoColors.accent)
+                .padding(.horizontal, 8)
+                .padding(.vertical, 4)
+                .background(
+                    Capsule(style: .continuous)
+                        .fill(RectoColors.accent.opacity(0.12))
+                )
+                .contentShape(Capsule(style: .continuous))
             }
             .buttonStyle(RectoTactileButtonStyle(reduceMotion: reduceMotion))
-            .accessibilityLabel("Open index")
+            .accessibilityLabel("Clear filter: \(summary)")
+            .accessibilityHint("Shows all books.")
 
-            if let summary = activeFilterSummary(viewModel: viewModel) {
-                Button {
-                    pendingFocusID = nil
-                    viewModel.clearFilters()
-                } label: {
-                    HStack(spacing: 4) {
-                        Text(summary)
-                            .lineLimit(1)
-                        Image(systemName: "xmark")
-                            .font(.system(size: 9, weight: .bold))
-                    }
-                    .font(.caption.weight(.medium))
-                    .foregroundStyle(RectoColors.accent)
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 4)
-                    .background(
-                        Capsule(style: .continuous)
-                            .fill(RectoColors.accent.opacity(0.12))
-                    )
-                    .contentShape(Capsule(style: .continuous))
-                }
-                .buttonStyle(RectoTactileButtonStyle(reduceMotion: reduceMotion))
-                .accessibilityLabel("Clear filter: \(summary)")
-                .accessibilityHint("Shows all books.")
-            }
-
-            Spacer(minLength: 8)
-
-            Text(positionLabel(book: book, viewModel: viewModel))
-                .font(.caption.weight(.medium))
-                .monospacedDigit()
-                .foregroundStyle(RectoColors.textSecondary)
-                .lineLimit(1)
+            Spacer(minLength: 0)
         }
         .frame(height: dynamicTypeSize.isAccessibilitySize ? nil : 28)
-    }
-
-    private func positionLabel(book: Book, viewModel: LibraryViewModel) -> String {
-        guard let index = viewModel.books.firstIndex(where: { $0.id == book.id }) else {
-            return ""
-        }
-        return "\(index + 1) of \(viewModel.books.count)"
     }
 
     // MARK: Reel
