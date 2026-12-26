@@ -20,9 +20,35 @@ uses the FlareStore/AltStore route instead:
 
 - Toolchain upgraded to xtool 1.26.0 with slim SDK `epoch=4,darwinTools=1.1.0,oam=1.4.1`.
 - `xtool dev build -c release --ipa` passed with zero warnings and produced a
-  37.78 MB unsigned `Recto.ipa` (version 1.0.38, build 39).
-- Published **v1.0.38 (39)** to `Prathamesh913/Recto` — **Single-Row Library
-  Header**:
+  38.02 MB unsigned `Recto.ipa` (version 1.0.39, build 40).
+- Published **v1.0.39 (40)** to `Prathamesh913/Recto` — **Library UI & Editorial
+  Polish**:
+  - **Cover Reel:** subtle 3D tilt/arc depth and horizontal edge fade mask on
+    peeking covers, adaptive rim hairline for dark/light covers, deeper spine
+    crease with trailing page-edge strip on larger covers, two-layer hardcover
+    drop shadow, `0.97` tactile press detent, cached cover-tinted ambient
+    radial glow (skipped in E-Ink grayscale), upgraded linen-style archival
+    fallback covers (diagonal sheen, inset frame, accent rule), and native
+    iOS 18+ cover-to-reader zoom transition via `matchedTransitionSource` /
+    `navigationTransition(.zoom)`.
+  - **Folio & Typography:** parses inline Markdown (`**bold**`, `*italic*`)
+    into `AttributedString` for real `Literata` weights, removes the 3-line
+    truncation on `About` with a soft bottom alpha-fade mask, sharpens the
+    progress bar into a `2 pt` hairline with quarter notches and a luminous
+    leading dot (quieter `percentText` at `0%`), tints the active tab
+    underline with `RectoColors.accent`, upgrades the `Highlight` quote bar
+    and tinted serif opening quote glyph, formats `Details` as a 3-column
+    colophon grid (2 at `> .xLarge`) with hairline rules, refines vertical
+    spacing, and cross-fades the Folio as the active book changes.
+  - **Scrubber:** camera-dial graduated ticks around the active needle with
+    outer-edge opacity fade on dense shelves and an ephemeral `X / Y` position
+    counter in `ScrubPreviewCard` shown only while scrubbing/rolling.
+  - `RectoCore` (97) and `RectoData` (11) tests pass; release build completed
+    with zero warnings.
+  - Release SHA-256: `2f2e65601389cf21422bef08df3c681ea622ddf41266b8ac6f4a085973cc0fae`;
+    FlareStore feed size (`39,865,719` bytes) and digest verified against the
+    release asset.
+- Previous release: **v1.0.38 (39)**, 37.78 MB, Single-Row Library Header:
   - Moved **Index** into the top-right glass capsule as an icon-only
     `list.bullet` button between **Filter** and **Dice**
     (`[Search · Filter · Index · Dice]`), keeping `44×44 pt` hit targets and
