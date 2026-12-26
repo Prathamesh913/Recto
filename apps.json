@@ -16,12 +16,22 @@
       "iconURL": "https://raw.githubusercontent.com/Prathamesh913/Recto/main/icon.png",
       "tintColor": "BC432B",
       "category": "productivity",
-      "size": 39865719,
+      "size": 40905839,
       "appPermissions": {
         "entitlements": [],
         "privacy": {}
       },
       "versions": [
+        {
+          "version": "1.0.40",
+          "buildVersion": "41",
+          "date": "2026-12-26",
+          "localizedDescription": "Recto 1.0.40 (41) — Folio Bleed Notes Feed. The Notes tab now opens to the Dark Bleed full-screen vertical paging feed: each highlight floats over a cover-sampled atmospheric gradient (with subtle matte grain, off in E-Ink grayscale) and kinetic Literata sizing with a soft bottom scroll fade. Includes a live scrubbable right-edge progress hairline with haptic ticks and an ephemeral counter, double-tap to star highlights, a frosted 3-tab drawer (Note with inline editing and ink re-tagging, Context showing tappable sibling highlights from the same book, and Book with live reading progress, Read, and Share), a 4:5 Share Quote Card sheet (Cover / Dark / Paper finishes), a Newest / Shuffle mode pill, and a 1-tap toggle back to the classic List view. Core 97 and Data 11 tests pass.",
+          "downloadURL": "https://github.com/Prathamesh913/Recto/releases/download/v1.0.40-b41/Recto.ipa",
+          "size": 40905839,
+          "sha256": "3698d9ff23cc4eae042c107f2f53955c46e212eccd5443b5cfe210cf107c9796",
+          "minOSVersion": "17.0"
+        },
         {
           "version": "1.0.39",
           "buildVersion": "40",
