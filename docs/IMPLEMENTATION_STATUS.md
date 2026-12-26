@@ -1,11 +1,11 @@
 # Recto implementation status
 
-Verified on 2026-12-25 on the Linux build host with Swift 6.4.4, xtool, and the
+Verified on 2026-12-26 on the Linux build host with Swift 6.4.4, xtool, and the
 Darwin iPhoneOS 27.1 SDK.
 
 | PRD slice | Scope | Status | Verification |
 | --- | --- | --- | --- |
-| 1. Foundation & storage | SwiftPM app + `RectoCore` + `RectoData`, theme tokens, migrations, SHA-256 / partial-MD5, durable file store | Implemented | `swift test --package-path Packages/RectoCore` (90 tests), `swift test --package-path Packages/RectoData` (11 tests) |
+| 1. Foundation & storage | SwiftPM app + `RectoCore` + `RectoData`, theme tokens, migrations, SHA-256 / partial-MD5, durable file store | Implemented | `swift test --package-path Packages/RectoCore` (97 tests), `swift test --package-path Packages/RectoData` (11 tests) |
 | 2. Ingestion & library UI | Copy-mode multi-file document picker via UIKit, coordinated staging, Open In, metadata/cover extraction, fallback covers, status tabs + cover Reel + cardless Folio panel, bottom scrubber with preview and haptics, grouped Index sheet, search sheet, collections/tags, sort, FTS5 search, inline editor | Implemented | Core/Data tests for hashing, duplicate identity, filters, sort, FTS5, collections/tags; app compiles arm64 iOS 17+ with zero warnings |
 | 3. Core EPUB reader | Readium navigator wrapper, auto-hiding HUD, dual footer, chapter scrubber, jump stack / Back Pill, tap zones, brightness edge, TOC, in-book search | Implemented | App compiles arm64 iOS 17+ (debug + release) with zero warnings; gesture and WebKit behavior requires on-device check |
 | 4. Typography & CSS engine | Global/per-book overrides, 4 themes, fonts, size/leading/margins/alignment/flow, 3 CSS tiers, table CSS, image lightbox, footnote sheet | Implemented | Core tests cover inheritance, clamping, theme/ink tokens, strict CSS generation; first-paint CSS injection via `TransformingContainer`; on-device rendering requires check |
@@ -20,9 +20,33 @@ uses the FlareStore/AltStore route instead:
 
 - Toolchain upgraded to xtool 1.26.0 with slim SDK `epoch=4,darwinTools=1.1.0,oam=1.4.1`.
 - `xtool dev build -c release --ipa` passed with zero warnings and produced a
-  37.84 MB unsigned `Recto.ipa` (version 1.0.35, build 36).
-- Published **v1.0.35 (36)** to `Prathamesh913/Recto` — **Smarter Comic
-  Compression**:
+  37.90 MB unsigned `Recto.ipa` (version 1.0.36, build 37).
+- Published **v1.0.36 (37)** to `Prathamesh913/Recto` — **Consistent Reel
+  Layout & Comic Description Lookup**:
+  - Locked `LibraryJacketCard.evidenceContent` to a single Dynamic Type–scaled
+    height (`96–148 pt`) with internal vertical scrolling when content
+    overflows, `progressRow` to `34 pt`, and `headRow` to `28 pt` at standard
+    sizes so swiping between books no longer resizes the cover or shifts the
+    layout vertically.
+  - Moved the **Index** control off the scrubber line to the leading side of
+    `headRow` (balanced across from the book count / collection label), giving
+    the scrubber timeline the full screen width, and increased bottom padding
+    above the Liquid Glass tab bar (`4 pt` → `26 pt`).
+  - Added `ComicDescriptionLookup` in `RectoCore` for free, keyless CBZ
+    comic/manga/manhwa description lookup: Marvel, DC and Image Comics Fandom
+    MediaWiki APIs (preferring spoiler-free `Solicit` copy), AniList GraphQL
+    for manga/manhwa/manhua, and a comic-guarded Wikipedia fallback. EPUBs keep
+    Open Library; CBZ uses a separate miss cache so previously missed comics
+    retry automatically. Updated Settings privacy copy and FlareStore feed
+    description accordingly.
+  - `RectoCore` (97) and `RectoData` (11) tests pass; release build completed
+    with zero warnings.
+  - Release SHA-256: `2428feeb35ed8b495069917f4d95219bccb7db96880c77f8fa850ddb335a2997`;
+    FlareStore feed size (`39,737,583` bytes) and digest verified against the
+    release asset.
+- Previous release: **v1.0.35 (36)**, 37.84 MB, Smarter Comic Compression (also
+  included the `4d7c086` / `caa9252` interactive page-curl responsiveness,
+  flicker-fix and cleanup commits):
   - CBZ shrinking now targets a **15 MB** byte budget instead of a fixed
     encode. It starts at JPEG quality 85 and 2560 px on the long edge, then
     retries with a proportional edge reduction (square-root size scaling,
