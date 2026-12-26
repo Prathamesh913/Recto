@@ -20,9 +20,31 @@ uses the FlareStore/AltStore route instead:
 
 - Toolchain upgraded to xtool 1.26.0 with slim SDK `epoch=4,darwinTools=1.1.0,oam=1.4.1`.
 - `xtool dev build -c release --ipa` passed with zero warnings and produced a
-  38.02 MB unsigned `Recto.ipa` (version 1.0.39, build 40).
-- Published **v1.0.39 (40)** to `Prathamesh913/Recto` — **Library UI & Editorial
-  Polish**:
+  39.01 MB unsigned `Recto.ipa` (version 1.0.40, build 41).
+- Published **v1.0.40 (41)** to `Prathamesh913/Recto` — **Folio Bleed Notes
+  Feed**:
+  - Replaced the default **Notes** list with the full-screen vertical paging
+    **Dark Bleed (Folio Bleed)** feed in `NotesFolioBleedComponents.swift`
+    and `GlobalNotesView.swift`: cover-sampled atmospheric gradient washes
+    (reusing `CoverImageCache.dominantColor`, auto-off in E-Ink grayscale),
+    subtle matte paper grain, floating book-stamp pill, kinetic `Literata`
+    sizing (`16–25 pt`) with a soft bottom alpha-fade scroll mask, and subtle
+    interactive vertical `scrollTransition` depth.
+  - Added a live scrubbable right-edge progress hairline (with haptics and an
+    ephemeral `X / Y` pill), double-tap to star highlights (persisted locally
+    in `StarredNotesStore`), a frosted 3-tab drawer (**Note** with inline
+    editing and ink role re-tagging, **Context** with tappable sibling
+    highlights from the same book, and **Book** with live reading progress,
+    `Read`, and `Share`), a 4:5 **Share Quote Card** sheet (`Cover` / `Dark` /
+    `Paper` finishes rendered via `ImageRenderer`), a `Newest` / `Shuffle`
+    order pill, and a 1-tap toggle back to the classic **List** view.
+  - Removed the exploration prototype folder `prototypes/notes-deck/`.
+  - `RectoCore` (97) and `RectoData` (11) tests pass; release build completed
+    with zero warnings.
+  - Release SHA-256: `3698d9ff23cc4eae042c107f2f53955c46e212eccd5443b5cfe210cf107c9796`;
+    FlareStore feed size (`40,905,839` bytes) and digest verified against the
+    release asset.
+- Previous release: **v1.0.39 (40)**, 38.02 MB, Library UI & Editorial Polish:
   - **Cover Reel:** subtle 3D tilt/arc depth and horizontal edge fade mask on
     peeking covers, adaptive rim hairline for dark/light covers, deeper spine
     crease with trailing page-edge strip on larger covers, two-layer hardcover
