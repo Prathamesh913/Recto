@@ -20,9 +20,23 @@ uses the FlareStore/AltStore route instead:
 
 - Toolchain upgraded to xtool 1.26.0 with slim SDK `epoch=4,darwinTools=1.1.0,oam=1.4.1`.
 - `xtool dev build -c release --ipa` passed with zero warnings and produced a
-  37.82 MB unsigned `Recto.ipa` (version 1.0.37, build 38).
-- Published **v1.0.37 (38)** to `Prathamesh913/Recto` — **Cleaner Library
+  37.78 MB unsigned `Recto.ipa` (version 1.0.38, build 39).
+- Published **v1.0.38 (39)** to `Prathamesh913/Recto` — **Single-Row Library
   Header**:
+  - Moved **Index** into the top-right glass capsule as an icon-only
+    `list.bullet` button between **Filter** and **Dice**
+    (`[Search · Filter · Index · Dice]`), keeping `44×44 pt` hit targets and
+    adding `.index` to `TopBarControl` for VoiceOver focus restoration.
+  - Removed the `X of Y` position counter and the default second header row.
+  - Kept the compact tappable active-filter clear pill (`activeFilterRow`)
+    only when a status, collection, rating, completion, or review filter is
+    active.
+  - `RectoCore` (97) and `RectoData` (11) tests pass; release build completed
+    with zero warnings.
+  - Release SHA-256: `86af2e9ca5bb830149f8f26aa08bb97cc9fb7b2f63616c8c85c46b56797b0e0e`;
+    FlareStore feed size (`39,619,207` bytes) and digest verified against the
+    release asset.
+- Previous release: **v1.0.37 (38)**, 37.82 MB, Cleaner Library Header:
   - Removed the redundant segmented `LibraryStatusTabs` row above the Reel
     (`All / Reading / Up next / Finished` remain in the top-bar Filter menu),
     freeing vertical space for book covers and leaving just the `Recto` bar
