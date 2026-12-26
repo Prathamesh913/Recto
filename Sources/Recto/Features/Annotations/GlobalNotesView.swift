@@ -11,17 +11,33 @@ struct NotesQueryKey: Hashable {
     let revision: Int
 }
 
+enum NotesDisplayMode: String {
+    case bleed
+    case list
+}
+
+enum NotesOrderMode: String {
+    case newest
+    case shuffle
+}
+
 @MainActor
 @Observable
 final class GlobalNotesViewModel {
     var notes: [AnnotationWithBook] = []
+    var displayedNotes: [AnnotationWithBook] = []
     var books: [Book] = []
+    var booksByID: [String: Book] = [:]
+    var progressByBook: [String: Double] = [:]
+    var siblingsByBook: [String: [Annotation]] = [:]
     var searchText: String = ""
     var colorFilter: HighlightColorKey? = nil
     var bookFilterID: String? = nil
     var dateFilter: NotesDateFilter = .any
+    var orderMode: NotesOrderMode = .newest
     var hasLoaded: Bool = false
     var isLoading: Bool = false
+    private var shuffledOrder: [String] = []
 
     func queryKey(revision: Int) -> NotesQueryKey {
         NotesQueryKey(
@@ -52,22 +68,76 @@ final class GlobalNotesViewModel {
         dateFilter = .any
     }
 
+    func toggleOrderMode() {
+        if orderMode == .newest {
+            orderMode = .shuffle
+            shuffledOrder = notes.map(\.id).shuffled()
+        } else {
+            orderMode = .newest
+            shuffledOrder = []
+        }
+        applyOrder()
+    }
+
+    private func applyOrder() {
+        guard orderMode == .shuffle else {
+            displayedNotes = notes
+            return
+        }
+        let lookup = Dictionary(uniqueKeysWithValues: notes.map { ($0.id, $0) })
+        var ordered = shuffledOrder.compactMap { lookup[$0] }
+        let included = Set(ordered.map(\.id))
+        let extras = notes.filter { !included.contains($0.id) }
+        ordered.append(contentsOf: extras)
+        displayedNotes = ordered
+    }
+
     func reload(container: AppContainer) async {
         isLoading = true
         defer { isLoading = false }
         do {
             let repo = container.annotationRepo
+            let bookRepo = container.bookRepo
             async let notesTask = repo.globalAnnotations(
                 search: searchText,
                 colorKey: colorFilter,
                 bookID: bookFilterID,
                 dateFilter: dateFilter
             )
-            async let booksTask = container.bookRepo.allBooks()
-            let (loadedNotes, loadedBooks) = try await (notesTask, booksTask)
+            async let allAnnotationsTask = repo.allAnnotations()
+            async let booksTask = bookRepo.allBooks()
+            async let progressTask = bookRepo.allProgress()
+            let (loadedNotes, allAnnotations, loadedBooks, progressRows) = try await (
+                notesTask, allAnnotationsTask, booksTask, progressTask
+            )
             guard !Task.isCancelled else { return }
+
             notes = loadedNotes
             books = loadedBooks.sorted { $0.sortTitle.localizedCaseInsensitiveCompare($1.sortTitle) == .orderedAscending }
+            booksByID = Dictionary(uniqueKeysWithValues: loadedBooks.map { ($0.id, $0) })
+            progressByBook = Dictionary(
+                progressRows.map { ($0.bookId, $0.totalProgression) },
+                uniquingKeysWith: { _, last in last }
+            )
+
+            var grouped: [String: [Annotation]] = [:]
+            for annotation in allAnnotations {
+                grouped[annotation.bookId, default: []].append(annotation)
+            }
+            for (bookID, list) in grouped {
+                grouped[bookID] = list.sorted { lhs, rhs in
+                    if lhs.totalProgression != rhs.totalProgression {
+                        return lhs.totalProgression < rhs.totalProgression
+                    }
+                    return lhs.createdAtMs < rhs.createdAtMs
+                }
+            }
+            siblingsByBook = grouped
+
+            if orderMode == .shuffle && shuffledOrder.isEmpty {
+                shuffledOrder = loadedNotes.map(\.id).shuffled()
+            }
+            applyOrder()
             hasLoaded = true
         } catch {
             if Task.isCancelled { return }
@@ -79,18 +149,29 @@ final class GlobalNotesViewModel {
 struct GlobalNotesView: View {
     @Environment(AppModel.self) private var appModel
     @State private var viewModel = GlobalNotesViewModel()
+    @State private var starredStore = StarredNotesStore()
+    @State private var displayMode: NotesDisplayMode = .bleed
+    @State private var showSearchBar = false
     @State private var showExportLibrary = false
+    @State private var shareItem: AnnotationWithBook?
     @State private var kindlePicker = KindleNotebookPicker()
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         @Bindable var viewModel = viewModel
         ZStack {
             RectoColors.bgPrimary.ignoresSafeArea()
             VStack(spacing: 0) {
-                notesHeader
-                searchBar(viewModel: viewModel)
+                notesHeader(viewModel: viewModel)
+                if displayMode == .list || showSearchBar || !viewModel.searchText.isEmpty {
+                    searchBar(viewModel: viewModel)
+                        .transition(reduceMotion ? .identity : .opacity.combined(with: .move(edge: .top)))
+                }
                 filterBar(viewModel: viewModel)
-                HairlineDivider()
+                    .padding(.bottom, displayMode == .bleed ? 4 : 0)
+                if displayMode == .list {
+                    HairlineDivider()
+                }
                 content(viewModel: viewModel)
             }
         }
@@ -98,6 +179,16 @@ struct GlobalNotesView: View {
         .sheet(isPresented: $showExportLibrary) {
             ExportSheet(request: .library)
                 .rectoAppGrayscale()
+        }
+        .sheet(item: $shareItem) { item in
+            let book = viewModel.booksByID[item.annotation.bookId]
+            NotesQuoteShareSheet(
+                item: item,
+                book: book,
+                coverURL: book.flatMap { appModel.container.fileStore.coverURL(for: $0) },
+                grayscale: appModel.defaults.einkGrayscaleEnabled
+            )
+            .rectoAppGrayscale()
         }
         .onAppear {
             consumeNotesBookRequest(viewModel: viewModel)
@@ -112,7 +203,7 @@ struct GlobalNotesView: View {
 
     // MARK: Header
 
-    private var notesHeader: some View {
+    private func notesHeader(viewModel: GlobalNotesViewModel) -> some View {
         HStack(alignment: .center, spacing: 8) {
             Text("Notes")
                 .font(.system(size: 20, weight: .semibold))
@@ -120,31 +211,86 @@ struct GlobalNotesView: View {
                 .foregroundStyle(RectoColors.textPrimary)
                 .lineLimit(1)
 
+            if viewModel.notes.count > 1 {
+                Button {
+                    withAnimation(reduceMotion ? nil : .easeOut(duration: 0.16)) {
+                        viewModel.toggleOrderMode()
+                    }
+                    appModel.showToast(viewModel.orderMode == .shuffle ? "Shuffle order" : "Newest first")
+                } label: {
+                    Text(viewModel.orderMode == .shuffle ? "Shuffle" : "Newest")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(viewModel.orderMode == .shuffle ? RectoColors.accent : RectoColors.textSecondary)
+                        .padding(.horizontal, 10)
+                        .frame(height: 28)
+                        .background(
+                            viewModel.orderMode == .shuffle ? RectoColors.accent.opacity(0.14) : RectoColors.bgSubtle,
+                            in: Capsule(style: .continuous)
+                        )
+                        .overlay(
+                            Capsule(style: .continuous)
+                                .strokeBorder(
+                                    viewModel.orderMode == .shuffle ? RectoColors.accent.opacity(0.4) : RectoColors.hairline,
+                                    lineWidth: 0.5
+                                )
+                        )
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Sort order: \(viewModel.orderMode == .shuffle ? "Shuffle" : "Newest"). Tap to toggle.")
+            }
+
             Spacer(minLength: 8)
 
             HStack(spacing: 0) {
-                Button {
-                    presentKindleImporter()
-                } label: {
-                    Image(systemName: "square.and.arrow.down")
-                        .font(.system(size: 16, weight: .regular))
-                        .foregroundStyle(RectoColors.textPrimary)
-                        .frame(width: 44, height: 44)
-                        .contentShape(Rectangle())
+                if displayMode == .bleed {
+                    Button {
+                        withAnimation(reduceMotion ? nil : .easeOut(duration: 0.18)) {
+                            showSearchBar.toggle()
+                        }
+                    } label: {
+                        Image(systemName: "magnifyingglass")
+                            .font(.system(size: 16, weight: .regular))
+                            .foregroundStyle(showSearchBar || !viewModel.searchText.isEmpty ? RectoColors.accent : RectoColors.textPrimary)
+                            .frame(width: 44, height: 44)
+                            .contentShape(Rectangle())
+                    }
+                    .accessibilityLabel("Search notes")
                 }
-                .disabled(appModel.importing)
-                .accessibilityLabel("Import Kindle highlights")
 
                 Button {
-                    showExportLibrary = true
+                    withAnimation(reduceMotion ? nil : .easeOut(duration: 0.18)) {
+                        displayMode = displayMode == .bleed ? .list : .bleed
+                    }
                 } label: {
-                    Image(systemName: "square.and.arrow.up")
+                    Image(systemName: displayMode == .bleed ? "list.bullet" : "rectangle.portrait.on.rectangle.portrait")
                         .font(.system(size: 16, weight: .regular))
                         .foregroundStyle(RectoColors.textPrimary)
                         .frame(width: 44, height: 44)
                         .contentShape(Rectangle())
                 }
-                .accessibilityLabel("Export all annotations")
+                .accessibilityLabel(displayMode == .bleed ? "Switch to list view" : "Switch to card feed")
+
+                Menu {
+                    Button {
+                        presentKindleImporter()
+                    } label: {
+                        Label("Import Kindle Highlights", systemImage: "square.and.arrow.down")
+                    }
+                    .disabled(appModel.importing)
+
+                    Button {
+                        showExportLibrary = true
+                    } label: {
+                        Label("Export All Annotations", systemImage: "square.and.arrow.up")
+                    }
+                } label: {
+                    Image(systemName: "ellipsis")
+                        .font(.system(size: 16, weight: .medium))
+                        .foregroundStyle(RectoColors.textPrimary)
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
+                }
+                .accessibilityLabel("Import and export notes")
             }
             .padding(.horizontal, 1)
             .frame(height: 44)
@@ -191,7 +337,7 @@ struct GlobalNotesView: View {
         .overlay(Capsule(style: .continuous).strokeBorder(RectoColors.hairline, lineWidth: 0.5))
         .padding(.horizontal, 20)
         .padding(.top, 6)
-        .padding(.bottom, 10)
+        .padding(.bottom, 8)
     }
 
     private func consumeNotesBookRequest(viewModel: GlobalNotesViewModel) {
@@ -303,7 +449,7 @@ struct GlobalNotesView: View {
     private func content(viewModel: GlobalNotesViewModel) -> some View {
         if !viewModel.hasLoaded {
             Spacer()
-        } else if viewModel.notes.isEmpty {
+        } else if viewModel.displayedNotes.isEmpty {
             VStack {
                 if viewModel.hasActiveFilters {
                     EmptyStateMessage(
@@ -323,9 +469,38 @@ struct GlobalNotesView: View {
                 Spacer()
             }
             .padding(.top, 48)
+        } else if displayMode == .bleed {
+            NotesFolioBleedFeed(
+                notes: viewModel.displayedNotes,
+                booksByID: viewModel.booksByID,
+                progressByBook: viewModel.progressByBook,
+                siblingsByBook: viewModel.siblingsByBook,
+                coverURLProvider: { appModel.container.fileStore.coverURL(for: $0) },
+                starredStore: starredStore,
+                hapticsEnabled: appModel.defaults.hapticsEnabled,
+                grayscale: appModel.defaults.einkGrayscaleEnabled,
+                onOpenBook: { item in
+                    appModel.openReader(bookID: item.annotation.bookId, target: .annotation(item.annotation.id))
+                },
+                onSaveNoteBody: { annotation, text in
+                    saveNoteBody(annotation, text: text)
+                },
+                onCycleInk: { annotation in
+                    cycleInk(annotation)
+                },
+                onShareCard: { item in
+                    shareItem = item
+                },
+                onDelete: { annotation in
+                    delete(annotation)
+                },
+                onToast: { msg in
+                    appModel.showToast(msg)
+                }
+            )
         } else {
             List {
-                ForEach(viewModel.notes) { item in
+                ForEach(viewModel.displayedNotes) { item in
                     Button {
                         appModel.openReader(bookID: item.annotation.bookId, target: .annotation(item.annotation.id))
                     } label: {
@@ -347,6 +522,11 @@ struct GlobalNotesView: View {
                             appModel.openReader(bookID: item.annotation.bookId, target: .annotation(item.annotation.id))
                         } label: {
                             Label("Open in Book", systemImage: "book")
+                        }
+                        Button {
+                            shareItem = item
+                        } label: {
+                            Label("Share Quote Card", systemImage: "square.and.arrow.up")
                         }
                         Button {
                             UIPasteboard.general.string = item.annotation.quoteExact
@@ -376,6 +556,41 @@ struct GlobalNotesView: View {
                 for url in urls {
                     await appModel.importKindleNotebook(from: url)
                 }
+            }
+        }
+    }
+
+    private func saveNoteBody(_ annotation: Annotation, text: String) {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        var updated = annotation
+        updated.noteBody = trimmed.isEmpty ? nil : trimmed
+        updated.updatedAtMs = nowMs()
+        Task { @MainActor in
+            do {
+                try await appModel.container.annotationRepo.save(updated)
+                appModel.bumpDataRevision()
+                appModel.showToast(trimmed.isEmpty ? "Note cleared" : "Note saved")
+            } catch {
+                appModel.showToast("Could not save note.")
+            }
+        }
+    }
+
+    private func cycleInk(_ annotation: Annotation) {
+        let all = HighlightColorKey.allCases
+        guard let idx = all.firstIndex(of: annotation.colorKey) else { return }
+        let next = all[(idx + 1) % all.count]
+        var updated = annotation
+        updated.colorKey = next
+        updated.updatedAtMs = nowMs()
+        Task { @MainActor in
+            do {
+                try await appModel.container.annotationRepo.save(updated)
+                appModel.bumpDataRevision()
+                let label = RectoHighlightSpecs.spec(for: next).semanticLabel
+                appModel.showToast("Tagged as \(label)")
+            } catch {
+                appModel.showToast("Could not update color.")
             }
         }
     }
