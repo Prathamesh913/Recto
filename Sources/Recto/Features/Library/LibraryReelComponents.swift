@@ -5,8 +5,6 @@ import RectoCore
 // MARK: - Shelf presentation helpers
 
 enum LibraryShelf {
-    static let statusTabs: [LibraryFilter] = [.all, .reading, .unread, .finished]
-
     static func filter(for status: BookStatus) -> LibraryFilter {
         switch status {
         case .reading: return .reading
@@ -18,16 +16,6 @@ enum LibraryShelf {
     static func tabTitle(for filter: LibraryFilter) -> String {
         switch filter {
         case .all: return "All"
-        case .reading: return "Reading"
-        case .unread: return "Up next"
-        case .finished: return "Finished"
-        case .unassigned: return "Unassigned"
-        }
-    }
-
-    static func filterLabel(for filter: LibraryFilter) -> String {
-        switch filter {
-        case .all: return "All books"
         case .reading: return "Reading"
         case .unread: return "Up next"
         case .finished: return "Finished"
@@ -198,95 +186,6 @@ struct LibraryJacketModel {
             ("Completed", book.dateRead.flatMap { $0.isEmpty ? nil : $0 } ?? "—"),
         ])
         return rows
-    }
-}
-
-// MARK: - Status tabs
-
-struct LibraryStatusTabs: View {
-    let selected: LibraryFilter
-    let onSelect: (LibraryFilter) -> Void
-
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-
-    var body: some View {
-        if dynamicTypeSize >= .xLarge {
-            scrollableTabs
-        } else {
-            Picker(
-                "Library filter",
-                selection: Binding(
-                    get: { selected },
-                    set: { onSelect($0) }
-                )
-            ) {
-                ForEach(LibraryShelf.statusTabs) { filter in
-                    Text(LibraryShelf.tabTitle(for: filter))
-                        .tag(filter)
-                }
-            }
-            .pickerStyle(.segmented)
-            .controlSize(.large)
-            .labelsHidden()
-            .tint(RectoColors.accent)
-            .frame(maxWidth: .infinity)
-            .frame(minHeight: 44)
-            .accessibilityLabel("Library filter")
-        }
-    }
-
-    private var scrollableTabs: some View {
-        ScrollViewReader { proxy in
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 2) {
-                    ForEach(LibraryShelf.statusTabs) { filter in
-                        let isSelected = selected == filter
-                        Button {
-                            onSelect(filter)
-                        } label: {
-                            Text(LibraryShelf.tabTitle(for: filter))
-                                .font(.footnote.weight(isSelected ? .semibold : .medium))
-                                .foregroundStyle(isSelected ? RectoColors.textPrimary : RectoColors.textSecondary)
-                                .lineLimit(1)
-                                .fixedSize(horizontal: true, vertical: false)
-                                .padding(.horizontal, 12)
-                                .frame(minHeight: 44)
-                                .background {
-                                    if isSelected {
-                                        Capsule(style: .continuous)
-                                            .fill(RectoColors.accent.opacity(0.18))
-                                            .overlay(
-                                                Capsule(style: .continuous)
-                                                    .strokeBorder(RectoColors.accent.opacity(0.5), lineWidth: 0.75)
-                                            )
-                                    }
-                                }
-                                .contentShape(Rectangle())
-                        }
-                        .buttonStyle(RectoTactileButtonStyle(reduceMotion: reduceMotion))
-                        .accessibilityLabel(LibraryShelf.filterLabel(for: filter))
-                        .accessibilityAddTraits(isSelected ? .isSelected : [])
-                        .id(filter)
-                    }
-                }
-                .padding(3)
-            }
-            .frame(height: 44)
-            .rectoGlassCapsule()
-            .onAppear {
-                proxy.scrollTo(selected, anchor: .center)
-            }
-            .onChange(of: selected) { _, newValue in
-                if reduceMotion {
-                    proxy.scrollTo(newValue, anchor: .center)
-                } else {
-                    withAnimation(.easeOut(duration: 0.18)) {
-                        proxy.scrollTo(newValue, anchor: .center)
-                    }
-                }
-            }
-        }
     }
 }
 

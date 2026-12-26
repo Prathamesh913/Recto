@@ -240,9 +240,6 @@ struct LibraryView: View {
             topBar()
 
             if viewModel.books.isEmpty {
-                statusTabs(viewModel: viewModel)
-                    .padding(.horizontal, 20)
-                    .padding(.top, 6)
                 Spacer(minLength: 0)
                 EmptyStateMessage(
                     headline: "No books match.",
@@ -252,12 +249,9 @@ struct LibraryView: View {
                 )
                 Spacer(minLength: 0)
             } else if let book = focusedBook {
-                statusTabs(viewModel: viewModel)
-                    .padding(.horizontal, 20)
-                    .padding(.top, 4)
                 headRow(book: book, viewModel: viewModel)
                     .padding(.horizontal, 22)
-                    .padding(.top, 2)
+                    .padding(.top, 4)
                 reelView(book: book, viewModel: viewModel)
                     .frame(maxHeight: 440)
                     .frame(minHeight: 150)
@@ -353,11 +347,26 @@ struct LibraryView: View {
             || viewModel.reviewFilter != .any
     }
 
-    private func statusTabs(viewModel: LibraryViewModel) -> some View {
-        LibraryStatusTabs(selected: viewModel.filter) { filter in
-            pendingFocusID = nil
-            viewModel.filter = filter
+    private func activeFilterSummary(viewModel: LibraryViewModel) -> String? {
+        var parts: [String] = []
+        if viewModel.filter != .all {
+            parts.append(LibraryShelf.tabTitle(for: viewModel.filter))
         }
+        if let collection = viewModel.activeCollection {
+            parts.append(collection.name)
+        }
+        if viewModel.ratingFilter != .any {
+            parts.append(viewModel.ratingFilter.label)
+        }
+        if viewModel.completionFilter != .any {
+            parts.append(viewModel.completionFilter.label)
+        }
+        if viewModel.reviewFilter != .any {
+            parts.append(viewModel.reviewFilter.label)
+        }
+        guard !parts.isEmpty else { return nil }
+        if parts.count == 1 { return parts[0] }
+        return "\(parts[0]) +\(parts.count - 1)"
     }
 
     private func headRow(book: Book, viewModel: LibraryViewModel) -> some View {
@@ -380,11 +389,30 @@ struct LibraryView: View {
             .buttonStyle(RectoTactileButtonStyle(reduceMotion: reduceMotion))
             .accessibilityLabel("Open index")
 
-            if let collection = viewModel.activeCollection {
-                Text("· \(collection.name)")
-                    .font(.caption)
-                    .foregroundStyle(RectoColors.textSecondary)
-                    .lineLimit(1)
+            if let summary = activeFilterSummary(viewModel: viewModel) {
+                Button {
+                    pendingFocusID = nil
+                    viewModel.clearFilters()
+                } label: {
+                    HStack(spacing: 4) {
+                        Text(summary)
+                            .lineLimit(1)
+                        Image(systemName: "xmark")
+                            .font(.system(size: 9, weight: .bold))
+                    }
+                    .font(.caption.weight(.medium))
+                    .foregroundStyle(RectoColors.accent)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 4)
+                    .background(
+                        Capsule(style: .continuous)
+                            .fill(RectoColors.accent.opacity(0.12))
+                    )
+                    .contentShape(Capsule(style: .continuous))
+                }
+                .buttonStyle(RectoTactileButtonStyle(reduceMotion: reduceMotion))
+                .accessibilityLabel("Clear filter: \(summary)")
+                .accessibilityHint("Shows all books.")
             }
 
             Spacer(minLength: 8)
