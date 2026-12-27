@@ -16,12 +16,22 @@
       "iconURL": "https://raw.githubusercontent.com/Prathamesh913/Recto/main/icon.png",
       "tintColor": "BC432B",
       "category": "productivity",
-      "size": 40867023,
+      "size": 40851383,
       "appPermissions": {
         "entitlements": [],
         "privacy": {}
       },
       "versions": [
+        {
+          "version": "1.0.43",
+          "buildVersion": "44",
+          "date": "2026-12-27",
+          "localizedDescription": "Notes Large Open Header: borderless flush-left book header with 52×78 pt (2:3) cover thumbnail, 19 pt semibold title, and Quote X of Y subtitle (replacing the boxed badge and separate trailing counter); increased header-to-card top gap from 4 pt to 18 pt to match the Library cover spacing.",
+          "downloadURL": "https://github.com/Prathamesh913/Recto/releases/download/v1.0.43-b44/Recto.ipa",
+          "size": 40851383,
+          "sha256": "5a9efba93703a1840199bc283583c7b9964130acc624d472753491749244876e",
+          "minOSVersion": "17.0"
+        },
         {
           "version": "1.0.42",
           "buildVersion": "43",
