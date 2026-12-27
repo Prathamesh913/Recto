@@ -16,12 +16,22 @@
       "iconURL": "https://raw.githubusercontent.com/Prathamesh913/Recto/main/icon.png",
       "tintColor": "BC432B",
       "category": "productivity",
-      "size": 40905839,
+      "size": 40785639,
       "appPermissions": {
         "entitlements": [],
         "privacy": {}
       },
       "versions": [
+        {
+          "version": "1.0.41",
+          "buildVersion": "42",
+          "date": "2026-12-27",
+          "localizedDescription": "Recto 1.0.41 (42) — Notes Card Cleanup & Better Comic Lookup. Notes cards now use the clean solid Paper (#F6F2EA) or Dark (#141413) surface matching the Share sheet, center the quote vertically with the opening quote mark directly above it, move Favorite (heart) and Share right beneath the quote, and remove the right-edge progress bar, Context tab, and truncated chapter label from the drawer header. The drawer keeps just Note (with a structured Add a note prompt and the category tag pill moved neatly to the header) and Book (now carrying chapter, percent, reading progress, and Read). Also fixes CBZ comic description lookup by stripping multiple trailing release tags, falling through empty Fandom volume stubs to issue pages, breaking ties on exact punctuation, and bumping the CBZ miss cache so previously missed comics retry automatically. Core 98 and Data 11 tests pass.",
+          "downloadURL": "https://github.com/Prathamesh913/Recto/releases/download/v1.0.41-b42/Recto.ipa",
+          "size": 40785639,
+          "sha256": "bb830e011419dc2047315980dcdb61b5778b3dea5fc8f868d35d89c72d6425e0",
+          "minOSVersion": "17.0"
+        },
         {
           "version": "1.0.40",
           "buildVersion": "41",
