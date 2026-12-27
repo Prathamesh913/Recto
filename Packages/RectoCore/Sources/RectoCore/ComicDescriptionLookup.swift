@@ -111,17 +111,18 @@ public enum ComicDescriptionLookup {
     }
 
     /// Extracts an issue number from `seriesIndex` or from the end of `title`
-    /// (such as `"What If...? Secret Wars #1"` or `"Saga 001"`).
+    /// (such as `"What If...? Secret Wars #1"`, `"Saga 001 (2024) (Digital)"`).
     public static func issueNumber(title: String, seriesIndex: Double?) -> Int? {
         if let seriesIndex, seriesIndex > 0, seriesIndex.rounded() == seriesIndex {
             return Int(seriesIndex)
         }
+        let cleaned = strippingTrailingTags(collapseWhitespace(title))
         let pattern = #"(?:#|\bissue\s+|\bno\.?\s*|\bch(?:apter)?\.?\s*)(\d{1,4})\b"#
-        if let match = firstCapture(pattern: pattern, in: title) {
+        if let match = firstCapture(pattern: pattern, in: cleaned) {
             return Int(match)
         }
         let trailingPattern = #"(?:^|\s)(\d{1,4})$"#
-        if let match = firstCapture(pattern: trailingPattern, in: title.trimmingCharacters(in: .whitespacesAndNewlines)) {
+        if let match = firstCapture(pattern: trailingPattern, in: cleaned) {
             return Int(match)
         }
         return nil
@@ -204,15 +205,32 @@ public enum ComicDescriptionLookup {
         seriesIndex: Double?,
         candidates: [String]
     ) -> String? {
+        rankedFandomTitles(
+            title: title,
+            seriesName: seriesName,
+            seriesIndex: seriesIndex,
+            candidates: candidates
+        ).first
+    }
+
+    /// Returns matching Fandom wiki page titles ranked best-first so callers
+    /// can fall through to an issue page (e.g. `Vol 1 1`) when a volume stub
+    /// (e.g. `Vol 1`) has no description fields.
+    public static func rankedFandomTitles(
+        title: String,
+        seriesName: String?,
+        seriesIndex: Double?,
+        candidates: [String]
+    ) -> [String] {
         let base = baseTitle(from: title, seriesName: seriesName)
         let targetTokens = tokens(base)
-        guard !targetTokens.isEmpty else { return nil }
+        guard !targetTokens.isEmpty else { return [] }
 
         let targetIssue = issueNumber(title: title, seriesIndex: seriesIndex)
         let rawLower = title.lowercased()
         let wantsCollected = matchesAny(rawLower, tokens: ["tpb", "omnibus", "collected", "hc", "hardcover", "trade"])
 
-        var best: (title: String, score: Int)?
+        var scored: [(title: String, score: Int)] = []
         for candidate in candidates {
             let lower = candidate.lowercased()
             if matchesAny(lower, tokens: ["(movie)", "(tv", "(film)", "(video game)", "(disambiguation)", " wiki"]) {
@@ -235,6 +253,11 @@ public enum ComicDescriptionLookup {
             if normalized(strippedCandidate) == normalized(base) {
                 score += 40
             }
+            if strippingFandomVolumeSuffix(candidate)
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+                .lowercased() == base.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() {
+                score += 2
+            }
 
             if let targetIssue {
                 if let candidateIssue = fandomIssueNumber(in: candidate) {
@@ -248,15 +271,20 @@ public enum ComicDescriptionLookup {
                     // Prefer the exact issue page over the series landing page.
                     score -= 20
                 }
-            } else if fandomIssueNumber(in: candidate) != nil {
-                score -= 10
+            } else if let candidateIssue = fandomIssueNumber(in: candidate) {
+                // Keep issue #1 competitive with volume landing pages because
+                // one-shot volume pages on Fandom are often empty stubs.
+                score += (candidateIssue == 1) ? 5 : -10
             }
 
-            if best == nil || score > best!.score {
-                best = (candidate, score)
-            }
+            scored.append((candidate, score))
         }
-        return best?.title
+        return scored
+            .sorted { lhs, rhs in
+                if lhs.score != rhs.score { return lhs.score > rhs.score }
+                return lhs.title.localizedCaseInsensitiveCompare(rhs.title) == .orderedAscending
+            }
+            .map(\.title)
     }
 
     /// Extracts the cleanest description from a Fandom MediaWiki revisions JSON
@@ -587,14 +615,24 @@ public enum ComicDescriptionLookup {
 
     // MARK: - Helpers
 
-    private static func strippingIssueMarkers(_ value: String) -> String {
+    private static func strippingTrailingTags(_ value: String) -> String {
         var result = collapseWhitespace(value)
-        // Strip trailing parentheticals like "(2024)" or "(Vol. 1)".
-        result = result.replacingOccurrences(
-            of: #"\s*\([^)]*\)\s*$"#,
-            with: "",
-            options: .regularExpression
-        )
+        // Strip all trailing parenthetical/bracketed release tags such as
+        // "(2026) (Digital) (Zone-Empire)" or "(of 005) [c2c]".
+        for _ in 0..<8 {
+            let updated = result.replacingOccurrences(
+                of: #"\s*(?:\([^)]*\)|\[[^\]]*\])\s*$"#,
+                with: "",
+                options: .regularExpression
+            )
+            if updated == result { break }
+            result = collapseWhitespace(updated)
+        }
+        return result
+    }
+
+    private static func strippingIssueMarkers(_ value: String) -> String {
+        var result = strippingTrailingTags(value)
         // Strip trailing issue numbers such as "#1", "Vol. 1 #2", "Issue 3", "001".
         result = result.replacingOccurrences(
             of: #"\s*(?:vol(?:ume)?\.?\s*\d+\s*)?(?:#|\bissue\s+|\bno\.?\s*|\bch(?:apter)?\.?\s*)\d+(?:\s*[-–].*)?$"#,
@@ -606,6 +644,9 @@ public enum ComicDescriptionLookup {
             with: "",
             options: .regularExpression
         )
+        // Run one more pass for tags that sat before the issue number, e.g.
+        // "What If...? Secret Wars (2026) #001".
+        result = strippingTrailingTags(result)
         return collapseWhitespace(result)
     }
 

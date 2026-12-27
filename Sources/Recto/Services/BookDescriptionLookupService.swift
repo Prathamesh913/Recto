@@ -189,27 +189,46 @@ struct BookDescriptionLookupService: Sendable {
         seriesName: String?,
         seriesIndex: Double?
     ) async throws -> String? {
-        guard let query = ComicDescriptionLookup.fandomQuery(
+        let primaryQuery = ComicDescriptionLookup.fandomQuery(
             title: title,
             seriesName: seriesName,
             seriesIndex: seriesIndex
-        ),
-              let searchURL = ComicDescriptionLookup.fandomSearchURL(source: source, query: query),
-              let searchData = try await fetch(searchURL, source: source.label)
-        else { return nil }
+        )
+        let fallbackBase = ComicDescriptionLookup.baseTitle(from: title, seriesName: seriesName)
+        var queries: [String] = []
+        if let primaryQuery, !primaryQuery.isEmpty {
+            queries.append(primaryQuery)
+        }
+        if !fallbackBase.isEmpty, fallbackBase != primaryQuery {
+            queries.append(fallbackBase)
+        }
 
-        let candidates = ComicDescriptionLookup.parseFandomSearchTitles(searchData)
-        guard let bestTitle = ComicDescriptionLookup.bestFandomTitle(
-            title: title,
-            seriesName: seriesName,
-            seriesIndex: seriesIndex,
-            candidates: candidates
-        ),
-              let pageURL = ComicDescriptionLookup.fandomPageURL(source: source, title: bestTitle),
-              let pageData = try await fetch(pageURL, source: source.label)
-        else { return nil }
+        for query in queries {
+            try Task.checkCancellation()
+            guard let searchURL = ComicDescriptionLookup.fandomSearchURL(source: source, query: query),
+                  let searchData = try await fetch(searchURL, source: source.label)
+            else { continue }
 
-        return ComicDescriptionLookup.parseFandomDescription(pageData)
+            let candidates = ComicDescriptionLookup.parseFandomSearchTitles(searchData)
+            let ranked = ComicDescriptionLookup.rankedFandomTitles(
+                title: title,
+                seriesName: seriesName,
+                seriesIndex: seriesIndex,
+                candidates: candidates
+            )
+            // Try up to the top 4 matching pages so an empty volume stub
+            // (e.g. `Vol 1`) falls through to the issue page (`Vol 1 1`).
+            for candidateTitle in ranked.prefix(4) {
+                try Task.checkCancellation()
+                guard let pageURL = ComicDescriptionLookup.fandomPageURL(source: source, title: candidateTitle),
+                      let pageData = try await fetch(pageURL, source: source.label)
+                else { continue }
+                if let description = ComicDescriptionLookup.parseFandomDescription(pageData) {
+                    return description
+                }
+            }
+        }
+        return nil
     }
 
     private func fetchWikipedia(

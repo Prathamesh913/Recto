@@ -47,7 +47,7 @@ struct LibraryView: View {
     @State private var pendingDiceRollAfterDismiss = false
     private let descriptionLookupMemory = BookDescriptionLookupMemory()
     private let comicDescriptionLookupMemory = BookDescriptionLookupMemory(
-        storageKey: "recto.descriptionLookup.cbz.notFound.v1"
+        storageKey: "recto.descriptionLookup.cbz.notFound.v2"
     )
     private enum TopBarControl: Hashable {
         case search

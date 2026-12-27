@@ -160,4 +160,28 @@ struct ComicDescriptionLookupTests {
             ) == "Watchmen"
         )
     }
+
+    @Test("Strips multiple trailing CBZ release tags and ranks issue #1 ahead of empty volume stubs")
+    func stripsMultipleTagsAndRanksOneShotIssue() {
+        let noisyTitle = "What If...? Secret Wars 001 (2026) (Digital) (Zone-Empire)"
+        #expect(ComicDescriptionLookup.baseTitle(from: noisyTitle, seriesName: nil) == "What If...? Secret Wars")
+        #expect(ComicDescriptionLookup.issueNumber(title: noisyTitle, seriesIndex: nil) == 1)
+
+        let taggedBeforeIssue = "What If...? Secret Wars (2026) #001 (of 001)"
+        #expect(ComicDescriptionLookup.baseTitle(from: taggedBeforeIssue, seriesName: nil) == "What If...? Secret Wars")
+        #expect(ComicDescriptionLookup.issueNumber(title: taggedBeforeIssue, seriesIndex: nil) == 1)
+
+        let ranked = ComicDescriptionLookup.rankedFandomTitles(
+            title: "What If...? Secret Wars",
+            seriesName: nil,
+            seriesIndex: nil,
+            candidates: [
+                "What If...? Secret Wars Vol 1",
+                "What If...? Secret Wars Vol 1 1",
+                "What If? Secret Wars Vol 1 1",
+            ]
+        )
+        #expect(ranked.first == "What If...? Secret Wars Vol 1 1")
+        #expect(ranked.count == 3)
+    }
 }
