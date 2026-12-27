@@ -39,7 +39,6 @@ final class StarredNotesStore {
 
 enum NotesBleedDrawerTab: String, CaseIterable, Identifiable {
     case note
-    case context
     case book
 
     var id: String { rawValue }
@@ -47,7 +46,6 @@ enum NotesBleedDrawerTab: String, CaseIterable, Identifiable {
     var label: String {
         switch self {
         case .note: return "Note"
-        case .context: return "Context"
         case .book: return "Book"
         }
     }
@@ -73,6 +71,21 @@ enum QuoteCardFinish: String, CaseIterable, Identifiable {
 
 @MainActor
 enum NotesBleedPalette {
+    static let paperSurfaceHex = "#F6F2EA"
+    static let darkSurfaceHex = "#141413"
+
+    static func surface(isDark: Bool) -> Color {
+        Color(hex: isDark ? darkSurfaceHex : paperSurfaceHex)
+    }
+
+    static func surfaceInk(isDark: Bool) -> Color {
+        Color(hex: isDark ? "#F2EFE9" : "#1C1B18")
+    }
+
+    static func surfaceMutedInk(isDark: Bool) -> Color {
+        Color(hex: isDark ? "#B8B3A8" : "#636059")
+    }
+
     static func baseColor(for book: Book?, coverURL: URL?, grayscale: Bool) -> Color? {
         guard !grayscale else { return nil }
         if let coverURL, let sampled = CoverImageCache.shared.dominantColor(for: coverURL) {
@@ -149,7 +162,6 @@ struct NotesFolioBleedFeed: View {
     let notes: [AnnotationWithBook]
     let booksByID: [String: Book]
     let progressByBook: [String: Double]
-    let siblingsByBook: [String: [Annotation]]
     let coverURLProvider: (Book) -> URL?
     let starredStore: StarredNotesStore
     let hapticsEnabled: Bool
@@ -163,18 +175,7 @@ struct NotesFolioBleedFeed: View {
 
     @State private var activeID: String?
     @State private var drawerTab: NotesBleedDrawerTab = .note
-    @State private var isScrubbing = false
-    @State private var scrubTargetIndex: Int?
-    @State private var scrubHaptics = ScrubHapticEngine()
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.colorScheme) private var colorScheme
-
-    private var activeIndex: Int {
-        guard let activeID, let idx = notes.firstIndex(where: { $0.id == activeID }) else {
-            return 0
-        }
-        return idx
-    }
 
     var body: some View {
         let motionReduced = reduceMotion
@@ -182,81 +183,68 @@ struct NotesFolioBleedFeed: View {
             let cardWidth = max(1, geo.size.width)
             let cardHeight = max(240, geo.size.height)
 
-            ZStack(alignment: .trailing) {
-                ScrollView(.vertical, showsIndicators: false) {
-                    LazyVStack(spacing: 0) {
-                        ForEach(Array(notes.enumerated()), id: \.element.id) { index, item in
-                            let book = booksByID[item.annotation.bookId]
-                            let siblings = (siblingsByBook[item.annotation.bookId] ?? [])
-                                .filter { $0.id != item.annotation.id }
-                            NotesFolioBleedCard(
-                                item: item,
-                                index: index,
-                                totalCount: notes.count,
-                                book: book,
-                                bookProgress: progress(for: book),
-                                coverURL: book.flatMap(coverURLProvider),
-                                siblingAnnotations: siblings,
-                                isStarred: starredStore.contains(item.annotation.id),
-                                grayscale: grayscale,
-                                drawerTab: $drawerTab,
-                                onToggleStar: {
-                                    let added = starredStore.toggle(item.annotation.id)
-                                    RectoHaptics.selection(enabled: hapticsEnabled)
-                                    onToast(added ? "Starred highlight" : "Removed star")
-                                },
-                                onOpenBook: { onOpenBook(item) },
-                                onJumpToAnnotation: { targetID in
-                                    jump(to: targetID)
-                                },
-                                onSaveNoteBody: { text in
-                                    onSaveNoteBody(item.annotation, text)
-                                },
-                                onCycleInk: {
-                                    onCycleInk(item.annotation)
-                                },
-                                onShareCard: { onShareCard(item) },
-                                onDelete: { onDelete(item.annotation) }
-                            )
-                            .padding(.horizontal, 14)
-                            .padding(.top, 2)
-                            .padding(.bottom, 10)
-                            .frame(width: cardWidth, height: cardHeight)
-                            .scrollTransition(.interactive, axis: .vertical) { content, phase in
-                                content
-                                    .scaleEffect(motionReduced || phase.isIdentity ? 1 : 0.96)
-                                    .opacity(motionReduced || phase.isIdentity ? 1 : 0.72)
-                            }
-                            .id(item.id)
+            ScrollView(.vertical, showsIndicators: false) {
+                LazyVStack(spacing: 0) {
+                    ForEach(Array(notes.enumerated()), id: \.element.id) { index, item in
+                        let book = booksByID[item.annotation.bookId]
+                        NotesFolioBleedCard(
+                            item: item,
+                            index: index,
+                            totalCount: notes.count,
+                            book: book,
+                            bookProgress: progress(for: book),
+                            coverURL: book.flatMap(coverURLProvider),
+                            isStarred: starredStore.contains(item.annotation.id),
+                            grayscale: grayscale,
+                            drawerTab: $drawerTab,
+                            onToggleStar: {
+                                let added = starredStore.toggle(item.annotation.id)
+                                RectoHaptics.selection(enabled: hapticsEnabled)
+                                onToast(added ? "Added to favorites" : "Removed from favorites")
+                            },
+                            onOpenBook: { onOpenBook(item) },
+                            onSaveNoteBody: { text in
+                                onSaveNoteBody(item.annotation, text)
+                            },
+                            onCycleInk: {
+                                onCycleInk(item.annotation)
+                            },
+                            onShareCard: { onShareCard(item) },
+                            onDelete: { onDelete(item.annotation) }
+                        )
+                        .padding(.horizontal, 14)
+                        .padding(.top, 2)
+                        .padding(.bottom, 10)
+                        .frame(width: cardWidth, height: cardHeight)
+                        .scrollTransition(.interactive, axis: .vertical) { content, phase in
+                            content
+                                .scaleEffect(motionReduced || phase.isIdentity ? 1 : 0.96)
+                                .opacity(motionReduced || phase.isIdentity ? 1 : 0.72)
                         }
-                    }
-                    .scrollTargetLayout()
-                }
-                .scrollTargetBehavior(.paging)
-                .scrollPosition(id: $activeID)
-                .scrollDismissesKeyboard(.interactively)
-                .onAppear {
-                    if activeID == nil {
-                        activeID = notes.first?.id
+                        .id(item.id)
                     }
                 }
-                .onChange(of: notes.map(\.id)) { _, ids in
-                    guard !ids.isEmpty else {
-                        activeID = nil
-                        return
-                    }
-                    if let current = activeID, ids.contains(current) { return }
-                    activeID = ids.first
+                .scrollTargetLayout()
+            }
+            .scrollTargetBehavior(.paging)
+            .scrollPosition(id: $activeID)
+            .scrollDismissesKeyboard(.interactively)
+            .onAppear {
+                if activeID == nil {
+                    activeID = notes.first?.id
                 }
-                .onChange(of: activeID) { _, newValue in
-                    guard newValue != nil, !isScrubbing else { return }
-                    RectoHaptics.selection(enabled: hapticsEnabled)
+            }
+            .onChange(of: notes.map(\.id)) { _, ids in
+                guard !ids.isEmpty else {
+                    activeID = nil
+                    return
                 }
-
-                if notes.count > 1 {
-                    scrubHairline(containerHeight: cardHeight)
-                        .padding(.trailing, 18)
-                }
+                if let current = activeID, ids.contains(current) { return }
+                activeID = ids.first
+            }
+            .onChange(of: activeID) { _, newValue in
+                guard newValue != nil else { return }
+                RectoHaptics.selection(enabled: hapticsEnabled)
             }
         }
     }
@@ -269,90 +257,6 @@ struct NotesFolioBleedFeed: View {
         case .reading: return min(max(progressByBook[book.id] ?? 0, 0), 1)
         }
     }
-
-    private func jump(to annotationID: String) {
-        guard notes.contains(where: { $0.id == annotationID }) else {
-            onToast("Highlight hidden by current filter")
-            return
-        }
-        if reduceMotion {
-            activeID = annotationID
-        } else {
-            withAnimation(.easeOut(duration: 0.24)) {
-                activeID = annotationID
-            }
-        }
-    }
-
-    // MARK: Scrubbable right-edge progress hairline
-
-    private func scrubHairline(containerHeight: CGFloat) -> some View {
-        let trackHeight = max(80, containerHeight - 230)
-        let displayIndex = isScrubbing ? (scrubTargetIndex ?? activeIndex) : activeIndex
-        let fraction = notes.count > 1 ? CGFloat(displayIndex + 1) / CGFloat(notes.count) : 1
-        let activeNote = notes.indices.contains(displayIndex) ? notes[displayIndex].annotation : nil
-        let isDark = colorScheme == .dark
-        let fillColor = activeNote.map { NotesBleedPalette.inkColor(for: $0.colorKey, isDark: isDark) } ?? RectoColors.accent
-
-        return ZStack(alignment: .trailing) {
-            if isScrubbing {
-                Text("\(displayIndex + 1) / \(notes.count)")
-                    .font(.caption2.weight(.semibold))
-                    .monospacedDigit()
-                    .foregroundStyle(RectoColors.textPrimary)
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 4)
-                    .background(RectoColors.bgElevated.opacity(0.92), in: Capsule(style: .continuous))
-                    .overlay(Capsule(style: .continuous).strokeBorder(RectoColors.hairline, lineWidth: 0.5))
-                    .offset(x: -24)
-                    .allowsHitTesting(false)
-                    .transition(.opacity.combined(with: .scale(scale: 0.92)))
-            }
-
-            ZStack(alignment: .top) {
-                Capsule(style: .continuous)
-                    .fill(isDark ? Color.white.opacity(0.16) : Color.black.opacity(0.14))
-                    .frame(width: isScrubbing ? 4.5 : 2.5, height: trackHeight)
-                Capsule(style: .continuous)
-                    .fill(fillColor)
-                    .frame(width: isScrubbing ? 4.5 : 2.5, height: max(6, trackHeight * fraction))
-            }
-            .frame(width: 24, height: trackHeight)
-            .contentShape(Rectangle())
-            .gesture(
-                DragGesture(minimumDistance: 0)
-                    .onChanged { value in
-                        let clamped = min(max(value.location.y / trackHeight, 0), 1)
-                        let idx = Int((clamped * CGFloat(notes.count - 1)).rounded())
-                        if !isScrubbing {
-                            withAnimation(reduceMotion ? nil : .easeOut(duration: 0.14)) {
-                                isScrubbing = true
-                            }
-                            scrubTargetIndex = idx
-                            scrubHaptics.start(enabled: hapticsEnabled)
-                        } else if scrubTargetIndex != idx {
-                            scrubTargetIndex = idx
-                            scrubHaptics.tick(enabled: hapticsEnabled)
-                        }
-                    }
-                    .onEnded { _ in
-                        let committed = scrubTargetIndex ?? activeIndex
-                        withAnimation(reduceMotion ? nil : .easeOut(duration: 0.14)) {
-                            isScrubbing = false
-                            scrubTargetIndex = nil
-                        }
-                        scrubHaptics.end(enabled: hapticsEnabled)
-                        if notes.indices.contains(committed) {
-                            activeID = notes[committed].id
-                        }
-                    }
-            )
-            .accessibilityElement()
-            .accessibilityLabel("Scrub through highlights")
-            .accessibilityValue("\(displayIndex + 1) of \(notes.count)")
-        }
-        .padding(.bottom, 162)
-    }
 }
 
 // MARK: - Single Folio Bleed Card
@@ -364,13 +268,11 @@ private struct NotesFolioBleedCard: View {
     let book: Book?
     let bookProgress: Double
     let coverURL: URL?
-    let siblingAnnotations: [Annotation]
     let isStarred: Bool
     let grayscale: Bool
     @Binding var drawerTab: NotesBleedDrawerTab
     let onToggleStar: () -> Void
     let onOpenBook: () -> Void
-    let onJumpToAnnotation: (String) -> Void
     let onSaveNoteBody: (String) -> Void
     let onCycleInk: () -> Void
     let onShareCard: () -> Void
@@ -398,22 +300,16 @@ private struct NotesFolioBleedCard: View {
 
     var body: some View {
         ZStack {
-            // Cover-tinted atmospheric bleed
-            NotesBleedPalette.gradient(for: book, coverURL: coverURL, isDark: isDark, grayscale: grayscale)
-
-            // Subtle matte paper grain
-            PaperGrainOverlay(isDark: isDark)
+            NotesBleedPalette.surface(isDark: isDark)
 
             VStack(spacing: 0) {
                 topMetaRow
                     .padding(.top, 14)
-                    .padding(.leading, 16)
-                    .padding(.trailing, 30)
+                    .padding(.horizontal, 16)
 
                 quoteSection
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .padding(.leading, 20)
-                    .padding(.trailing, 34)
+                    .padding(.horizontal, 22)
                     .padding(.vertical, 8)
 
                 frostedDrawer
@@ -421,9 +317,9 @@ private struct NotesFolioBleedCard: View {
                     .padding(.bottom, 8)
             }
 
-            // Double-tap bookmark flash
+            // Double-tap favorite flash
             if showStarFlash {
-                Image(systemName: "bookmark.fill")
+                Image(systemName: "heart.fill")
                     .font(.system(size: 28, weight: .semibold))
                     .foregroundStyle(RectoColors.accent)
                     .frame(width: 66, height: 66)
@@ -449,7 +345,10 @@ private struct NotesFolioBleedCard: View {
                 Label("Open in Book", systemImage: "book")
             }
             Button(action: onToggleStar) {
-                Label(isStarred ? "Remove Star" : "Star Highlight", systemImage: isStarred ? "bookmark.slash" : "bookmark")
+                Label(
+                    isStarred ? "Remove Favorite" : "Favorite Highlight",
+                    systemImage: isStarred ? "heart.slash" : "heart"
+                )
             }
             Button(action: onShareCard) {
                 Label("Share Quote Card", systemImage: "square.and.arrow.up")
@@ -473,7 +372,7 @@ private struct NotesFolioBleedCard: View {
             HStack(spacing: 7) {
                 Text(initialLetter)
                     .font(RectoType.serif(10, weight: .bold))
-                    .foregroundStyle(RectoColors.textPrimary)
+                    .foregroundStyle(NotesBleedPalette.surfaceInk(isDark: isDark))
                     .frame(width: 21, height: 21)
                     .background(
                         (NotesBleedPalette.baseColor(for: book, coverURL: coverURL, grayscale: grayscale) ?? RectoColors.bgSubtle)
@@ -482,7 +381,7 @@ private struct NotesFolioBleedCard: View {
                     )
                 Text(item.bookTitle)
                     .font(.caption.weight(.semibold))
-                    .foregroundStyle(RectoColors.textPrimary)
+                    .foregroundStyle(NotesBleedPalette.surfaceInk(isDark: isDark))
                     .lineLimit(1)
             }
             .padding(.leading, 4)
@@ -501,14 +400,14 @@ private struct NotesFolioBleedCard: View {
 
             HStack(spacing: 5) {
                 if isStarred {
-                    Image(systemName: "bookmark.fill")
+                    Image(systemName: "heart.fill")
                         .font(.system(size: 10, weight: .semibold))
                         .foregroundStyle(RectoColors.accent)
                 }
                 Text("\(index + 1) / \(totalCount)")
                     .font(.caption2.weight(.semibold))
                     .monospacedDigit()
-                    .foregroundStyle(RectoColors.textSecondary)
+                    .foregroundStyle(NotesBleedPalette.surfaceMutedInk(isDark: isDark))
             }
         }
     }
@@ -517,24 +416,37 @@ private struct NotesFolioBleedCard: View {
 
     private var quoteSection: some View {
         let size = NotesBleedPalette.kineticFontSize(for: quoteText)
-        return VStack(alignment: .leading, spacing: 6) {
-            Text("“")
-                .font(RectoType.readingSerif(36, weight: .bold, relativeTo: .title))
-                .foregroundStyle(inkColor.opacity(0.85))
-                .frame(height: 24, alignment: .bottom)
-                .accessibilityHidden(true)
-
+        return GeometryReader { proxy in
             ScrollView(.vertical, showsIndicators: false) {
-                Text(quoteText)
-                    .font(RectoType.readingSerif(size, weight: .regular, relativeTo: .title3))
-                    .lineSpacing(size >= 22 ? 4 : 3.5)
-                    .tracking(-0.2)
-                    .foregroundStyle(RectoColors.textPrimary)
-                    .multilineTextAlignment(.leading)
+                VStack(spacing: 0) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("“")
+                            .font(RectoType.readingSerif(38, weight: .bold, relativeTo: .title))
+                            .foregroundStyle(inkColor.opacity(0.85))
+                            .frame(height: 25, alignment: .bottom)
+                            .accessibilityHidden(true)
+
+                        Text(quoteText)
+                            .font(RectoType.readingSerif(size, weight: .regular, relativeTo: .title3))
+                            .lineSpacing(size >= 22 ? 4 : 3.5)
+                            .tracking(-0.2)
+                            .foregroundStyle(NotesBleedPalette.surfaceInk(isDark: isDark))
+                            .multilineTextAlignment(.leading)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.bottom, 14)
+                    .contentShape(Rectangle())
+                    .onTapGesture(count: 2) {
+                        onToggleStar()
+                        triggerStarFlash()
+                    }
+
+                    quoteActions
+                        .padding(.top, 2)
+                }
+                .frame(maxWidth: .infinity, minHeight: proxy.size.height, alignment: .center)
             }
-            .frame(maxHeight: .infinity, alignment: .center)
+            .scrollBounceBehavior(.basedOnSize)
             .mask {
                 VStack(spacing: 0) {
                     Color.black
@@ -547,10 +459,30 @@ private struct NotesFolioBleedCard: View {
                 }
             }
         }
-        .contentShape(Rectangle())
-        .onTapGesture(count: 2) {
-            onToggleStar()
-            triggerStarFlash()
+    }
+
+    private var quoteActions: some View {
+        HStack(spacing: 4) {
+            Button(action: onToggleStar) {
+                Image(systemName: isStarred ? "heart.fill" : "heart")
+                    .font(.system(size: 16, weight: .medium))
+                    .foregroundStyle(isStarred ? RectoColors.accent : NotesBleedPalette.surfaceMutedInk(isDark: isDark))
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(isStarred ? "Remove favorite" : "Favorite highlight")
+            .accessibilityAddTraits(isStarred ? .isSelected : [])
+
+            Button(action: onShareCard) {
+                Image(systemName: "square.and.arrow.up")
+                    .font(.system(size: 15, weight: .medium))
+                    .foregroundStyle(NotesBleedPalette.surfaceMutedInk(isDark: isDark))
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Share quote card")
         }
     }
 
@@ -565,7 +497,7 @@ private struct NotesFolioBleedCard: View {
         }
     }
 
-    // MARK: Frosted 3-tab drawer
+    // MARK: Frosted 2-tab drawer
 
     private var frostedDrawer: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -581,7 +513,11 @@ private struct NotesFolioBleedCard: View {
                         VStack(spacing: 6) {
                             Text(tab.label)
                                 .font(.caption.weight(.semibold))
-                                .foregroundStyle(isSelected ? RectoColors.textPrimary : RectoColors.textSecondary)
+                                .foregroundStyle(
+                                    isSelected
+                                        ? NotesBleedPalette.surfaceInk(isDark: isDark)
+                                        : NotesBleedPalette.surfaceMutedInk(isDark: isDark)
+                                )
                             ZStack {
                                 Color.clear.frame(height: 2)
                                 if isSelected {
@@ -601,12 +537,23 @@ private struct NotesFolioBleedCard: View {
 
                 Spacer(minLength: 6)
 
-                Text("\(NotesBleedPalette.chapterLabel(for: annotation)) · \(RectoFormatting.percent(annotation.totalProgression))")
-                    .font(.caption2.weight(.medium))
-                    .monospacedDigit()
-                    .foregroundStyle(RectoColors.textSecondary)
-                    .lineLimit(1)
-                    .truncationMode(.tail)
+                Button(action: onCycleInk) {
+                    HStack(spacing: 5) {
+                        Circle()
+                            .fill(inkColor)
+                            .frame(width: 6.5, height: 6.5)
+                        Text(inkSpec.semanticLabel)
+                            .font(.caption2.weight(.semibold))
+                            .foregroundStyle(inkColor)
+                    }
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 5)
+                    .background(inkColor.opacity(0.14), in: Capsule(style: .continuous))
+                    .frame(minHeight: 32)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Highlight category: \(inkSpec.semanticLabel). Tap to change.")
             }
             .overlay(alignment: .bottom) {
                 HairlineDivider()
@@ -621,7 +568,7 @@ private struct NotesFolioBleedCard: View {
         .padding(.bottom, 12)
         .background {
             RoundedRectangle(cornerRadius: 20, style: .continuous)
-                .fill(isDark ? Color(hex: "#100F0E").opacity(0.72) : Color(hex: "#FAF9F6").opacity(0.84))
+                .fill(NotesBleedPalette.surface(isDark: isDark).opacity(isDark ? 0.72 : 0.84))
                 .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
         }
         .overlay(
@@ -635,8 +582,6 @@ private struct NotesFolioBleedCard: View {
         switch drawerTab {
         case .note:
             noteTabContent
-        case .context:
-            contextTabContent
         case .book:
             bookTabContent
         }
@@ -645,28 +590,31 @@ private struct NotesFolioBleedCard: View {
     @ViewBuilder
     private var noteTabContent: some View {
         if isEditingNote {
-            VStack(spacing: 6) {
-                TextField("Write a reflection…", text: $draftNoteText, axis: .vertical)
+            VStack(spacing: 8) {
+                TextField("Write a note…", text: $draftNoteText, axis: .vertical)
                     .font(.footnote)
-                    .foregroundStyle(RectoColors.textPrimary)
-                    .lineLimit(2...4)
+                    .foregroundStyle(NotesBleedPalette.surfaceInk(isDark: isDark))
+                    .lineLimit(2...3)
                     .padding(8)
-                    .background(RectoColors.bgSubtle, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    .background(
+                        NotesBleedPalette.surfaceMutedInk(isDark: isDark).opacity(0.08),
+                        in: RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    )
                     .overlay(
                         RoundedRectangle(cornerRadius: 10, style: .continuous)
                             .strokeBorder(RectoColors.accent.opacity(0.6), lineWidth: 0.75)
                     )
                     .focused($noteFieldFocused)
-                HStack {
-                    Spacer()
+                HStack(spacing: 8) {
+                    Spacer(minLength: 0)
                     Button("Cancel") {
                         isEditingNote = false
                         noteFieldFocused = false
                     }
                     .font(.caption.weight(.semibold))
-                    .foregroundStyle(RectoColors.textSecondary)
+                    .foregroundStyle(NotesBleedPalette.surfaceMutedInk(isDark: isDark))
                     .padding(.horizontal, 10)
-                    .padding(.vertical, 5)
+                    .frame(minHeight: 32)
 
                     Button("Save") {
                         onSaveNoteBody(draftNoteText)
@@ -676,112 +624,51 @@ private struct NotesFolioBleedCard: View {
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(RectoColors.onAccent)
                     .padding(.horizontal, 12)
-                    .padding(.vertical, 5)
+                    .frame(minHeight: 32)
                     .background(RectoColors.accent, in: Capsule(style: .continuous))
                 }
             }
         } else {
-            VStack(alignment: .leading, spacing: 8) {
-                Button {
-                    draftNoteText = noteText
-                    isEditingNote = true
-                    noteFieldFocused = true
-                } label: {
+            Button {
+                draftNoteText = noteText
+                isEditingNote = true
+                noteFieldFocused = true
+            } label: {
+                HStack(alignment: .top, spacing: 8) {
+                    Image(systemName: "pencil")
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundStyle(NotesBleedPalette.surfaceMutedInk(isDark: isDark))
+                        .padding(.top, 1)
                     Group {
                         if noteText.isEmpty {
-                            Text("Tap to add a note…")
+                            Text("Add a note…")
                                 .font(.custom("Literata", size: 13, relativeTo: .footnote).italic())
-                                .foregroundStyle(RectoColors.textSecondary)
+                                .foregroundStyle(NotesBleedPalette.surfaceMutedInk(isDark: isDark))
                         } else {
                             Text(noteText)
                                 .font(.footnote)
-                                .foregroundStyle(RectoColors.textPrimary)
+                                .foregroundStyle(NotesBleedPalette.surfaceInk(isDark: isDark))
                                 .lineLimit(3)
                                 .multilineTextAlignment(.leading)
                         }
                     }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .contentShape(Rectangle())
+                    Spacer(minLength: 0)
                 }
-                .buttonStyle(.plain)
-
-                HStack(spacing: 8) {
-                    Button(action: onCycleInk) {
-                        HStack(spacing: 5) {
-                            Circle()
-                                .fill(inkColor)
-                                .frame(width: 6.5, height: 6.5)
-                            Text(inkSpec.semanticLabel)
-                                .font(.caption2.weight(.semibold))
-                                .foregroundStyle(inkColor)
-                        }
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 4)
-                        .background(inkColor.opacity(0.14), in: Capsule(style: .continuous))
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Highlight category: \(inkSpec.semanticLabel). Tap to change.")
-
-                    Spacer(minLength: 4)
-
-                    Button(action: onToggleStar) {
-                        HStack(spacing: 4) {
-                            Image(systemName: isStarred ? "bookmark.fill" : "bookmark")
-                                .font(.caption2.weight(.semibold))
-                            Text(isStarred ? "Saved" : "Save")
-                                .font(.caption2.weight(.semibold))
-                        }
-                        .foregroundStyle(isStarred ? RectoColors.onAccent : RectoColors.textPrimary)
-                        .padding(.horizontal, 11)
-                        .padding(.vertical, 5)
-                        .background(
-                            isStarred ? RectoColors.accent : Color.primary.opacity(0.08),
-                            in: Capsule(style: .continuous)
-                        )
-                    }
-                    .buttonStyle(.plain)
-                }
+                .padding(.horizontal, 10)
+                .padding(.vertical, 9)
+                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                .background(
+                    NotesBleedPalette.surfaceMutedInk(isDark: isDark).opacity(0.07),
+                    in: RoundedRectangle(cornerRadius: 12, style: .continuous)
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        .strokeBorder(NotesBleedPalette.surfaceMutedInk(isDark: isDark).opacity(0.16), lineWidth: 0.5)
+                )
+                .contentShape(Rectangle())
             }
-        }
-    }
-
-    @ViewBuilder
-    private var contextTabContent: some View {
-        if siblingAnnotations.isEmpty {
-            Text("Only highlight in \(item.bookTitle) so far.")
-                .font(.footnote)
-                .foregroundStyle(RectoColors.textSecondary)
-                .frame(maxWidth: .infinity, alignment: .leading)
-        } else {
-            ScrollView(.vertical, showsIndicators: false) {
-                VStack(spacing: 6) {
-                    ForEach(siblingAnnotations.prefix(4)) { sibling in
-                        Button {
-                            onJumpToAnnotation(sibling.id)
-                        } label: {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text("“\(sibling.quoteExact.trimmingCharacters(in: .whitespacesAndNewlines))”")
-                                    .font(RectoType.readingSerif(11.5, relativeTo: .caption))
-                                    .foregroundStyle(RectoColors.textPrimary)
-                                    .lineLimit(1)
-                                Text("\(NotesBleedPalette.chapterLabel(for: sibling)) · \(RectoFormatting.percent(sibling.totalProgression))")
-                                    .font(.caption2)
-                                    .monospacedDigit()
-                                    .foregroundStyle(RectoColors.textSecondary)
-                            }
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 6)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-                            .overlay(
-                                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                    .strokeBorder(RectoColors.hairline, lineWidth: 0.5)
-                            )
-                        }
-                        .buttonStyle(.plain)
-                    }
-                }
-            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(noteText.isEmpty ? "Add a note" : "Edit note: \(noteText)")
         }
     }
 
@@ -791,44 +678,41 @@ private struct NotesFolioBleedCard: View {
                 CoverView(book: book, coverURL: coverURL, progress: 0)
                     .frame(width: 38, height: 57)
             }
-            VStack(alignment: .leading, spacing: 3) {
+            VStack(alignment: .leading, spacing: 2) {
                 Text(item.bookTitle)
                     .font(RectoType.editorialTitle(13.5, relativeTo: .footnote))
-                    .foregroundStyle(RectoColors.textPrimary)
+                    .foregroundStyle(NotesBleedPalette.surfaceInk(isDark: isDark))
                     .lineLimit(1)
                 Text(bookSubtitle)
                     .font(.caption2)
-                    .foregroundStyle(RectoColors.textSecondary)
+                    .foregroundStyle(NotesBleedPalette.surfaceMutedInk(isDark: isDark))
                     .lineLimit(1)
+                Text(annotationMeta)
+                    .font(.caption2.weight(.medium))
+                    .monospacedDigit()
+                    .foregroundStyle(NotesBleedPalette.surfaceMutedInk(isDark: isDark))
+                    .lineLimit(1)
+                    .truncationMode(.tail)
                 ProgressHairline(
                     progress: bookProgress,
                     tint: RectoColors.accent,
-                    track: Color.primary.opacity(0.14),
+                    track: NotesBleedPalette.surfaceMutedInk(isDark: isDark).opacity(0.20),
                     height: 2.5
                 )
-                .padding(.top, 3)
+                .padding(.top, 2)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
 
-            VStack(spacing: 6) {
-                Button(action: onOpenBook) {
-                    Text("Read")
-                        .font(.caption2.weight(.semibold))
-                        .foregroundStyle(RectoColors.onAccent)
-                        .frame(width: 58, height: 28)
-                        .background(RectoColors.accent, in: Capsule(style: .continuous))
-                }
-                .buttonStyle(.plain)
-
-                Button(action: onShareCard) {
-                    Text("Share")
-                        .font(.caption2.weight(.semibold))
-                        .foregroundStyle(RectoColors.textPrimary)
-                        .frame(width: 58, height: 28)
-                        .background(Color.primary.opacity(0.09), in: Capsule(style: .continuous))
-                }
-                .buttonStyle(.plain)
+            Button(action: onOpenBook) {
+                Text("Read")
+                    .font(.caption2.weight(.semibold))
+                    .foregroundStyle(RectoColors.onAccent)
+                    .frame(width: 58, height: 28)
+                    .background(RectoColors.accent, in: Capsule(style: .continuous))
             }
+            .buttonStyle(.plain)
+            .frame(minWidth: 58, minHeight: 44)
+            .contentShape(Rectangle())
         }
     }
 
@@ -837,30 +721,11 @@ private struct NotesFolioBleedCard: View {
         if let rating = book?.rating {
             parts.append("\(rating)/5")
         }
-        parts.append("\(RectoFormatting.percent(bookProgress))")
         return parts.joined(separator: " · ")
     }
-}
 
-private struct PaperGrainOverlay: View {
-    let isDark: Bool
-
-    var body: some View {
-        Canvas { context, size in
-            let step: CGFloat = 10
-            let dotColor = isDark ? Color.white.opacity(0.025) : Color.black.opacity(0.025)
-            var y: CGFloat = 4
-            while y < size.height {
-                var x: CGFloat = (Int(y / step) % 2 == 0) ? 4 : 9
-                while x < size.width {
-                    context.fill(Path(ellipseIn: CGRect(x: x, y: y, width: 1, height: 1)), with: .color(dotColor))
-                    x += step
-                }
-                y += step
-            }
-        }
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
+    private var annotationMeta: String {
+        "\(NotesBleedPalette.chapterLabel(for: annotation)) · \(RectoFormatting.percent(annotation.totalProgression))"
     }
 }
 
@@ -941,8 +806,8 @@ struct NotesQuoteShareSheet: View {
     @ViewBuilder
     private func posterView(finish: QuoteCardFinish) -> some View {
         let isLightPoster = finish == .paper
-        let fg: Color = isLightPoster ? Color(hex: "#1C1B18") : Color(hex: "#F2EFE9")
-        let muted: Color = isLightPoster ? Color(hex: "#636059") : Color(hex: "#B8B3A8")
+        let fg = NotesBleedPalette.surfaceInk(isDark: !isLightPoster)
+        let muted = NotesBleedPalette.surfaceMutedInk(isDark: !isLightPoster)
         let accentInk = NotesBleedPalette.inkColor(for: item.annotation.colorKey, isDark: !isLightPoster)
         let quote = item.annotation.quoteExact.trimmingCharacters(in: .whitespacesAndNewlines)
         let inkRole = RectoHighlightSpecs.spec(for: item.annotation.colorKey).semanticLabel.uppercased()
@@ -952,9 +817,9 @@ struct NotesQuoteShareSheet: View {
             case .cover:
                 NotesBleedPalette.gradient(for: book, coverURL: coverURL, isDark: true, grayscale: grayscale)
             case .dark:
-                Color(hex: "#141413")
+                NotesBleedPalette.surface(isDark: true)
             case .paper:
-                Color(hex: "#F6F2EA")
+                NotesBleedPalette.surface(isDark: false)
             }
 
             VStack(alignment: .leading, spacing: 0) {

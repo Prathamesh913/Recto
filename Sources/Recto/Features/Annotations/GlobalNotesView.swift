@@ -29,7 +29,6 @@ final class GlobalNotesViewModel {
     var books: [Book] = []
     var booksByID: [String: Book] = [:]
     var progressByBook: [String: Double] = [:]
-    var siblingsByBook: [String: [Annotation]] = [:]
     var searchText: String = ""
     var colorFilter: HighlightColorKey? = nil
     var bookFilterID: String? = nil
@@ -104,11 +103,10 @@ final class GlobalNotesViewModel {
                 bookID: bookFilterID,
                 dateFilter: dateFilter
             )
-            async let allAnnotationsTask = repo.allAnnotations()
             async let booksTask = bookRepo.allBooks()
             async let progressTask = bookRepo.allProgress()
-            let (loadedNotes, allAnnotations, loadedBooks, progressRows) = try await (
-                notesTask, allAnnotationsTask, booksTask, progressTask
+            let (loadedNotes, loadedBooks, progressRows) = try await (
+                notesTask, booksTask, progressTask
             )
             guard !Task.isCancelled else { return }
 
@@ -119,20 +117,6 @@ final class GlobalNotesViewModel {
                 progressRows.map { ($0.bookId, $0.totalProgression) },
                 uniquingKeysWith: { _, last in last }
             )
-
-            var grouped: [String: [Annotation]] = [:]
-            for annotation in allAnnotations {
-                grouped[annotation.bookId, default: []].append(annotation)
-            }
-            for (bookID, list) in grouped {
-                grouped[bookID] = list.sorted { lhs, rhs in
-                    if lhs.totalProgression != rhs.totalProgression {
-                        return lhs.totalProgression < rhs.totalProgression
-                    }
-                    return lhs.createdAtMs < rhs.createdAtMs
-                }
-            }
-            siblingsByBook = grouped
 
             if orderMode == .shuffle && shuffledOrder.isEmpty {
                 shuffledOrder = loadedNotes.map(\.id).shuffled()
@@ -474,7 +458,6 @@ struct GlobalNotesView: View {
                 notes: viewModel.displayedNotes,
                 booksByID: viewModel.booksByID,
                 progressByBook: viewModel.progressByBook,
-                siblingsByBook: viewModel.siblingsByBook,
                 coverURLProvider: { appModel.container.fileStore.coverURL(for: $0) },
                 starredStore: starredStore,
                 hapticsEnabled: appModel.defaults.hapticsEnabled,
