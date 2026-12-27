@@ -16,12 +16,22 @@
       "iconURL": "https://raw.githubusercontent.com/Prathamesh913/Recto/main/icon.png",
       "tintColor": "BC432B",
       "category": "productivity",
-      "size": 40785639,
+      "size": 40867023,
       "appPermissions": {
         "entitlements": [],
         "privacy": {}
       },
       "versions": [
+        {
+          "version": "1.0.42",
+          "buildVersion": "43",
+          "date": "2026-12-27",
+          "localizedDescription": "Notes Archival Wash Redesign: theme-driven hard gradient quote cards (Terracotta, Lime, Signal, Orbital in Light & Dark, neutral fallback in E-Ink grayscale); concentric rounded book badge with 28×42 2:3 cover thumbnail; bold centered reading-serif quote + author; View in book capsule CTA with circular Note (medium/large sheet) & Share buttons; removed color filter chip row above the card feed (kept in List view, with compact Clear pill only when filters are active); cleaned up legacy drawer/star code.",
+          "downloadURL": "https://github.com/Prathamesh913/Recto/releases/download/v1.0.42-b43/Recto.ipa",
+          "size": 40867023,
+          "sha256": "c1e737e416ea1ac62767adb217c970d49dbccf02905edfb78d49f958d9db6d39",
+          "minOSVersion": "17.0"
+        },
         {
           "version": "1.0.41",
           "buildVersion": "42",
