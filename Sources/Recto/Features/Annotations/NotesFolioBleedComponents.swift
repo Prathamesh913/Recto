@@ -358,7 +358,7 @@ struct NotesFolioBleedFeed: View {
                             onDelete: { onDelete(item.annotation) }
                         )
                         .padding(.horizontal, 14)
-                        .padding(.top, 2)
+                        .padding(.top, 16)
                         .padding(.bottom, 10)
                         .frame(width: cardWidth, height: cardHeight)
                         .scrollTransition(.interactive, axis: .vertical) { content, phase in
@@ -448,7 +448,7 @@ private struct NotesFolioBleedCard: View {
                 footerRow(palette: palette)
                     .padding(.top, 14)
             }
-            .padding(.top, 24)
+            .padding(.top, 22)
             .padding(.horizontal, 24)
             .padding(.bottom, 22)
         }
@@ -482,46 +482,34 @@ private struct NotesFolioBleedCard: View {
     // MARK: Card top row
 
     private func topRow(palette: NotesCardTokens) -> some View {
-        HStack(spacing: 10) {
-            bookBadge(palette: palette)
-            Spacer(minLength: 8)
-            Text("\(index + 1) / \(totalCount)")
-                .font(.caption2.weight(.semibold))
-                .monospacedDigit()
-                .foregroundStyle(palette.cardMuted)
-                .fixedSize(horizontal: true, vertical: false)
-        }
-    }
-
-    private func bookBadge(palette: NotesCardTokens) -> some View {
-        HStack(spacing: 10) {
+        HStack(alignment: .center, spacing: 16) {
             bookThumbnail
-            Text(item.bookTitle)
-                .font(.system(size: 13, weight: .semibold))
-                .tracking(-0.13)
-                .foregroundStyle(palette.cardInk)
-                .lineLimit(1)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(item.bookTitle)
+                    .font(.system(size: 19, weight: .semibold))
+                    .tracking(-0.38)
+                    .foregroundStyle(palette.cardInk)
+                    .lineLimit(2)
+                    .multilineTextAlignment(.leading)
+                Text("Quote \(index + 1) of \(totalCount)")
+                    .font(.system(size: 13.5, weight: .medium))
+                    .monospacedDigit()
+                    .foregroundStyle(palette.cardMuted)
+                    .lineLimit(1)
+            }
+            .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
+            Spacer(minLength: 0)
         }
-        .padding(.leading, 7)
-        .padding(.top, 7)
-        .padding(.bottom, 7)
-        .padding(.trailing, 14)
-        .background(palette.tagBg, in: RoundedRectangle(cornerRadius: 13, style: .continuous))
-        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 13, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 13, style: .continuous)
-                .strokeBorder(palette.tagBorder, lineWidth: 0.5)
-        )
-        .compositingGroup()
-        .shadow(color: .black.opacity(0.08), radius: 5, x: 0, y: 3)
+        .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .combine)
     }
 
     @ViewBuilder
     private var bookThumbnail: some View {
         if let book {
             CoverView(book: book, coverURL: coverURL, progress: 0)
-                .frame(width: 28, height: 42)
-                .shadow(color: .black.opacity(0.22), radius: 3, x: 0, y: 2)
+                .frame(width: 52, height: 78)
+                .shadow(color: .black.opacity(0.30), radius: 6, x: 0, y: 3)
         } else {
             fallbackCoverJacket
         }
@@ -537,36 +525,36 @@ private struct NotesFolioBleedCard: View {
             HStack(spacing: 0) {
                 Rectangle()
                     .fill(Color.white.opacity(0.22))
-                    .frame(width: 1)
-                    .padding(.leading, 2.5)
+                    .frame(width: 1.5)
+                    .padding(.leading, 4.5)
                 Spacer(minLength: 0)
             }
-            RoundedRectangle(cornerRadius: 1.5, style: .continuous)
+            RoundedRectangle(cornerRadius: 2.5, style: .continuous)
                 .strokeBorder(Color(hex: "#F5EFE3").opacity(0.28), lineWidth: 0.5)
-                .padding(.top, 3)
-                .padding(.bottom, 3)
-                .padding(.leading, 5)
-                .padding(.trailing, 3)
-            VStack(spacing: 3) {
+                .padding(.top, 5.5)
+                .padding(.bottom, 5.5)
+                .padding(.leading, 9)
+                .padding(.trailing, 5.5)
+            VStack(spacing: 5) {
                 Text(initialLetter)
-                    .font(RectoType.serif(15, weight: .bold))
+                    .font(RectoType.serif(22, weight: .semibold))
                     .tracking(-0.3)
                     .foregroundStyle(Color(hex: "#F5EFE3"))
-                    .padding(.leading, 2)
+                    .padding(.leading, 3.5)
                 Rectangle()
                     .fill(Color(hex: "#F5EFE3").opacity(0.55))
-                    .frame(width: 11, height: 1.5)
+                    .frame(width: 18, height: 1.5)
                     .clipShape(Capsule(style: .continuous))
-                    .padding(.leading, 2)
+                    .padding(.leading, 3.5)
             }
         }
-        .frame(width: 28, height: 42)
+        .frame(width: 52, height: 78)
         .clipShape(RoundedRectangle(cornerRadius: RectoRadius.cover, style: .continuous))
         .overlay(
             RoundedRectangle(cornerRadius: RectoRadius.cover, style: .continuous)
                 .strokeBorder(Color.white.opacity(0.24), lineWidth: 0.5)
         )
-        .shadow(color: .black.opacity(0.22), radius: 3, x: 0, y: 2)
+        .shadow(color: .black.opacity(0.30), radius: 6, x: 0, y: 3)
         .accessibilityHidden(true)
     }
 
