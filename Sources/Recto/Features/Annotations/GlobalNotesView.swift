@@ -28,7 +28,6 @@ final class GlobalNotesViewModel {
     var displayedNotes: [AnnotationWithBook] = []
     var books: [Book] = []
     var booksByID: [String: Book] = [:]
-    var progressByBook: [String: Double] = [:]
     var searchText: String = ""
     var colorFilter: HighlightColorKey? = nil
     var bookFilterID: String? = nil
@@ -104,19 +103,12 @@ final class GlobalNotesViewModel {
                 dateFilter: dateFilter
             )
             async let booksTask = bookRepo.allBooks()
-            async let progressTask = bookRepo.allProgress()
-            let (loadedNotes, loadedBooks, progressRows) = try await (
-                notesTask, booksTask, progressTask
-            )
+            let (loadedNotes, loadedBooks) = try await (notesTask, booksTask)
             guard !Task.isCancelled else { return }
 
             notes = loadedNotes
             books = loadedBooks.sorted { $0.sortTitle.localizedCaseInsensitiveCompare($1.sortTitle) == .orderedAscending }
             booksByID = Dictionary(uniqueKeysWithValues: loadedBooks.map { ($0.id, $0) })
-            progressByBook = Dictionary(
-                progressRows.map { ($0.bookId, $0.totalProgression) },
-                uniquingKeysWith: { _, last in last }
-            )
 
             if orderMode == .shuffle && shuffledOrder.isEmpty {
                 shuffledOrder = loadedNotes.map(\.id).shuffled()
@@ -133,11 +125,11 @@ final class GlobalNotesViewModel {
 struct GlobalNotesView: View {
     @Environment(AppModel.self) private var appModel
     @State private var viewModel = GlobalNotesViewModel()
-    @State private var starredStore = StarredNotesStore()
     @State private var displayMode: NotesDisplayMode = .bleed
     @State private var showSearchBar = false
     @State private var showExportLibrary = false
     @State private var shareItem: AnnotationWithBook?
+    @State private var noteSheetItem: AnnotationWithBook?
     @State private var kindlePicker = KindleNotebookPicker()
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -151,10 +143,11 @@ struct GlobalNotesView: View {
                     searchBar(viewModel: viewModel)
                         .transition(reduceMotion ? .identity : .opacity.combined(with: .move(edge: .top)))
                 }
-                filterBar(viewModel: viewModel)
-                    .padding(.bottom, displayMode == .bleed ? 4 : 0)
                 if displayMode == .list {
+                    filterBar(viewModel: viewModel)
                     HairlineDivider()
+                } else if viewModel.hasActiveFilters {
+                    activeFilterChip(viewModel: viewModel)
                 }
                 content(viewModel: viewModel)
             }
@@ -172,6 +165,15 @@ struct GlobalNotesView: View {
                 coverURL: book.flatMap { appModel.container.fileStore.coverURL(for: $0) },
                 grayscale: appModel.defaults.einkGrayscaleEnabled
             )
+            .rectoAppGrayscale()
+        }
+        .sheet(item: $noteSheetItem) { item in
+            NotesCardNoteSheet(
+                item: item,
+                grayscale: appModel.defaults.einkGrayscaleEnabled
+            ) { text in
+                saveNoteBody(item.annotation, text: text)
+            }
             .rectoAppGrayscale()
         }
         .onAppear {
@@ -407,6 +409,74 @@ struct GlobalNotesView: View {
         .background(RectoColors.bgPrimary)
     }
 
+    @ViewBuilder
+    private func activeFilterChip(viewModel: GlobalNotesViewModel) -> some View {
+        if displayMode == .bleed && viewModel.hasActiveFilters {
+            HStack {
+                Button {
+                    withAnimation(reduceMotion ? nil : .easeOut(duration: 0.16)) {
+                        viewModel.clearFilters()
+                        showSearchBar = false
+                    }
+                } label: {
+                    HStack(spacing: 6) {
+                        Image(systemName: activeFilterSymbol(viewModel: viewModel))
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundStyle(RectoColors.accent)
+                            .accessibilityHidden(true)
+                        Text(activeFilterSummary(viewModel: viewModel))
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(RectoColors.textPrimary)
+                            .lineLimit(1)
+                        Text("·")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(RectoColors.textSecondary)
+                        Text("Clear")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(RectoColors.accent)
+                    }
+                    .padding(.horizontal, 12)
+                    .frame(height: 32)
+                    .rectoGlassPill(selected: true)
+                    .padding(.vertical, 6)
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(RectoTactileButtonStyle(reduceMotion: reduceMotion))
+                .accessibilityLabel("Clear active filter: \(activeFilterSummary(viewModel: viewModel))")
+
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, RectoSpacing.md)
+            .padding(.bottom, 4)
+        }
+    }
+
+    private func activeFilterSymbol(viewModel: GlobalNotesViewModel) -> String {
+        if viewModel.bookFilterID != nil { return "book" }
+        if !viewModel.searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return "magnifyingglass" }
+        if viewModel.colorFilter != nil { return "tag" }
+        return "calendar"
+    }
+
+    private func activeFilterSummary(viewModel: GlobalNotesViewModel) -> String {
+        var parts: [String] = []
+        if viewModel.bookFilterID != nil {
+            parts.append(viewModel.selectedBookTitle)
+        }
+        let query = viewModel.searchText.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !query.isEmpty {
+            parts.append(query)
+        }
+        if let key = viewModel.colorFilter {
+            parts.append(RectoHighlightSpecs.spec(for: key).label)
+        }
+        if viewModel.dateFilter != .any {
+            parts.append(viewModel.dateFilter.label)
+        }
+        return parts.joined(separator: " · ")
+    }
+
     private func filterMenuLabel(icon: String, text: String, active: Bool) -> some View {
         HStack(spacing: 5) {
             Image(systemName: icon)
@@ -457,28 +527,20 @@ struct GlobalNotesView: View {
             NotesFolioBleedFeed(
                 notes: viewModel.displayedNotes,
                 booksByID: viewModel.booksByID,
-                progressByBook: viewModel.progressByBook,
                 coverURLProvider: { appModel.container.fileStore.coverURL(for: $0) },
-                starredStore: starredStore,
                 hapticsEnabled: appModel.defaults.hapticsEnabled,
                 grayscale: appModel.defaults.einkGrayscaleEnabled,
                 onOpenBook: { item in
                     appModel.openReader(bookID: item.annotation.bookId, target: .annotation(item.annotation.id))
                 },
-                onSaveNoteBody: { annotation, text in
-                    saveNoteBody(annotation, text: text)
-                },
-                onCycleInk: { annotation in
-                    cycleInk(annotation)
+                onOpenNote: { item in
+                    noteSheetItem = item
                 },
                 onShareCard: { item in
                     shareItem = item
                 },
                 onDelete: { annotation in
                     delete(annotation)
-                },
-                onToast: { msg in
-                    appModel.showToast(msg)
                 }
             )
         } else {
@@ -555,25 +617,6 @@ struct GlobalNotesView: View {
                 appModel.showToast(trimmed.isEmpty ? "Note cleared" : "Note saved")
             } catch {
                 appModel.showToast("Could not save note.")
-            }
-        }
-    }
-
-    private func cycleInk(_ annotation: Annotation) {
-        let all = HighlightColorKey.allCases
-        guard let idx = all.firstIndex(of: annotation.colorKey) else { return }
-        let next = all[(idx + 1) % all.count]
-        var updated = annotation
-        updated.colorKey = next
-        updated.updatedAtMs = nowMs()
-        Task { @MainActor in
-            do {
-                try await appModel.container.annotationRepo.save(updated)
-                appModel.bumpDataRevision()
-                let label = RectoHighlightSpecs.spec(for: next).semanticLabel
-                appModel.showToast("Tagged as \(label)")
-            } catch {
-                appModel.showToast("Could not update color.")
             }
         }
     }
