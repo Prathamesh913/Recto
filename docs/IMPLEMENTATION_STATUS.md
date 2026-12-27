@@ -1,11 +1,11 @@
 # Recto implementation status
 
-Verified on 2026-12-26 on the Linux build host with Swift 6.4.4, xtool, and the
+Verified on 2026-12-27 on the Linux build host with Swift 6.4.4, xtool, and the
 Darwin iPhoneOS 27.1 SDK.
 
 | PRD slice | Scope | Status | Verification |
 | --- | --- | --- | --- |
-| 1. Foundation & storage | SwiftPM app + `RectoCore` + `RectoData`, theme tokens, migrations, SHA-256 / partial-MD5, durable file store | Implemented | `swift test --package-path Packages/RectoCore` (97 tests), `swift test --package-path Packages/RectoData` (11 tests) |
+| 1. Foundation & storage | SwiftPM app + `RectoCore` + `RectoData`, theme tokens, migrations, SHA-256 / partial-MD5, durable file store | Implemented | `swift test --package-path Packages/RectoCore` (98 tests), `swift test --package-path Packages/RectoData` (11 tests) |
 | 2. Ingestion & library UI | Copy-mode multi-file document picker via UIKit, coordinated staging, Open In, metadata/cover extraction, fallback covers, status tabs + cover Reel + cardless Folio panel, bottom scrubber with preview and haptics, grouped Index sheet, search sheet, collections/tags, sort, FTS5 search, inline editor | Implemented | Core/Data tests for hashing, duplicate identity, filters, sort, FTS5, collections/tags; app compiles arm64 iOS 17+ with zero warnings |
 | 3. Core EPUB reader | Readium navigator wrapper, auto-hiding HUD, dual footer, chapter scrubber, jump stack / Back Pill, tap zones, brightness edge, TOC, in-book search | Implemented | App compiles arm64 iOS 17+ (debug + release) with zero warnings; gesture and WebKit behavior requires on-device check |
 | 4. Typography & CSS engine | Global/per-book overrides, 4 themes, fonts, size/leading/margins/alignment/flow, 3 CSS tiers, table CSS, image lightbox, footnote sheet | Implemented | Core tests cover inheritance, clamping, theme/ink tokens, strict CSS generation; first-paint CSS injection via `TransformingContainer`; on-device rendering requires check |
@@ -20,9 +20,32 @@ uses the FlareStore/AltStore route instead:
 
 - Toolchain upgraded to xtool 1.26.0 with slim SDK `epoch=4,darwinTools=1.1.0,oam=1.4.1`.
 - `xtool dev build -c release --ipa` passed with zero warnings and produced a
-  39.01 MB unsigned `Recto.ipa` (version 1.0.40, build 41).
-- Published **v1.0.40 (41)** to `Prathamesh913/Recto` — **Folio Bleed Notes
-  Feed**:
+  38.90 MB unsigned `Recto.ipa` (version 1.0.41, build 42).
+- Published **v1.0.41 (42)** to `Prathamesh913/Recto` — **Notes Card Cleanup &
+  Better Comic Lookup**:
+  - **Notes Folio Bleed UI (DeepSeek V4.1 Flash 1214):** switched card
+    backgrounds from cover gradients to the crisp solid Paper (`#F6F2EA`) /
+    Dark (`#141413`) surfaces shared with `NotesQuoteShareSheet`; removed the
+    right-edge scrub hairline, `Context` tab, truncated chapter label, and
+    ambiguous `Save` button inside the `Note` tab; vertically centered the
+    quote with its opening `“` glyph directly above it; placed **Favorite**
+    (`heart` / `heart.fill`) and **Share** icon actions right beneath the
+    quote (`44×44 pt` hit targets); gave empty notes a clean `Add a note…`
+    tappable card; moved the category tag chip to the drawer header row; and
+    moved chapter/percent into the `Book` tab alongside `Read`.
+  - **Comic description lookup:** fixed `ComicDescriptionLookup` to strip all
+    trailing parenthetical/bracketed CBZ release tags before and after issue
+    extraction, rank issue `#1` ahead of empty volume stubs (breaking ties on
+    exact punctuation), and fall through up to 4 ranked Fandom candidates (plus
+    a base-title fallback search) in `BookDescriptionLookupService`. Bumped
+    the CBZ miss cache to `recto.descriptionLookup.cbz.notFound.v2` so
+    previously missed comics retry automatically.
+  - `RectoCore` (98) and `RectoData` (11) tests pass; release build completed
+    with zero warnings.
+  - Release SHA-256: `bb830e011419dc2047315980dcdb61b5778b3dea5fc8f868d35d89c72d6425e0`;
+    FlareStore feed size (`40,785,639` bytes) and digest verified against the
+    release asset.
+- Previous release: **v1.0.40 (41)**, 39.01 MB, Folio Bleed Notes Feed:
   - Replaced the default **Notes** list with the full-screen vertical paging
     **Dark Bleed (Folio Bleed)** feed in `NotesFolioBleedComponents.swift`
     and `GlobalNotesView.swift`: cover-sampled atmospheric gradient washes
