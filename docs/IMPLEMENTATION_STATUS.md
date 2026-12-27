@@ -20,9 +20,40 @@ uses the FlareStore/AltStore route instead:
 
 - Toolchain upgraded to xtool 1.26.0 with slim SDK `epoch=4,darwinTools=1.1.0,oam=1.4.1`.
 - `xtool dev build -c release --ipa` passed with zero warnings and produced a
-  38.90 MB unsigned `Recto.ipa` (version 1.0.41, build 42).
-- Published **v1.0.41 (42)** to `Prathamesh913/Recto` — **Notes Card Cleanup &
-  Better Comic Lookup**:
+  38.97 MB unsigned `Recto.ipa` (version 1.0.42, build 43).
+- Published **v1.0.42 (43)** to `Prathamesh913/Recto` — **Notes Archival Wash
+  Redesign**:
+  - **Archival Wash theme-gradient quote cards** (`NotesFolioBleedComponents.swift`,
+    `GlobalNotesView.swift`, implemented with DeepSeek V4.1 Flash 1214 and
+    reviewed prior to release): replaced the solid Paper/Dark card with a
+    `168°` hard gradient driven dynamically by `RectoThemeRuntime.current`
+    (`Terracotta`, `Lime`, `Signal`, `Orbital` in Light & Dark, with a neutral
+    E-Ink grayscale fallback) matching exact theme tokens for text, borders,
+    badges, CTAs, and icon buttons.
+  - **Concentric book badge & cover thumbnail:** replaced the top capsule with
+    a `13 pt` rounded badge (`7 pt` padding + `14 pt` trailing) framing a
+    readable `28×42 pt` (`2:3`) `CoverView` thumbnail (`RectoRadius.cover`
+    `6 pt`, with a crisp spine/frame monogram jacket fallback) beside the book
+    title and tabular `1 / N` counter.
+  - **Quote-first layout & footer actions:** vertically centered bold reading
+    serif quote (`18–29 pt` kinetic sizing) with author below, pinned
+    `View in book` capsule CTA on the bottom left, and circular Note
+    (`pencil` / filled `doc.text` indicator dot) and Share buttons on the
+    bottom right (`44×44 pt` hit targets).
+  - **Native Note sheet:** added `NotesCardNoteSheet` (`.medium` / `.large`
+    detents, `lineLimit(3...6)`, quote preview, focused multiline editor,
+    `Clear`, `Cancel`, and `Save Note`, `.rectoAppGrayscale()`).
+  - **Removed row above the card:** hid `filterBar` in `.bleed` card feed mode
+    (kept in `.list` mode), showing a single dismissible active-filter summary
+    chip only when filters are active. Cleaned up `StarredNotesStore`,
+    `NotesBleedDrawerTab`, the old 2-tab drawer, heart/share row, double-tap
+    star flash, and unused `onCycleInk` / `progressByBook` plumbing.
+  - Removed the exploration prototype folder `prototypes/notes-card/`.
+  - Release SHA-256: `c1e737e416ea1ac62767adb217c970d49dbccf02905edfb78d49f958d9db6d39`;
+    FlareStore feed size (`40,867,023` bytes) and digest verified against the
+    release asset.
+- Previous release: **v1.0.41 (42)** to `Prathamesh913/Recto` — **Notes Card
+  Cleanup & Better Comic Lookup**:
   - **Notes Folio Bleed UI (DeepSeek V4.1 Flash 1214):** switched card
     backgrounds from cover gradients to the crisp solid Paper (`#F6F2EA`) /
     Dark (`#141413`) surfaces shared with `NotesQuoteShareSheet`; removed the
