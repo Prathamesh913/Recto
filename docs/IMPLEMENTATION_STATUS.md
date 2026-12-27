@@ -20,9 +20,26 @@ uses the FlareStore/AltStore route instead:
 
 - Toolchain upgraded to xtool 1.26.0 with slim SDK `epoch=4,darwinTools=1.1.0,oam=1.4.1`.
 - `xtool dev build -c release --ipa` passed with zero warnings and produced a
-  38.97 MB unsigned `Recto.ipa` (version 1.0.42, build 43).
-- Published **v1.0.42 (43)** to `Prathamesh913/Recto` — **Notes Archival Wash
-  Redesign**:
+  38.96 MB unsigned `Recto.ipa` (version 1.0.43, build 44).
+- Published **v1.0.43 (44)** to `Prathamesh913/Recto` — **Notes Large Open
+  Header & Top Gap**:
+  - **Borderless Large Open book header** (`NotesFolioBleedComponents.swift`,
+    implemented with DeepSeek V4.1 Flash 1214 and reviewed prior to release):
+    replaced the boxed `bookBadge` and trailing `4 / 53` counter with a
+    flush-left `HStack(alignment: .center, spacing: 16)` featuring a
+    `52×78 pt` (`2:3`) `CoverView` thumbnail (with scaled serif monogram
+    fallback jacket), `19 pt` semibold title (`lineLimit(2)`), and
+    `"Quote X of Y"` monospaced subtitle directly on the theme gradient.
+  - **Library-matched top gap:** raised the card wrapper's top padding in
+    `NotesFolioBleedFeed` from `2 pt` to `16 pt` (`18 pt` total below the
+    top-right glass capsule, matching the Library cover spacing) and trimmed
+    inner card top padding to `22 pt`.
+  - Removed the exploration prototype folder `prototypes/notes-badge/`.
+  - Release SHA-256: `5a9efba93703a1840199bc283583c7b9964130acc624d472753491749244876e`;
+    FlareStore feed size (`40,851,383` bytes) and digest verified against the
+    release asset.
+- Previous release: **v1.0.42 (43)** to `Prathamesh913/Recto` — **Notes
+  Archival Wash Redesign**:
   - **Archival Wash theme-gradient quote cards** (`NotesFolioBleedComponents.swift`,
     `GlobalNotesView.swift`, implemented with DeepSeek V4.1 Flash 1214 and
     reviewed prior to release): replaced the solid Paper/Dark card with a
