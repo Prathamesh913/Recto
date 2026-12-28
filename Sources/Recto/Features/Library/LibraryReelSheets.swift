@@ -227,6 +227,8 @@ struct LibraryIndexSheet: View {
 
     @Environment(AppModel.self) private var appModel
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @AppStorage("recto.index.groupBySeries") private var groupBySeries = false
     @State private var displayedBooks: [Book]
     @State private var query = ""
     @State private var selectedBookIDs: Set<String> = []
@@ -239,6 +241,8 @@ struct LibraryIndexSheet: View {
     @State private var showCollectionPrompt = false
     @State private var promptText = ""
     @State private var isWorking = false
+    @State private var expandedSeries: Set<String> = []
+    @State private var knownSeriesKeys: Set<String> = []
     @FocusState private var isSearchFocused: Bool
     @AccessibilityFocusState private var accessibleFocusedRowID: String?
 
@@ -255,12 +259,22 @@ struct LibraryIndexSheet: View {
         self.coverURLProvider = coverURLProvider
         self.onSelect = onSelect
         _displayedBooks = State(initialValue: books)
+        let initialSeriesKeys = Set(books.compactMap { Self.seriesKey(for: $0) })
+        _expandedSeries = State(initialValue: initialSeriesKeys)
+        _knownSeriesKeys = State(initialValue: initialSeriesKeys)
     }
 
     private struct IndexGroup: Identifiable {
         let status: BookStatus
         let books: [Book]
         var id: BookStatus { status }
+    }
+
+    private struct SeriesGroup: Identifiable {
+        let key: String
+        let name: String
+        let books: [Book]
+        var id: String { key }
     }
 
     private var trimmedQuery: String {
@@ -297,6 +311,75 @@ struct LibraryIndexSheet: View {
         }
     }
 
+    private static func seriesKey(for book: Book) -> String? {
+        guard let trimmed = book.seriesName?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !trimmed.isEmpty else {
+            return nil
+        }
+        return trimmed.lowercased()
+    }
+
+    private var hasAnySeries: Bool {
+        displayedBooks.contains { Self.seriesKey(for: $0) != nil }
+    }
+
+    private var isSeriesMode: Bool {
+        groupBySeries && hasAnySeries
+    }
+
+    private var seriesGroups: [SeriesGroup] {
+        var buckets: [String: [Book]] = [:]
+        for book in visibleBooks {
+            guard let key = Self.seriesKey(for: book) else { continue }
+            buckets[key, default: []].append(book)
+        }
+        return buckets.map { key, bucket in
+            let sorted = bucket.sorted { lhs, rhs in
+                let lhsIndex = lhs.seriesIndex ?? .greatestFiniteMagnitude
+                let rhsIndex = rhs.seriesIndex ?? .greatestFiniteMagnitude
+                if lhsIndex != rhsIndex {
+                    return lhsIndex < rhsIndex
+                }
+                let titleOrder = lhs.sortTitle.localizedCaseInsensitiveCompare(rhs.sortTitle)
+                if titleOrder != .orderedSame {
+                    return titleOrder == .orderedAscending
+                }
+                return lhs.id < rhs.id
+            }
+            let canonicalName: String
+            if let rawName = sorted.first?.seriesName {
+                let trimmed = rawName.trimmingCharacters(in: .whitespacesAndNewlines)
+                canonicalName = trimmed.isEmpty ? key : trimmed
+            } else {
+                canonicalName = key
+            }
+            return SeriesGroup(key: key, name: canonicalName, books: sorted)
+        }
+        .sorted { lhs, rhs in
+            let nameOrder = lhs.name.localizedCaseInsensitiveCompare(rhs.name)
+            if nameOrder != .orderedSame {
+                return nameOrder == .orderedAscending
+            }
+            return lhs.key < rhs.key
+        }
+    }
+
+    private var standaloneBooks: [Book] {
+        visibleBooks
+            .filter { Self.seriesKey(for: $0) == nil }
+            .sorted { lhs, rhs in
+                let titleOrder = lhs.sortTitle.localizedCaseInsensitiveCompare(rhs.sortTitle)
+                if titleOrder != .orderedSame {
+                    return titleOrder == .orderedAscending
+                }
+                return lhs.id < rhs.id
+            }
+    }
+
+    private var allSeriesKeys: Set<String> {
+        Set(displayedBooks.compactMap { Self.seriesKey(for: $0) })
+    }
+
     private var selectedBooks: [Book] {
         displayedBooks.filter { selectedBookIDs.contains($0.id) }
     }
@@ -324,6 +407,11 @@ struct LibraryIndexSheet: View {
                 searchBar
                     .padding(.horizontal, 18)
                     .padding(.bottom, 8)
+                if hasAnySeries {
+                    groupingPicker
+                        .padding(.horizontal, 18)
+                        .padding(.bottom, 8)
+                }
                 if isSelecting {
                     selectionBar
                 }
@@ -351,16 +439,27 @@ struct LibraryIndexSheet: View {
                             .padding(.horizontal, 32)
                         } else {
                             ScrollView {
-                                LazyVStack(alignment: .leading, spacing: 0, pinnedViews: [.sectionHeaders]) {
-                                    ForEach(groups) { group in
-                                        Section {
-                                            ForEach(group.books) { book in
-                                                row(for: book)
-                                                    .id(book.id)
-                                                HairlineDivider()
+                                Group {
+                                    if isSeriesMode {
+                                        LazyVStack(alignment: .leading, spacing: 0) {
+                                            ForEach(seriesGroups) { series in
+                                                seriesSection(series)
                                             }
-                                        } header: {
-                                            headerView(for: group)
+                                            standaloneSection
+                                        }
+                                    } else {
+                                        LazyVStack(alignment: .leading, spacing: 0, pinnedViews: [.sectionHeaders]) {
+                                            ForEach(groups) { group in
+                                                Section {
+                                                    ForEach(group.books) { book in
+                                                        row(for: book)
+                                                            .id(book.id)
+                                                        HairlineDivider()
+                                                    }
+                                                } header: {
+                                                    headerView(for: group)
+                                                }
+                                            }
                                         }
                                     }
                                 }
@@ -388,6 +487,11 @@ struct LibraryIndexSheet: View {
         .task {
             await refreshCollections()
             await refreshBooks(endSelecting: false)
+        }
+        .onChange(of: isSearching) { _, searching in
+            if searching {
+                expandedSeries.formUnion(allSeriesKeys)
+            }
         }
         .sheet(item: $exportRequest) { request in
             ExportSheet(request: request)
@@ -526,6 +630,171 @@ struct LibraryIndexSheet: View {
         .padding(.trailing, query.isEmpty ? 12 : 4)
         .frame(height: 44)
         .background(RectoColors.bgSubtle, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+    }
+
+    private var groupingPicker: some View {
+        Picker("Group books", selection: $groupBySeries) {
+            Text("Shelves").tag(false)
+            Text("Series").tag(true)
+        }
+        .pickerStyle(.segmented)
+        .labelsHidden()
+        .frame(minHeight: 44)
+        .contentShape(Rectangle())
+    }
+
+    private func seriesSection(_ series: SeriesGroup) -> some View {
+        let isExpanded = expandedSeries.contains(series.key)
+        return VStack(alignment: .leading, spacing: 0) {
+            seriesHeader(for: series, isExpanded: isExpanded)
+            if isExpanded {
+                ForEach(series.books) { book in
+                    row(for: book)
+                        .id(book.id)
+                    HairlineDivider()
+                }
+            }
+        }
+    }
+
+    private func seriesHeader(for series: SeriesGroup, isExpanded: Bool) -> some View {
+        let finishedCount = series.books.filter { $0.status == .finished }.count
+        let totalCount = series.books.count
+        let upNext = nextBook(in: series)
+        return VStack(alignment: .leading, spacing: 6) {
+            HStack(alignment: .center, spacing: RectoSpacing.xs) {
+                Button {
+                    withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.2)) {
+                        toggleSeries(series.key)
+                    }
+                } label: {
+                    HStack(spacing: 6) {
+                        Image(systemName: "chevron.right")
+                            .font(.footnote.weight(.semibold))
+                            .foregroundStyle(RectoColors.textSecondary)
+                            .rotationEffect(.degrees(isExpanded ? 90 : 0))
+                            .frame(width: 18, height: 18)
+                            .accessibilityHidden(true)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(series.name)
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(RectoColors.textPrimary)
+                                .lineLimit(2)
+                                .multilineTextAlignment(.leading)
+                            Text("\(finishedCount) of \(totalCount) finished")
+                                .font(.caption.weight(.medium))
+                                .monospacedDigit()
+                                .foregroundStyle(RectoColors.textSecondary)
+                                .lineLimit(1)
+                        }
+                        Spacer(minLength: 0)
+                    }
+                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("\(series.name), \(finishedCount) of \(totalCount) finished")
+                .accessibilityValue(isExpanded ? "Expanded" : "Collapsed")
+                .accessibilityHint(isExpanded ? "Double tap to collapse series" : "Double tap to expand series")
+                .accessibilityAddTraits(.isButton)
+
+                if let upNext {
+                    Button {
+                        onSelect(upNext)
+                        dismiss()
+                    } label: {
+                        Text("Next: \(nextCue(for: upNext, in: series))")
+                            .font(.caption.weight(.semibold))
+                            .monospacedDigit()
+                            .foregroundStyle(RectoColors.accent)
+                            .lineLimit(1)
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 6)
+                            .background(RectoColors.accent.opacity(0.14), in: Capsule())
+                            .overlay(
+                                Capsule().strokeBorder(RectoColors.accent.opacity(0.32), lineWidth: 0.75)
+                            )
+                            .padding(.vertical, 4)
+                            .frame(minHeight: 44)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(RectoTactileButtonStyle(reduceMotion: reduceMotion))
+                    .accessibilityLabel("Next in \(series.name) series, \(nextCue(for: upNext, in: series))")
+                    .accessibilityHint("Opens the next book")
+                }
+            }
+            ProgressHairline(
+                progress: totalCount > 0 ? Double(finishedCount) / Double(totalCount) : 0,
+                tint: RectoColors.accent,
+                height: 2
+            )
+        }
+        .padding(.top, 12)
+        .padding(.bottom, 8)
+        .padding(.horizontal, 2)
+        .background(RectoColors.bgPrimary)
+        .overlay(alignment: .bottom) {
+            HairlineDivider()
+        }
+    }
+
+    @ViewBuilder
+    private var standaloneSection: some View {
+        if !standaloneBooks.isEmpty {
+            VStack(alignment: .leading, spacing: 0) {
+                HStack(spacing: 7) {
+                    Text("Standalone")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(RectoColors.textSecondary)
+                    Text("\(standaloneBooks.count)")
+                        .font(.subheadline)
+                        .monospacedDigit()
+                        .foregroundStyle(RectoColors.textSecondary)
+                    Spacer()
+                }
+                .padding(.top, 12)
+                .padding(.bottom, 7)
+                .padding(.horizontal, 2)
+                .background(RectoColors.bgPrimary)
+                .overlay(alignment: .bottom) {
+                    HairlineDivider()
+                }
+                .accessibilityElement(children: .combine)
+                .accessibilityAddTraits(.isHeader)
+
+                ForEach(standaloneBooks) { book in
+                    row(for: book)
+                        .id(book.id)
+                    HairlineDivider()
+                }
+            }
+        }
+    }
+
+    private func toggleSeries(_ key: String) {
+        if expandedSeries.contains(key) {
+            expandedSeries.remove(key)
+        } else {
+            expandedSeries.insert(key)
+        }
+    }
+
+    private func nextBook(in series: SeriesGroup) -> Book? {
+        if let reading = series.books.first(where: { $0.status == .reading }) {
+            return reading
+        }
+        return series.books.first(where: { $0.status == .unread })
+    }
+
+    private func nextCue(for book: Book, in series: SeriesGroup) -> String {
+        if let seriesIndex = book.seriesIndex {
+            return "#\(BookSorting.formatSeriesIndex(seriesIndex))"
+        }
+        if let position = series.books.firstIndex(where: { $0.id == book.id }) {
+            return "Vol. \(position + 1)"
+        }
+        return "Vol. 1"
     }
 
     private var selectionBar: some View {
@@ -774,10 +1043,18 @@ struct LibraryIndexSheet: View {
         collections = (try? await appModel.container.bookRepo.collections()) ?? []
     }
 
+    private func syncSeriesExpansion() {
+        let keys = allSeriesKeys
+        let newKeys = keys.subtracting(knownSeriesKeys)
+        knownSeriesKeys = keys
+        expandedSeries.formUnion(newKeys)
+    }
+
     private func refreshBooks(endSelecting: Bool) async {
         if let loaded = try? await appModel.container.bookRepo.allBooks() {
             displayedBooks = loaded
         }
+        syncSeriesExpansion()
         let validIDs = Set(displayedBooks.map(\.id))
         selectedBookIDs.formIntersection(validIDs)
         if endSelecting {
