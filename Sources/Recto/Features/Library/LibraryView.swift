@@ -42,6 +42,8 @@ struct LibraryView: View {
     @State private var descriptionLookups: [String: BookDescriptionLookupState] = [:]
     @State private var rollingBookID: String?
     @State private var activeDiceRoll: ActiveDiceRoll?
+    @State private var isDiceExiting = false
+    @State private var diceLaunchNudge = false
     @State private var topBarDiceFace: Int = 5
     @State private var diceRollTask: Task<Void, Never>?
     @State private var handledDiceRequestID = 0
@@ -82,7 +84,7 @@ struct LibraryView: View {
             RectoColors.bgPrimary.ignoresSafeArea()
             content(viewModel: viewModel)
             if let roll = activeDiceRoll {
-                LibraryDiceRollOverlay(roll: roll, isVisible: true)
+                LibraryDiceRollOverlay(roll: roll, isExiting: isDiceExiting)
                     .zIndex(20)
             }
         }
@@ -330,15 +332,27 @@ struct LibraryView: View {
                 .accessibilityFocused($focusedTopBarControl, equals: .index)
 
                 Button {
+                    if !reduceMotion {
+                        withAnimation(.timingCurve(0.23, 1, 0.32, 1, duration: 0.14)) {
+                            diceLaunchNudge = true
+                        }
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.14) {
+                            withAnimation(.timingCurve(0.23, 1, 0.32, 1, duration: 0.18)) {
+                                diceLaunchNudge = false
+                            }
+                        }
+                    }
                     appModel.requestDiceRoll()
                 } label: {
                     Image(systemName: "die.face.\(topBarDiceFace).fill")
                         .font(.system(size: 17, weight: .medium))
                         .foregroundStyle(appModel.isDiceRolling ? RectoColors.textSecondary : RectoColors.accent)
                         .contentTransition(.symbolEffect(.replace))
+                        .offset(y: diceLaunchNudge ? -3 : 0)
                         .frame(width: 44, height: 44)
                         .contentShape(Rectangle())
                 }
+                .buttonStyle(RectoTactileButtonStyle(reduceMotion: reduceMotion))
                 .disabled(appModel.isDiceRolling)
                 .opacity(appModel.isDiceRolling ? 0.6 : 1)
                 .accessibilityLabel(appModel.isDiceRolling ? "Rolling through books" : "Pick a random unread book")
@@ -692,7 +706,7 @@ struct LibraryView: View {
         pendingFocusID = nil
         focusedBookID = book.id
         if animated && !reduceMotion {
-            withAnimation(.easeOut(duration: 0.22)) {
+            withAnimation(.timingCurve(0.23, 1, 0.32, 1, duration: 0.20)) {
                 scrollPositionID = book.id
             }
         } else {
@@ -831,9 +845,10 @@ struct LibraryView: View {
         diceRollTask = Task { @MainActor in
             let haptics = DiceRollHaptics()
             await performDiceRoll(haptics: haptics)
-            withAnimation(reduceMotion ? nil : .easeOut(duration: 0.16)) {
+            withAnimation(reduceMotion ? nil : .timingCurve(0.23, 1, 0.32, 1, duration: 0.16)) {
                 rollingBookID = nil
                 activeDiceRoll = nil
+                isDiceExiting = false
             }
             appModel.isDiceRolling = false
             diceRollTask = nil
@@ -861,7 +876,10 @@ struct LibraryView: View {
 
         let books = viewModel.books
         var generator = SystemRandomNumberGenerator()
-        guard let plan = BookDiceRollPlanner.plan(books: books, using: &generator) else {
+        // Cap steps at 10–16 so the whole toss + scrubber roll lands together
+        // in ~1.4–1.6s instead of freezing the die over a 3s walk.
+        let targetSteps = min(max(books.count, 10), 16)
+        guard let plan = BookDiceRollPlanner.plan(books: books, stepCount: targetSteps, using: &generator) else {
             appModel.showToast("No unread books to pick.")
             return
         }
@@ -880,19 +898,25 @@ struct LibraryView: View {
             return
         }
 
+        let previewSteps = Array(plan.steps.dropLast())
+        let stepDelays = (0..<previewSteps.count).map { index in
+            BookDiceRollTiming.stepDelay(afterStep: index, totalSteps: previewSteps.count)
+        }
+        let rollDuration = max(1.15, stepDelays.reduce(0, +))
+
         let hapticsEnabled = appModel.defaults.hapticsEnabled
         let bounceHaptics = DiceBounceHaptics()
         bounceHaptics.prepare(enabled: hapticsEnabled)
         haptics.begin(enabled: hapticsEnabled)
 
         let landedFace = Int.random(in: 1...6, using: &generator)
-        let rollDuration: TimeInterval = 1.38
         let roll = ActiveDiceRoll(
             landedFace: landedFace,
             startTime: Date(),
             duration: rollDuration
         )
-        withAnimation(.easeOut(duration: 0.14)) {
+        isDiceExiting = false
+        withAnimation(.timingCurve(0.23, 1, 0.32, 1, duration: 0.14)) {
             activeDiceRoll = roll
         }
 
@@ -917,42 +941,39 @@ struct LibraryView: View {
         }
         defer { impactTask.cancel() }
 
-        let previewSteps = Array(plan.steps.dropLast())
         for (index, id) in previewSteps.enumerated() {
             if Task.isCancelled { return }
-            withAnimation(.easeOut(duration: 0.14)) {
-                rollingBookID = id
-            }
+            // Update directly (no text crossfade) so fast steps stay crisp.
+            rollingBookID = id
             haptics.tick(enabled: hapticsEnabled)
-            let delay = BookDiceRollTiming.stepDelay(
-                afterStep: index,
-                totalSteps: previewSteps.count
-            )
-            try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
+            try? await Task.sleep(nanoseconds: UInt64(stepDelays[index] * 1_000_000_000))
         }
         if Task.isCancelled { return }
 
-        // Ensure the die has finished its final settle before dismissing.
+        // Snap the winner on the exact beat the die settles.
+        rollingBookID = target.id
+        haptics.tick(enabled: hapticsEnabled)
         let remaining = rollDuration - Date().timeIntervalSince(roll.startTime)
         if remaining > 0 {
             try? await Task.sleep(nanoseconds: UInt64(remaining * 1_000_000_000))
         }
         if Task.isCancelled { return }
 
-        withAnimation(.easeOut(duration: 0.16)) {
-            rollingBookID = target.id
-        }
-        haptics.tick(enabled: hapticsEnabled)
-        try? await Task.sleep(nanoseconds: 220_000_000)
+        // Hold briefly on the landed face, then scale/fade the die out as the
+        // winning cover moves into focus.
+        try? await Task.sleep(nanoseconds: 140_000_000)
         if Task.isCancelled { return }
 
-        withAnimation(.easeOut(duration: 0.22)) {
-            rollingBookID = nil
-            activeDiceRoll = nil
-        }
+        isDiceExiting = true
         focus(book: target, animated: true)
         haptics.land(enabled: hapticsEnabled)
-        try? await Task.sleep(nanoseconds: 300_000_000)
+        try? await Task.sleep(nanoseconds: 200_000_000)
+        if Task.isCancelled { return }
+
+        rollingBookID = nil
+        activeDiceRoll = nil
+        isDiceExiting = false
+        try? await Task.sleep(nanoseconds: 140_000_000)
         if Task.isCancelled { return }
         presentDiceResult(target)
     }

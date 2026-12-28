@@ -1084,6 +1084,11 @@ struct ScrubPreviewCard: View {
                 .offset(x: caretOffset - 108, y: 5)
         }
         .shadow(color: Color.black.opacity(0.16), radius: 18, x: 0, y: 10)
+        .transaction { transaction in
+            // Prevent rapid dice-roll / scrub updates from crossfading titles
+            // and covers over each other.
+            transaction.animation = nil
+        }
         .accessibilityHidden(true)
     }
 }

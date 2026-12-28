@@ -8,6 +8,8 @@ struct LibraryDiceResultSheet: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
+    @State private var revealed = false
+
     let book: Book
     let onStart: () -> Void
     let onPickAnother: () -> Void
@@ -53,6 +55,14 @@ struct LibraryDiceResultSheet: View {
                                 .lineSpacing(3)
                                 .foregroundStyle(RectoColors.textSecondary)
                                 .fixedSize(horizontal: false, vertical: true)
+                                .opacity(revealed ? 1 : 0)
+                                .offset(y: revealed || reduceMotion ? 0 : 6)
+                                .animation(
+                                    reduceMotion
+                                        ? .easeOut(duration: 0.18)
+                                        : .timingCurve(0.23, 1, 0.32, 1, duration: 0.20).delay(0.08),
+                                    value: revealed
+                                )
                         }
                     }
                     .padding(.horizontal, RectoSpacing.lg)
@@ -62,6 +72,9 @@ struct LibraryDiceResultSheet: View {
                 .scrollIndicators(.hidden)
                 footer
             }
+        }
+        .onAppear {
+            revealed = true
         }
     }
 
@@ -85,6 +98,14 @@ struct LibraryDiceResultSheet: View {
             .frame(width: 116, height: 174)
             .compositingGroup()
             .shadow(color: Color.black.opacity(0.16), radius: 16, x: 0, y: 8)
+            .scaleEffect(revealed || reduceMotion ? 1 : 0.96)
+            .opacity(revealed ? 1 : 0)
+            .animation(
+                reduceMotion
+                    ? .easeOut(duration: 0.18)
+                    : .timingCurve(0.23, 1, 0.32, 1, duration: 0.20),
+                value: revealed
+            )
             .accessibilityHidden(true)
     }
 
@@ -120,6 +141,14 @@ struct LibraryDiceResultSheet: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+        .opacity(revealed ? 1 : 0)
+        .offset(y: revealed || reduceMotion ? 0 : 6)
+        .animation(
+            reduceMotion
+                ? .easeOut(duration: 0.18)
+                : .timingCurve(0.23, 1, 0.32, 1, duration: 0.20).delay(0.04),
+            value: revealed
+        )
     }
 
     private var footer: some View {
