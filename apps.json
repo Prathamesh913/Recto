@@ -16,12 +16,22 @@
       "iconURL": "https://raw.githubusercontent.com/Prathamesh913/Recto/main/icon.png",
       "tintColor": "BC432B",
       "category": "productivity",
-      "size": 40851383,
+      "size": 41407863,
       "appPermissions": {
         "entitlements": [],
         "privacy": {}
       },
       "versions": [
+        {
+          "version": "1.0.44",
+          "buildVersion": "45",
+          "date": "2026-12-28",
+          "localizedDescription": "Notes Consistency & Native Comic/Webtoon Reader: (1) NotesQuoteShareSheet now matches the Large Open Archival Wash card with a default Theme finish (plus Cover, Dark, Paper), shared cover thumbnail, and ImageRenderer colorScheme fix; (2) bleed-mode Notes adds a compact Filter menu (Book, Color, Date, Clear) with an active dot inside the top-right glass capsule while keeping the space above cards spotless; (3) dedicated native CBZ comic, manga, and manhwa reader (zero WebKit overhead) with Page (LTR/RTL + landscape double-page spreads) and Webtoon (zero-gap vertical continuous scroll) modes, native pinch & double-tap zoom, ImageIO bounded page caching + prefetch, ComicSettingsSheet, and full progress/bookmark/volume-button/brightness-edge compatibility. EPUB reading is untouched.",
+          "downloadURL": "https://github.com/Prathamesh913/Recto/releases/download/v1.0.44-b45/Recto.ipa",
+          "size": 41407863,
+          "sha256": "86b94a35d12bd26f87d5f0535ef1961860634d77c446562edd80325557f21883",
+          "minOSVersion": "17.0"
+        },
         {
           "version": "1.0.43",
           "buildVersion": "44",
