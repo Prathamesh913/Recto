@@ -399,7 +399,7 @@ struct NotesFolioBleedFeed: View {
 
 // MARK: - Shared cover thumbnail
 
-private struct NotesBleedCoverThumbnail: View {
+struct NotesBleedCoverThumbnail: View {
     let book: Book?
     let coverURL: URL?
     let fallbackTitle: String

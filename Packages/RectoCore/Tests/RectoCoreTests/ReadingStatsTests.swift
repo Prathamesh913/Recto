@@ -272,4 +272,124 @@ struct ReadingStatsTests {
         )
         #expect(cleared.placeholderBooks == 0)
     }
+
+    @Test("Available years are descending, deduplicated and include the current year")
+    func availableYears() throws {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(secondsFromGMT: 0)!
+        let now = try #require(calendar.date(from: DateComponents(year: 2026, month: 12, day: 15, hour: 12)))
+        let books = [
+            book(id: "a", status: .finished, dateRead: "2026-12-01"),
+            book(id: "b", status: .finished, dateRead: "2025-03-10"),
+            book(id: "c", status: .finished, dateRead: "2025-09-10"),
+            book(id: "d", status: .finished, dateRead: "2022-01-05"),
+        ]
+        let active2024Ms = Int64((try date(2024, 5, 1, 9).timeIntervalSince1970 * 1000).rounded())
+        let inactive2023Ms = Int64((try date(2023, 5, 1, 9).timeIntervalSince1970 * 1000).rounded())
+        let sessions = [
+            ReadingSession(bookId: "a", startedAtMs: active2024Ms, endedAtMs: active2024Ms + 120_000, activeSeconds: 120, progressionRead: 0.1, startProgression: 0, endProgression: 0.1, deviceId: "d", createdAtMs: active2024Ms),
+            ReadingSession(bookId: "a", startedAtMs: inactive2023Ms, endedAtMs: inactive2023Ms, activeSeconds: 0, progressionRead: 0.1, startProgression: 0, endProgression: 0.1, deviceId: "d", createdAtMs: inactive2023Ms),
+        ]
+
+        let stats = ReadingStatsCalculator.calculate(
+            books: books,
+            readingSessions: sessions,
+            now: now,
+            calendar: calendar
+        )
+        #expect(stats.selectedYear == 2026)
+        #expect(stats.availableYears == [2026, 2025, 2024, 2022])
+
+        let empty = ReadingStatsCalculator.calculate(books: [], now: now, calendar: calendar)
+        #expect(empty.selectedYear == 2026)
+        #expect(empty.availableYears == [2026])
+    }
+
+    @Test("Target year isolates yearly totals while today and streaks stay anchored to now")
+    func targetYearIsolation() throws {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(secondsFromGMT: 0)!
+        let now = try #require(calendar.date(from: DateComponents(year: 2026, month: 12, day: 15, hour: 12)))
+
+        let books = [
+            book(id: "a", status: .finished, dateRead: "2026-12-01", wordCount: 100_000),
+            book(id: "b", status: .finished, dateRead: "2025-06-10", wordCount: 60_000),
+            book(id: "c", status: .finished, dateRead: "2026-11-10", wordCount: 40_000),
+            book(id: "d", status: .reading, wordCount: 20_000),
+        ]
+
+        func session(
+            _ bookID: String,
+            _ start: Date,
+            seconds: Int,
+            read: Double,
+            id: String = UUID().uuidString
+        ) -> ReadingSession {
+            let ms = Int64((start.timeIntervalSince1970 * 1000).rounded())
+            return ReadingSession(
+                id: id,
+                bookId: bookID,
+                startedAtMs: ms,
+                endedAtMs: ms + Int64(seconds) * 1000,
+                activeSeconds: seconds,
+                progressionRead: read,
+                startProgression: 0,
+                endProgression: read,
+                deviceId: "device-test",
+                createdAtMs: ms
+            )
+        }
+
+        let sessions = [
+            session("a", try date(2026, 12, 14, 9), seconds: 300, read: 0.1),
+            session("a", try date(2026, 12, 15, 8), seconds: 240, read: 0.2),
+            session("b", try date(2025, 6, 15, 9), seconds: 450, read: 0.5),
+            session("b", try date(2025, 12, 1, 9), seconds: 600, read: 0.1),
+            session("d", try date(2024, 1, 1, 9), seconds: 100, read: 0.1),
+        ]
+
+        let current = ReadingStatsCalculator.calculate(
+            books: books,
+            readingSessions: sessions,
+            now: now,
+            calendar: calendar
+        )
+        #expect(current.selectedYear == 2026)
+        #expect(current.availableYears == [2026, 2025, 2024])
+        #expect(current.finishedThisYear == 2)
+        #expect(current.currentYearMonthly == [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1])
+        #expect(current.readSecondsThisYear == 540)
+        #expect(current.wordsReadThisYear == 30_000)
+        #expect(current.sessionsThisYear == 2)
+        #expect(current.currentYearMonthlyReadSeconds == [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 540])
+        #expect(current.todayReadSeconds == 240)
+        #expect(current.currentReadingDayStreak == 2)
+        #expect(current.longestReadingDayStreak == 2)
+        #expect(current.finishedThisMonth == 1)
+        #expect(current.currentStreakMonths == 2)
+        #expect(current.longestStreakMonths == 2)
+
+        let past = ReadingStatsCalculator.calculate(
+            books: books,
+            readingSessions: sessions,
+            targetYear: 2025,
+            now: now,
+            calendar: calendar
+        )
+        #expect(past.selectedYear == 2025)
+        #expect(past.availableYears == [2026, 2025, 2024])
+        #expect(past.finishedThisYear == 1)
+        #expect(past.currentYearMonthly == [0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0])
+        #expect(past.readSecondsThisYear == 1_050)
+        #expect(past.wordsReadThisYear == 36_000)
+        #expect(past.sessionsThisYear == 2)
+        #expect(past.currentYearMonthlyReadSeconds == [0, 0, 0, 0, 0, 450, 0, 0, 0, 0, 0, 600])
+        #expect(past.finishedThisMonth == current.finishedThisMonth)
+        #expect(past.todayReadSeconds == current.todayReadSeconds)
+        #expect(past.currentReadingDayStreak == current.currentReadingDayStreak)
+        #expect(past.longestReadingDayStreak == current.longestReadingDayStreak)
+        #expect(past.currentStreakMonths == current.currentStreakMonths)
+        #expect(past.longestStreakMonths == current.longestStreakMonths)
+        #expect(past.last30DaysReadSeconds == current.last30DaysReadSeconds)
+    }
 }

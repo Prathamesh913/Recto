@@ -19,6 +19,7 @@ enum NotesDisplayMode: String {
 enum NotesOrderMode: String {
     case newest
     case shuffle
+    case daily
 }
 
 @MainActor
@@ -67,27 +68,63 @@ final class GlobalNotesViewModel {
     }
 
     func toggleOrderMode() {
-        if orderMode == .newest {
-            orderMode = .shuffle
+        setOrderMode(orderMode == .newest ? .shuffle : .newest)
+    }
+
+    func setOrderMode(_ mode: NotesOrderMode) {
+        orderMode = mode
+        if mode == .shuffle {
             shuffledOrder = notes.map(\.id).shuffled()
         } else {
-            orderMode = .newest
             shuffledOrder = []
         }
         applyOrder()
     }
 
-    private func applyOrder() {
-        guard orderMode == .shuffle else {
-            displayedNotes = notes
-            return
+    static func dailyQuoteID(
+        from notes: [AnnotationWithBook],
+        date: Date = Date(),
+        calendar: Calendar = .current
+    ) -> String? {
+        let sortedIDs = notes.map(\.id).sorted()
+        guard !sortedIDs.isEmpty else { return nil }
+        let components = calendar.dateComponents([.year, .month, .day], from: date)
+        let dayKey = String(
+            format: "%04d-%02d-%02d",
+            components.year ?? 0,
+            components.month ?? 0,
+            components.day ?? 0
+        )
+        var hash: UInt64 = 0xcbf29ce484222325
+        for byte in dayKey.utf8 {
+            hash ^= UInt64(byte)
+            hash = hash &* 0x100000001b3
         }
-        let lookup = Dictionary(uniqueKeysWithValues: notes.map { ($0.id, $0) })
-        var ordered = shuffledOrder.compactMap { lookup[$0] }
-        let included = Set(ordered.map(\.id))
-        let extras = notes.filter { !included.contains($0.id) }
-        ordered.append(contentsOf: extras)
-        displayedNotes = ordered
+        return sortedIDs[Int(hash % UInt64(sortedIDs.count))]
+    }
+
+    private func applyOrder() {
+        switch orderMode {
+        case .newest:
+            displayedNotes = notes
+        case .shuffle:
+            let lookup = Dictionary(uniqueKeysWithValues: notes.map { ($0.id, $0) })
+            var ordered = shuffledOrder.compactMap { lookup[$0] }
+            let included = Set(ordered.map(\.id))
+            let extras = notes.filter { !included.contains($0.id) }
+            ordered.append(contentsOf: extras)
+            displayedNotes = ordered
+        case .daily:
+            guard let dailyID = Self.dailyQuoteID(from: notes),
+                  let index = notes.firstIndex(where: { $0.id == dailyID }) else {
+                displayedNotes = notes
+                return
+            }
+            var ordered = notes
+            let picked = ordered.remove(at: index)
+            ordered.insert(picked, at: 0)
+            displayedNotes = ordered
+        }
     }
 
     func reload(container: AppContainer) async {
@@ -198,31 +235,50 @@ struct GlobalNotesView: View {
                 .lineLimit(1)
 
             if viewModel.notes.count > 1 {
-                Button {
-                    withAnimation(reduceMotion ? nil : .easeOut(duration: 0.16)) {
-                        viewModel.toggleOrderMode()
+                Menu {
+                    Button {
+                        selectOrderMode(.newest, viewModel: viewModel)
+                    } label: {
+                        orderMenuRow("Newest", isSelected: viewModel.orderMode == .newest)
                     }
-                    appModel.showToast(viewModel.orderMode == .shuffle ? "Shuffle order" : "Newest first")
+                    Button {
+                        selectOrderMode(.shuffle, viewModel: viewModel)
+                    } label: {
+                        orderMenuRow("Shuffle", isSelected: viewModel.orderMode == .shuffle)
+                    }
+                    Button {
+                        selectOrderMode(.daily, viewModel: viewModel)
+                    } label: {
+                        orderMenuRow("Daily", isSelected: viewModel.orderMode == .daily)
+                    }
                 } label: {
-                    Text(viewModel.orderMode == .shuffle ? "Shuffle" : "Newest")
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(viewModel.orderMode == .shuffle ? RectoColors.accent : RectoColors.textSecondary)
-                        .padding(.horizontal, 10)
-                        .frame(height: 28)
-                        .background(
-                            viewModel.orderMode == .shuffle ? RectoColors.accent.opacity(0.14) : RectoColors.bgSubtle,
-                            in: Capsule(style: .continuous)
-                        )
-                        .overlay(
-                            Capsule(style: .continuous)
-                                .strokeBorder(
-                                    viewModel.orderMode == .shuffle ? RectoColors.accent.opacity(0.4) : RectoColors.hairline,
-                                    lineWidth: 0.5
-                                )
-                        )
+                    HStack(spacing: 4) {
+                        Text(orderModeTitle(viewModel.orderMode))
+                            .font(.caption.weight(.semibold))
+                            .lineLimit(1)
+                        Image(systemName: "chevron.down")
+                            .font(.system(size: 9, weight: .semibold))
+                    }
+                    .foregroundStyle(viewModel.orderMode == .newest ? RectoColors.textSecondary : RectoColors.accent)
+                    .padding(.horizontal, 10)
+                    .frame(height: 28)
+                    .background(
+                        viewModel.orderMode == .newest ? RectoColors.bgSubtle : RectoColors.accent.opacity(0.14),
+                        in: Capsule(style: .continuous)
+                    )
+                    .overlay(
+                        Capsule(style: .continuous)
+                            .strokeBorder(
+                                viewModel.orderMode == .newest ? RectoColors.hairline : RectoColors.accent.opacity(0.4),
+                                lineWidth: 0.5
+                            )
+                    )
+                    .padding(.vertical, 8)
+                    .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel("Sort order: \(viewModel.orderMode == .shuffle ? "Shuffle" : "Newest"). Tap to toggle.")
+                .accessibilityLabel("Sort order: \(orderModeTitle(viewModel.orderMode))")
+                .accessibilityHint("Choose how notes are ordered.")
             }
 
             Spacer(minLength: 8)
@@ -310,6 +366,38 @@ struct GlobalNotesView: View {
         .padding(.trailing, 14)
         .padding(.top, 4)
         .padding(.bottom, 2)
+    }
+
+    @ViewBuilder
+    private func orderMenuRow(_ title: String, isSelected: Bool) -> some View {
+        if isSelected {
+            Label(title, systemImage: "checkmark")
+        } else {
+            Text(title)
+        }
+    }
+
+    private func orderModeTitle(_ mode: NotesOrderMode) -> String {
+        switch mode {
+        case .newest: return "Newest"
+        case .shuffle: return "Shuffle"
+        case .daily: return "Daily"
+        }
+    }
+
+    private func orderModeToast(_ mode: NotesOrderMode) -> String {
+        switch mode {
+        case .newest: return "Newest first"
+        case .shuffle: return "Shuffle order"
+        case .daily: return "Daily quote"
+        }
+    }
+
+    private func selectOrderMode(_ mode: NotesOrderMode, viewModel: GlobalNotesViewModel) {
+        withAnimation(reduceMotion ? nil : .easeOut(duration: 0.16)) {
+            viewModel.setOrderMode(mode)
+        }
+        appModel.showToast(orderModeToast(mode))
     }
 
     private func searchBar(viewModel: GlobalNotesViewModel) -> some View {

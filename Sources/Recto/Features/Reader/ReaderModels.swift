@@ -106,17 +106,20 @@ struct ComicReaderSettings: Codable, Equatable, Sendable {
     var isRTLOverride: Bool?
     var doublePageInLandscape: Bool
     var background: ComicBackgroundStyle
+    var trimMargins: Bool
 
     init(
         mode: ComicReadingMode = .page,
         isRTLOverride: Bool? = nil,
         doublePageInLandscape: Bool = true,
-        background: ComicBackgroundStyle = .black
+        background: ComicBackgroundStyle = .black,
+        trimMargins: Bool = false
     ) {
         self.mode = mode
         self.isRTLOverride = isRTLOverride
         self.doublePageInLandscape = doublePageInLandscape
         self.background = background
+        self.trimMargins = trimMargins
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -124,6 +127,7 @@ struct ComicReaderSettings: Codable, Equatable, Sendable {
         case isRTLOverride
         case doublePageInLandscape
         case background
+        case trimMargins
     }
 
     init(from decoder: Decoder) throws {
@@ -132,6 +136,7 @@ struct ComicReaderSettings: Codable, Equatable, Sendable {
         isRTLOverride = try container.decodeIfPresent(Bool.self, forKey: .isRTLOverride)
         doublePageInLandscape = try container.decodeIfPresent(Bool.self, forKey: .doublePageInLandscape) ?? true
         background = try container.decodeIfPresent(ComicBackgroundStyle.self, forKey: .background) ?? .black
+        trimMargins = try container.decodeIfPresent(Bool.self, forKey: .trimMargins) ?? false
     }
 
     static func storageKey(for bookID: String) -> String {

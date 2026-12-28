@@ -35,6 +35,8 @@ public struct ReadingStats: Equatable, Sendable {
     public let trackedBooks: Int
     public let currentYearMonthlyReadSeconds: [Int]
     public let last30DaysReadSeconds: [Int]
+    public let selectedYear: Int
+    public let availableYears: [Int]
 
     public init(
         totalBooks: Int = 0,
@@ -68,7 +70,9 @@ public struct ReadingStats: Equatable, Sendable {
         longestReadingDayStreak: Int = 0,
         trackedBooks: Int = 0,
         currentYearMonthlyReadSeconds: [Int] = Array(repeating: 0, count: 12),
-        last30DaysReadSeconds: [Int] = Array(repeating: 0, count: 30)
+        last30DaysReadSeconds: [Int] = Array(repeating: 0, count: 30),
+        selectedYear: Int = Calendar.current.component(.year, from: Date()),
+        availableYears: [Int] = []
     ) {
         self.totalBooks = totalBooks
         self.finishedBooks = finishedBooks
@@ -102,6 +106,8 @@ public struct ReadingStats: Equatable, Sendable {
         self.trackedBooks = trackedBooks
         self.currentYearMonthlyReadSeconds = currentYearMonthlyReadSeconds
         self.last30DaysReadSeconds = last30DaysReadSeconds
+        self.selectedYear = selectedYear
+        self.availableYears = availableYears
     }
 
     public static let empty = ReadingStats()
@@ -112,6 +118,7 @@ public enum ReadingStatsCalculator {
         books: [Book],
         readingSessions: [ReadingSession] = [],
         placeholderCount: Int? = nil,
+        targetYear: Int? = nil,
         now: Date = Date(),
         calendar: Calendar = .current
     ) -> ReadingStats {
@@ -135,10 +142,12 @@ public enum ReadingStatsCalculator {
 
         let currentYear = calendar.component(.year, from: now)
         let currentMonth = calendar.component(.month, from: now)
+        let resolvedYear = targetYear ?? currentYear
         var finishedByMonth: [Int: Int] = [:]
         var finishMonths = Set<Int>()
         var finishesByYear: [Int: Int] = [:]
         var currentYearMonthly = Array(repeating: 0, count: 12)
+        var availableYears: Set<Int> = [currentYear]
 
         for book in books {
             guard let raw = book.dateRead, let normalized = GoodreadsHistoryParser.normalizeDate(raw) else {
@@ -150,9 +159,12 @@ public enum ReadingStatsCalculator {
             let month = parts[1]
             finishesByYear[year, default: 0] += 1
             finishMonths.insert(year * 12 + (month - 1))
+            availableYears.insert(year)
             if year == currentYear {
-                currentYearMonthly[month - 1] += 1
                 finishedByMonth[month, default: 0] += 1
+            }
+            if year == resolvedYear {
+                currentYearMonthly[month - 1] += 1
             }
         }
 
@@ -187,10 +199,14 @@ public enum ReadingStatsCalculator {
         let activity = calculateActivity(
             books: books,
             sessions: readingSessions,
-            currentYear: currentYear,
+            targetYear: resolvedYear,
             now: now,
             calendar: calendar
         )
+
+        let allAvailableYears = availableYears
+            .union(activity.activeYears)
+            .sorted(by: >)
 
         return ReadingStats(
             totalBooks: totalBooks,
@@ -224,7 +240,9 @@ public enum ReadingStatsCalculator {
             longestReadingDayStreak: activity.longestReadingDayStreak,
             trackedBooks: activity.trackedBooks,
             currentYearMonthlyReadSeconds: activity.currentYearMonthlyReadSeconds,
-            last30DaysReadSeconds: activity.last30DaysReadSeconds
+            last30DaysReadSeconds: activity.last30DaysReadSeconds,
+            selectedYear: resolvedYear,
+            availableYears: allAvailableYears
         )
     }
 
@@ -244,12 +262,13 @@ public enum ReadingStatsCalculator {
         let trackedBooks: Int
         let currentYearMonthlyReadSeconds: [Int]
         let last30DaysReadSeconds: [Int]
+        let activeYears: Set<Int>
     }
 
     private static func calculateActivity(
         books: [Book],
         sessions: [ReadingSession],
-        currentYear: Int,
+        targetYear: Int,
         now: Date,
         calendar: Calendar
     ) -> ActivityTotals {
@@ -272,6 +291,7 @@ public enum ReadingStatsCalculator {
         var trackedBookIDs = Set<String>()
         var secondsByDay: [Date: Int] = [:]
         var monthlyReadSeconds = Array(repeating: 0, count: 12)
+        var activeYears = Set<Int>()
 
         for session in sessions {
             let seconds = max(session.activeSeconds, 0)
@@ -289,13 +309,14 @@ public enum ReadingStatsCalculator {
             sessionsAllTime += 1
             trackedBookIDs.insert(session.bookId)
             secondsByDay[day, default: 0] += seconds
+            activeYears.insert(year)
 
             if seconds > longestSessionSeconds {
                 longestSessionSeconds = seconds
                 longestSessionBookTitle = titleByBook[session.bookId]
             }
 
-            if year == currentYear {
+            if year == targetYear {
                 yearSeconds += seconds
                 wordsThisYear += words
                 sessionsThisYear += 1
@@ -357,7 +378,8 @@ public enum ReadingStatsCalculator {
             longestReadingDayStreak: longestDayStreak,
             trackedBooks: trackedBookIDs.count,
             currentYearMonthlyReadSeconds: monthlyReadSeconds,
-            last30DaysReadSeconds: last30Days
+            last30DaysReadSeconds: last30Days,
+            activeYears: activeYears
         )
     }
 }

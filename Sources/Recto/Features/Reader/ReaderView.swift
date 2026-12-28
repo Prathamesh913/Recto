@@ -66,6 +66,7 @@ struct ReaderContentView: View {
         case contents
     }
 
+    @State private var comicThumbnailLoader: ComicThumbnailLoader?
     @AccessibilityFocusState private var focusedHUDControl: HUDControl?
     @AccessibilityFocusState private var readingAreaFocused: Bool
     @State private var sheetOpener: HUDControl?
@@ -149,7 +150,7 @@ struct ReaderContentView: View {
                         Spacer()
                     }
                     .padding(.leading, RectoSpacing.md)
-                    .padding(.bottom, model.hudVisible ? 132 : 64)
+                    .padding(.bottom, model.hudVisible ? (model.isComic && model.comicPages.count > 1 ? 196 : 132) : 64)
                 }
                 .transition(.opacity)
             }
@@ -199,6 +200,11 @@ struct ReaderContentView: View {
         }
         .onDisappear {
             UIApplication.shared.isIdleTimerDisabled = false
+            comicThumbnailLoader?.cancelAll()
+            comicThumbnailLoader = nil
+        }
+        .task(id: comicLoaderKey) {
+            syncComicThumbnailLoader()
         }
         .onChange(of: appModel.defaults.keepScreenAwake) { _, _ in
             syncIdleTimer()
@@ -332,6 +338,23 @@ struct ReaderContentView: View {
 
     private var bottomBar: some View {
         VStack(spacing: 0) {
+            if model.isComic, let loader = comicThumbnailLoader, model.comicPages.count > 1 {
+                ComicThumbnailStrip(
+                    loader: loader,
+                    pages: model.comicPages,
+                    currentPage: model.comicPageIndex,
+                    isRTL: model.comicIsRTL,
+                    theme: theme,
+                    onSelect: { index in
+                        Task { @MainActor in
+                            await model.seek(
+                                toFraction: Double(index) / Double(max(model.comicPages.count - 1, 1))
+                            )
+                        }
+                    }
+                )
+            }
+
             ScrubberView(
                 progress: model.totalProgression,
                 chapterMarks: model.chapterMarks,
@@ -372,6 +395,23 @@ struct ReaderContentView: View {
                 .fill(theme.hairlineColor)
                 .frame(height: 0.5)
         }
+    }
+
+    private var comicLoaderKey: String {
+        "\(model.isComic)-\(model.book?.id ?? "")-\(model.comicPages.count)-\(model.publication != nil)"
+    }
+
+    private func syncComicThumbnailLoader() {
+        guard model.isComic, let publication = model.publication, model.comicPages.count > 1 else {
+            comicThumbnailLoader?.cancelAll()
+            comicThumbnailLoader = nil
+            return
+        }
+        if let existing = comicThumbnailLoader, existing.matches(publication: publication, pageCount: model.comicPages.count) {
+            return
+        }
+        comicThumbnailLoader?.cancelAll()
+        comicThumbnailLoader = ComicThumbnailLoader(publication: publication, pages: model.comicPages)
     }
 
     // MARK: Brightness indicator

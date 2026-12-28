@@ -86,6 +86,7 @@ struct ComicSettingsSheet: View {
                 VStack(alignment: .leading, spacing: RectoSpacing.xl) {
                     modeSection
                     directionSection
+                    displaySection
                     if model.comicSettings.mode == .page {
                         spreadSection
                     }
@@ -172,6 +173,19 @@ struct ComicSettingsSheet: View {
         return "Custom · Auto is \(auto)"
     }
 
+    private var displaySection: some View {
+        VStack(alignment: .leading, spacing: RectoSpacing.xs) {
+            SectionLabel(title: "Page display")
+            Toggle(isOn: settingBinding(\.trimMargins)) {
+                Text("Trim white margins")
+                    .font(.subheadline)
+                    .foregroundStyle(RectoColors.textPrimary)
+            }
+            .tint(RectoColors.accent)
+            .frame(minHeight: 44)
+        }
+    }
+
     private var spreadSection: some View {
         VStack(alignment: .leading, spacing: RectoSpacing.xs) {
             SectionLabel(title: "Spreads")
@@ -236,6 +250,232 @@ extension ComicBackgroundStyle {
     }
 }
 
+// MARK: - Thumbnail scrubber
+
+@MainActor
+final class ComicThumbnailLoader {
+    private let publication: Publication
+    private let pages: [ReadiumShared.Link]
+    private let cache = NSCache<NSNumber, UIImage>()
+    private var tasks: [Int: LoadTask] = [:]
+
+    private struct LoadTask {
+        let id: UUID
+        let task: Task<Void, Never>
+    }
+
+    init(publication: Publication, pages: [ReadiumShared.Link]) {
+        self.publication = publication
+        self.pages = pages
+        cache.countLimit = 80
+    }
+
+    func matches(publication: Publication, pageCount: Int) -> Bool {
+        self.publication === publication && self.pages.count == pageCount
+    }
+
+    func cachedThumbnail(at index: Int) -> UIImage? {
+        guard pages.indices.contains(index) else { return nil }
+        return cache.object(forKey: NSNumber(value: index))
+    }
+
+    func loadThumbnail(at index: Int) async -> UIImage? {
+        guard pages.indices.contains(index) else { return nil }
+        if let cached = cachedThumbnail(at: index) { return cached }
+        if let existing = tasks[index] {
+            await existing.task.value
+            return cachedThumbnail(at: index)
+        }
+        guard let load = startLoad(at: index) else { return cachedThumbnail(at: index) }
+        await load.task.value
+        return cachedThumbnail(at: index)
+    }
+
+    func cancelAll() {
+        for (_, load) in tasks {
+            load.task.cancel()
+        }
+        tasks.removeAll()
+    }
+
+    @discardableResult
+    private func startLoad(at index: Int) -> LoadTask? {
+        guard pages.indices.contains(index) else { return nil }
+        if cachedThumbnail(at: index) != nil { return nil }
+        if let existing = tasks[index] { return existing }
+        let id = UUID()
+        let link = pages[index]
+        let publication = self.publication
+        let task = Task<Void, Never> { @MainActor [weak self] in
+            guard let self else { return }
+            defer {
+                if self.tasks[index]?.id == id {
+                    self.tasks[index] = nil
+                }
+            }
+            guard !Task.isCancelled else { return }
+            guard let resource = publication.get(link) else { return }
+            let result = await resource.read()
+            guard !Task.isCancelled else { return }
+            guard case let .success(data) = result, !data.isEmpty else { return }
+            let decoded = await Task.detached(priority: .utility) {
+                Self.decodeThumbnail(from: data)
+            }.value
+            guard let decoded, !Task.isCancelled else { return }
+            let cost = max(Int(decoded.size.width * decoded.size.height * 4), 1)
+            self.cache.setObject(decoded, forKey: NSNumber(value: index), cost: cost)
+        }
+        let load = LoadTask(id: id, task: task)
+        tasks[index] = load
+        return load
+    }
+
+    nonisolated private static func decodeThumbnail(from data: Data) -> UIImage? {
+        let maxPixelSize: CGFloat = 160
+        let options: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceShouldCacheImmediately: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceThumbnailMaxPixelSize: maxPixelSize,
+        ]
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
+        guard let cgImage = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else { return nil }
+        return UIImage(cgImage: cgImage, scale: 1, orientation: .up)
+    }
+}
+
+@MainActor
+struct ComicThumbnailStrip: View {
+    let pages: [ReadiumShared.Link]
+    let currentPage: Int
+    let isRTL: Bool
+    let theme: ReadingThemeSpec
+    let onSelect: (Int) -> Void
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    let loader: ComicThumbnailLoader
+
+    init(
+        loader: ComicThumbnailLoader,
+        pages: [ReadiumShared.Link],
+        currentPage: Int,
+        isRTL: Bool,
+        theme: ReadingThemeSpec,
+        onSelect: @escaping (Int) -> Void
+    ) {
+        self.loader = loader
+        self.pages = pages
+        self.currentPage = currentPage
+        self.isRTL = isRTL
+        self.theme = theme
+        self.onSelect = onSelect
+    }
+
+    var body: some View {
+        ScrollViewReader { proxy in
+            ScrollView(.horizontal, showsIndicators: false) {
+                LazyHStack(spacing: 6) {
+                    ForEach(pages.indices, id: \.self) { index in
+                        ComicThumbnailItem(
+                            index: index,
+                            total: pages.count,
+                            isActive: index == currentPage,
+                            loader: loader,
+                            theme: theme
+                        ) {
+                            onSelect(index)
+                        }
+                        .id(index)
+                    }
+                }
+                .padding(.horizontal, RectoSpacing.md)
+                .frame(height: 62)
+            }
+            .environment(\.layoutDirection, isRTL ? .rightToLeft : .leftToRight)
+            .frame(height: 62)
+            .onAppear {
+                DispatchQueue.main.async {
+                    scrollToCurrent(proxy, target: currentPage, animated: false)
+                }
+            }
+            .onChange(of: currentPage) { _, newValue in
+                scrollToCurrent(proxy, target: newValue, animated: !reduceMotion)
+            }
+            .onDisappear {
+                loader.cancelAll()
+            }
+        }
+    }
+
+    private func scrollToCurrent(_ proxy: ScrollViewProxy, target: Int, animated: Bool) {
+        guard pages.indices.contains(target) else { return }
+        if animated {
+            withAnimation(.easeInOut(duration: 0.2)) {
+                proxy.scrollTo(target, anchor: .center)
+            }
+        } else {
+            proxy.scrollTo(target, anchor: .center)
+        }
+    }
+}
+
+@MainActor
+private struct ComicThumbnailItem: View {
+    let index: Int
+    let total: Int
+    let isActive: Bool
+    let loader: ComicThumbnailLoader
+    let theme: ReadingThemeSpec
+    let onTap: () -> Void
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var image: UIImage?
+
+    var body: some View {
+        Button(action: onTap) {
+            VStack(spacing: 2) {
+                ZStack {
+                    RoundedRectangle(cornerRadius: RectoRadius.cover, style: .continuous)
+                        .fill(Color(hex: theme.bodyInkHex).opacity(0.08))
+                    if let image {
+                        Image(uiImage: image)
+                            .resizable()
+                            .scaledToFill()
+                    }
+                }
+                .frame(width: 30, height: 44)
+                .clipShape(RoundedRectangle(cornerRadius: RectoRadius.cover, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: RectoRadius.cover, style: .continuous)
+                        .strokeBorder(
+                            isActive ? Color(hex: theme.linkHex) : theme.hairlineColor,
+                            lineWidth: isActive ? 2 : 0.5
+                        )
+                )
+                .scaleEffect(isActive && !reduceMotion ? 1.04 : 1)
+                .animation(reduceMotion ? nil : .easeInOut(duration: 0.15), value: isActive)
+
+                Text(verbatim: String(index + 1))
+                    .font(.system(size: 10, weight: isActive ? .semibold : .regular, design: .monospaced))
+                    .monospacedDigit()
+                    .foregroundStyle(isActive ? Color(hex: theme.linkHex) : theme.mutedInkColor)
+            }
+            .padding(.top, 2)
+            .frame(minWidth: 44, minHeight: 44)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Page \(index + 1) of \(total)")
+        .accessibilityAddTraits(isActive ? .isSelected : [])
+        .task(id: index) {
+            if image == nil {
+                image = await loader.loadThumbnail(at: index)
+            }
+        }
+    }
+}
+
 // MARK: - Page loader
 
 private struct DecodedComicImage: @unchecked Sendable {
@@ -250,7 +490,9 @@ final class ComicPageLoader {
     private let publication: Publication
     private var pages: [ReadiumShared.Link]
     private let imageCache = NSCache<NSNumber, UIImage>()
+    private let trimmedImageCache = NSCache<NSNumber, UIImage>()
     private var pageSizes: [Int: CGSize] = [:]
+    private var trimmedPageSizes: [Int: CGSize] = [:]
     private var tasks: [Int: LoadTask] = [:]
     private var closed = false
 
@@ -264,6 +506,8 @@ final class ComicPageLoader {
         self.pages = pages
         imageCache.countLimit = 24
         imageCache.totalCostLimit = 120 * 1024 * 1024
+        trimmedImageCache.countLimit = 24
+        trimmedImageCache.totalCostLimit = 120 * 1024 * 1024
     }
 
     func cachedImage(at index: Int) -> UIImage? {
@@ -277,7 +521,28 @@ final class ComicPageLoader {
     }
 
     func aspectRatio(for index: Int) -> CGFloat? {
-        guard pages.indices.contains(index), let size = pageSizes[index], size.width > 0 else { return nil }
+        displayAspectRatio(for: index, trimMargins: false)
+    }
+
+    func displayImage(at index: Int, trimMargins: Bool) -> UIImage? {
+        guard pages.indices.contains(index) else { return nil }
+        let key = NSNumber(value: index)
+        if trimMargins {
+            return trimmedImageCache.object(forKey: key)
+        }
+        return imageCache.object(forKey: key)
+    }
+
+    func displaySize(at index: Int, trimMargins: Bool) -> CGSize? {
+        guard pages.indices.contains(index) else { return nil }
+        if trimMargins, let trimmed = trimmedPageSizes[index] {
+            return trimmed
+        }
+        return pageSizes[index]
+    }
+
+    func displayAspectRatio(for index: Int, trimMargins: Bool) -> CGFloat? {
+        guard let size = displaySize(at: index, trimMargins: trimMargins), size.width > 0 else { return nil }
         return size.height / size.width
     }
 
@@ -300,6 +565,24 @@ final class ComicPageLoader {
         guard let load = startLoad(at: index) else { return cachedImage(at: index) }
         await load.task.value
         return cachedImage(at: index)
+    }
+
+    func loadDisplayImage(at index: Int, trimMargins: Bool) async -> UIImage? {
+        guard !closed, pages.indices.contains(index) else { return nil }
+        guard trimMargins else { return await loadImage(at: index) }
+        if let cached = trimmedImage(at: index) { return cached }
+        guard let rawImage = await loadImage(at: index) else { return nil }
+        if let cached = trimmedImage(at: index) { return cached }
+        guard !closed else { return nil }
+        let source = DecodedComicImage(image: rawImage, size: rawImage.size)
+        let trimmed = await Task.detached(priority: .userInitiated) {
+            let result = Self.trimWhiteMargins(from: source.image)
+            return DecodedComicImage(image: result.image, size: result.size)
+        }.value
+        guard !closed else { return nil }
+        if let cached = trimmedImage(at: index) { return cached }
+        storeTrimmed(trimmed, at: index)
+        return trimmed.image
     }
 
     func prefetch(around index: Int, radius: Int = 2) {
@@ -330,6 +613,23 @@ final class ComicPageLoader {
         cancelPrefetch()
         imageCache.removeAllObjects()
         pageSizes.removeAll()
+        trimmedImageCache.removeAllObjects()
+        trimmedPageSizes.removeAll()
+    }
+
+    private func trimmedImage(at index: Int) -> UIImage? {
+        guard pages.indices.contains(index) else { return nil }
+        return trimmedImageCache.object(forKey: NSNumber(value: index))
+    }
+
+    private func storeTrimmed(_ decoded: DecodedComicImage, at index: Int) {
+        trimmedPageSizes[index] = decoded.size
+        let bytes = Int(decoded.size.width * decoded.size.height * 4)
+        trimmedImageCache.setObject(
+            decoded.image,
+            forKey: NSNumber(value: index),
+            cost: max(bytes, 1)
+        )
     }
 
     @discardableResult
@@ -383,6 +683,152 @@ final class ComicPageLoader {
         let image = UIImage(cgImage: cgImage, scale: 1, orientation: .up)
         let size = CGSize(width: CGFloat(cgImage.width), height: CGFloat(cgImage.height))
         return DecodedComicImage(image: image, size: size)
+    }
+
+    nonisolated private static func trimWhiteMargins(from image: UIImage) -> (image: UIImage, size: CGSize) {
+        let original = (image: image, size: image.size)
+        guard image.imageOrientation == .up, let cgImage = image.cgImage else { return original }
+        let pixelWidth = cgImage.width
+        let pixelHeight = cgImage.height
+        guard pixelWidth > 0, pixelHeight > 0 else { return original }
+
+        let maxSampleDimension: CGFloat = 160
+        let scale = min(1, maxSampleDimension / CGFloat(max(pixelWidth, pixelHeight)))
+        let sampleWidth = max(Int((CGFloat(pixelWidth) * scale).rounded()), 1)
+        let sampleHeight = max(Int((CGFloat(pixelHeight) * scale).rounded()), 1)
+
+        var pixels = [UInt8](repeating: 0, count: sampleWidth * sampleHeight)
+        let drewImage = pixels.withUnsafeMutableBytes { buffer -> Bool in
+            guard let baseAddress = buffer.baseAddress,
+                  let context = CGContext(
+                      data: baseAddress,
+                      width: sampleWidth,
+                      height: sampleHeight,
+                      bitsPerComponent: 8,
+                      bytesPerRow: sampleWidth,
+                      space: CGColorSpaceCreateDeviceGray(),
+                      bitmapInfo: CGImageAlphaInfo.none.rawValue
+                  )
+            else { return false }
+            context.interpolationQuality = .low
+            context.draw(cgImage, in: CGRect(x: 0, y: 0, width: sampleWidth, height: sampleHeight))
+            return true
+        }
+        guard drewImage else { return original }
+
+        let whiteThreshold: UInt8 = 242
+
+        var whitePixelCount = 0
+        for value in pixels where value >= whiteThreshold {
+            whitePixelCount += 1
+        }
+        let totalSamplePixels = sampleWidth * sampleHeight
+        if whitePixelCount * 50 >= totalSamplePixels * 49 {
+            return original
+        }
+
+        func rowIsNearWhite(_ y: Int) -> Bool {
+            let rowStart = y * sampleWidth
+            var bright = 0
+            for x in 0..<sampleWidth where pixels[rowStart + x] >= whiteThreshold {
+                bright += 1
+            }
+            return bright * 50 >= sampleWidth * 49
+        }
+
+        func columnIsNearWhite(_ x: Int) -> Bool {
+            var bright = 0
+            for y in 0..<sampleHeight where pixels[y * sampleWidth + x] >= whiteThreshold {
+                bright += 1
+            }
+            return bright * 50 >= sampleHeight * 49
+        }
+
+        var topSamples = 0
+        while topSamples < sampleHeight, rowIsNearWhite(topSamples) {
+            topSamples += 1
+        }
+        var bottomSamples = 0
+        while bottomSamples < sampleHeight - topSamples,
+              rowIsNearWhite(sampleHeight - 1 - bottomSamples) {
+            bottomSamples += 1
+        }
+        var leftSamples = 0
+        while leftSamples < sampleWidth, columnIsNearWhite(leftSamples) {
+            leftSamples += 1
+        }
+        var rightSamples = 0
+        while rightSamples < sampleWidth - leftSamples,
+              columnIsNearWhite(sampleWidth - 1 - rightSamples) {
+            rightSamples += 1
+        }
+
+        let maxCropX = Int(floor(CGFloat(pixelWidth) * 0.18))
+        let maxCropY = Int(floor(CGFloat(pixelHeight) * 0.18))
+        let minCropX = Int(ceil(CGFloat(pixelWidth) * 0.02))
+        let minCropY = Int(ceil(CGFloat(pixelHeight) * 0.02))
+
+        func fullPixelCrop(
+            samples: Int,
+            sampleDimension: Int,
+            pixelDimension: Int,
+            maxCrop: Int,
+            minCrop: Int
+        ) -> Int {
+            guard samples > 0 else { return 0 }
+            let mapped = Int((Double(samples) / Double(sampleDimension) * Double(pixelDimension)).rounded())
+            guard mapped >= minCrop else { return 0 }
+            return min(mapped, maxCrop)
+        }
+
+        let cropTop = fullPixelCrop(
+            samples: topSamples,
+            sampleDimension: sampleHeight,
+            pixelDimension: pixelHeight,
+            maxCrop: maxCropY,
+            minCrop: minCropY
+        )
+        let cropBottom = fullPixelCrop(
+            samples: bottomSamples,
+            sampleDimension: sampleHeight,
+            pixelDimension: pixelHeight,
+            maxCrop: maxCropY,
+            minCrop: minCropY
+        )
+        let cropLeft = fullPixelCrop(
+            samples: leftSamples,
+            sampleDimension: sampleWidth,
+            pixelDimension: pixelWidth,
+            maxCrop: maxCropX,
+            minCrop: minCropX
+        )
+        let cropRight = fullPixelCrop(
+            samples: rightSamples,
+            sampleDimension: sampleWidth,
+            pixelDimension: pixelWidth,
+            maxCrop: maxCropX,
+            minCrop: minCropX
+        )
+
+        guard cropTop > 0 || cropBottom > 0 || cropLeft > 0 || cropRight > 0 else { return original }
+
+        let cropWidth = pixelWidth - cropLeft - cropRight
+        let cropHeight = pixelHeight - cropTop - cropBottom
+        guard cropWidth > 0, cropHeight > 0 else { return original }
+
+        let cropRect = CGRect(
+            x: cropLeft,
+            y: cropTop,
+            width: cropWidth,
+            height: cropHeight
+        )
+        guard let croppedImage = cgImage.cropping(to: cropRect) else { return original }
+        let trimmedImage = UIImage(cgImage: croppedImage, scale: image.scale, orientation: .up)
+        let trimmedSize = CGSize(
+            width: CGFloat(croppedImage.width) / image.scale,
+            height: CGFloat(croppedImage.height) / image.scale
+        )
+        return (image: trimmedImage, size: trimmedSize)
     }
 }
 
@@ -642,6 +1088,7 @@ final class ComicPageCell: UICollectionViewCell {
         loader: ComicPageLoader,
         pageIndices: [Int],
         isRTL: Bool,
+        trimMargins: Bool,
         canvasColor: UIColor,
         onZoomChanged: @escaping (Bool) -> Void
     ) {
@@ -657,7 +1104,7 @@ final class ComicPageCell: UICollectionViewCell {
 
         var missing: [(slot: Int, page: Int)] = []
         for (slot, page) in pageIndices.enumerated() {
-            if let cached = loader.cachedImage(at: page) {
+            if let cached = loader.displayImage(at: page, trimMargins: trimMargins) {
                 spreadView.imageViews[slot].image = cached
             } else {
                 spreadView.imageViews[slot].image = nil
@@ -674,7 +1121,7 @@ final class ComicPageCell: UICollectionViewCell {
         spinner.startAnimating()
         loadTask = Task { @MainActor [weak self] in
             for item in missing {
-                let image = await loader.loadImage(at: item.page)
+                let image = await loader.loadDisplayImage(at: item.page, trimMargins: trimMargins)
                 guard let self, !Task.isCancelled, self.loadToken == token else { return }
                 if let image {
                     self.spreadView.imageViews[item.slot].image = image
@@ -741,6 +1188,7 @@ final class ComicWebtoonCell: UICollectionViewCell {
     func configure(
         loader: ComicPageLoader,
         index: Int,
+        trimMargins: Bool,
         canvasColor: UIColor,
         onAspectRatioResolved: @escaping (Int) -> Void
     ) {
@@ -751,7 +1199,7 @@ final class ComicWebtoonCell: UICollectionViewCell {
         self.onAspectRatioResolved = onAspectRatioResolved
         applyCanvasColor(canvasColor)
 
-        if let cached = loader.cachedImage(at: index) {
+        if let cached = loader.displayImage(at: index, trimMargins: trimMargins) {
             imageView.image = cached
             spinner.stopAnimating()
             return
@@ -761,7 +1209,7 @@ final class ComicWebtoonCell: UICollectionViewCell {
         spinner.color = canvasColor.isLightCanvas ? .darkGray : .white
         spinner.startAnimating()
         loadTask = Task { @MainActor [weak self] in
-            let image = await loader.loadImage(at: index)
+            let image = await loader.loadDisplayImage(at: index, trimMargins: trimMargins)
             guard let self, !Task.isCancelled, self.loadToken == token else { return }
             if let image {
                 self.imageView.image = image
@@ -914,6 +1362,7 @@ final class ComicReaderViewController: UIViewController {
         let modeChanged = oldSettings.mode != settings.mode
         let rtlChanged = oldRTL != effectiveRTL
         let doubleChanged = oldSettings.doublePageInLandscape != settings.doublePageInLandscape
+        let trimChanged = oldSettings.trimMargins != settings.trimMargins
         let backgroundChanged = oldSettings.background != settings.background
             || (settings.background == .theme && themeChanged)
 
@@ -929,12 +1378,24 @@ final class ComicReaderViewController: UIViewController {
             if backgroundChanged { applyCanvasColor() }
             if rtlChanged || doubleChanged {
                 rebuildPageSpreads(preserving: displayedPageIndex)
+            } else if trimChanged {
+                pageLayout?.invalidateLayout()
+                pageCollectionView?.reloadData()
+                pageCollectionView?.layoutIfNeeded()
+                scrollPageMode(toPage: displayedPageIndex, animated: false, notify: false)
             }
             if currentPage != displayedPageIndex {
                 scrollPageMode(toPage: currentPage, animated: false, notify: false)
             }
         } else {
             if backgroundChanged { applyCanvasColor() }
+            if trimChanged {
+                webtoonInvalidatedRatioIndices.removeAll()
+                webtoonLayout?.invalidateLayout()
+                webtoonCollectionView?.reloadData()
+                webtoonCollectionView?.layoutIfNeeded()
+                scrollWebtoon(toPage: displayedPageIndex, animated: false, notify: false)
+            }
             if currentPage != displayedPageIndex {
                 scrollWebtoon(toPage: currentPage, animated: true, notify: false)
             }
@@ -1335,7 +1796,8 @@ final class ComicReaderViewController: UIViewController {
 
     private func handleWebtoonAspectRatioResolved(_ index: Int) {
         guard settings.mode == .webtoon, let cv = webtoonCollectionView, cv.bounds.width > 0 else { return }
-        guard loader.aspectRatio(for: index) != nil else { return }
+        guard loader.displayImage(at: index, trimMargins: settings.trimMargins) != nil else { return }
+        guard loader.displayAspectRatio(for: index, trimMargins: settings.trimMargins) != nil else { return }
         guard !webtoonInvalidatedRatioIndices.contains(index) else { return }
         webtoonInvalidatedRatioIndices.insert(index)
 
@@ -1469,6 +1931,7 @@ extension ComicReaderViewController: UICollectionViewDataSource, UICollectionVie
                 loader: loader,
                 pageIndices: pageIndices,
                 isRTL: effectiveRTL,
+                trimMargins: settings.trimMargins,
                 canvasColor: color
             ) { [weak self] zoomed in
                 self?.handlePageCellZoomChanged(zoomed: zoomed)
@@ -1482,7 +1945,12 @@ extension ComicReaderViewController: UICollectionViewDataSource, UICollectionVie
         ) as! ComicWebtoonCell
         let index = indexPath.item
         let color = canvasColor
-        cell.configure(loader: loader, index: index, canvasColor: color) { [weak self] resolvedIndex in
+        cell.configure(
+            loader: loader,
+            index: index,
+            trimMargins: settings.trimMargins,
+            canvasColor: color
+        ) { [weak self] resolvedIndex in
             self?.handleWebtoonAspectRatioResolved(resolvedIndex)
         }
         return cell
@@ -1498,7 +1966,8 @@ extension ComicReaderViewController: UICollectionViewDataSource, UICollectionVie
         }
         if collectionView === webtoonCollectionView {
             let width = max(collectionView.bounds.width, 1)
-            let ratio = loader.aspectRatio(for: indexPath.item) ?? ComicPageLoader.defaultAspectRatio
+            let ratio = loader.displayAspectRatio(for: indexPath.item, trimMargins: settings.trimMargins)
+                ?? ComicPageLoader.defaultAspectRatio
             return CGSize(width: width, height: max(width * ratio, 1))
         }
         return .zero

@@ -8,14 +8,15 @@ struct ReadingStatsSheet: View {
 
     @State private var stats: ReadingStats?
     @State private var loadedBooks: [Book] = []
+    @State private var loadedSessions: [ReadingSession] = []
+    @State private var loadedPlaceholderCount = 0
     @State private var loadFailed = false
     @State private var showYearInReviewShare = false
+    @State private var selectedYear: Int = Calendar.current.component(.year, from: Date())
+    @State private var selectedReadMonth: Int?
+    @State private var selectedFinishMonth: Int?
 
     private var calendar: Calendar { Calendar.current }
-
-    private var currentYear: Int {
-        calendar.component(.year, from: Date())
-    }
 
     private var dailyGoal: DailyReadingGoal {
         appModel.defaults.dailyReadingGoal
@@ -27,10 +28,13 @@ struct ReadingStatsSheet: View {
             VStack(spacing: 0) {
                 SheetHeader(
                     title: "Reading Stats",
-                    subtitle: "Year in Review · \(String(currentYear))",
+                    subtitle: "Year in Review · \(String(selectedYear))",
                     onClose: { dismiss() }
                 )
                 if let stats {
+                    if stats.availableYears.count > 1 {
+                        yearSwitcher(stats.availableYears)
+                    }
                     content(stats)
                 } else if loadFailed {
                     EmptyStateMessage(
@@ -54,7 +58,7 @@ struct ReadingStatsSheet: View {
                 YearInReviewShareSheet(
                     stats: stats,
                     shelf: yearInReviewShelf,
-                    year: currentYear,
+                    year: selectedYear,
                     grayscale: appModel.defaults.einkGrayscaleEnabled
                 )
                 .rectoAppGrayscale()
@@ -71,14 +75,64 @@ struct ReadingStatsSheet: View {
             async let placeholdersTask = repo.countPlaceholderBooks()
             let (books, sessions, placeholders) = try await (booksTask, sessionsTask, placeholdersTask)
             loadedBooks = books
+            loadedSessions = sessions
+            loadedPlaceholderCount = placeholders
             stats = ReadingStatsCalculator.calculate(
                 books: books,
                 readingSessions: sessions,
-                placeholderCount: placeholders
+                placeholderCount: placeholders,
+                targetYear: selectedYear
             )
             loadFailed = false
         } catch {
             loadFailed = true
+        }
+    }
+
+    private func selectYear(_ year: Int) {
+        guard year != selectedYear else { return }
+        selectedYear = year
+        selectedReadMonth = nil
+        selectedFinishMonth = nil
+        recalculateStats()
+    }
+
+    private func recalculateStats() {
+        stats = ReadingStatsCalculator.calculate(
+            books: loadedBooks,
+            readingSessions: loadedSessions,
+            placeholderCount: loadedPlaceholderCount,
+            targetYear: selectedYear
+        )
+    }
+
+    private func yearSwitcher(_ years: [Int]) -> some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: RectoSpacing.xs) {
+                ForEach(years, id: \.self) { year in
+                    let isSelected = year == selectedYear
+                    Button {
+                        selectYear(year)
+                    } label: {
+                        Text(verbatim: String(year))
+                            .font(.subheadline.weight(isSelected ? .semibold : .medium))
+                            .monospacedDigit()
+                            .foregroundStyle(isSelected ? RectoColors.onAccent : RectoColors.textSecondary)
+                            .padding(.horizontal, 14)
+                            .frame(height: 34)
+                            .background(
+                                isSelected ? RectoColors.accent : RectoColors.bgSubtle,
+                                in: Capsule(style: .continuous)
+                            )
+                            .frame(minHeight: 44)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(Text(verbatim: "Year \(String(year))"))
+                    .accessibilityAddTraits(isSelected ? .isSelected : [])
+                }
+            }
+            .padding(.horizontal, RectoSpacing.md)
         }
     }
 
@@ -88,7 +142,7 @@ struct ReadingStatsSheet: View {
                 guard book.status == .finished,
                       let raw = book.dateRead,
                       let normalized = GoodreadsHistoryParser.normalizeDate(raw),
-                      normalized.hasPrefix("\(currentYear)-") else { return nil }
+                      normalized.hasPrefix("\(String(selectedYear))-") else { return nil }
                 return (book, normalized)
             }
             .sorted { $0.1 > $1.1 }
@@ -124,21 +178,33 @@ struct ReadingStatsSheet: View {
                 if stats.readSecondsThisYear > 0 {
                     panel {
                         VStack(alignment: .leading, spacing: RectoSpacing.sm) {
-                            SectionLabel(title: "Reading time each month · \(String(currentYear))")
-                            monthlyChart(stats.currentYearMonthlyReadSeconds) { seconds in
-                                ReadingDurationFormatter.spoken(seconds)
-                            }
-                            .frame(height: 148)
+                            SectionLabel(title: "Reading time each month · \(String(selectedYear))")
+                            monthlyChart(
+                                stats.currentYearMonthlyReadSeconds,
+                                selection: $selectedReadMonth,
+                                valueLabel: { seconds in
+                                    ReadingDurationFormatter.spoken(seconds)
+                                },
+                                readoutLabel: { seconds in
+                                    ReadingDurationFormatter.compact(seconds)
+                                }
+                            )
                         }
                     }
                 }
                 panel {
                     VStack(alignment: .leading, spacing: RectoSpacing.sm) {
-                        SectionLabel(title: "Finished each month · \(String(currentYear))")
-                        monthlyChart(stats.currentYearMonthly) { count in
-                            "\(count) \(count == 1 ? "book" : "books")"
-                        }
-                        .frame(height: 148)
+                        SectionLabel(title: "Finished each month · \(String(selectedYear))")
+                        monthlyChart(
+                            stats.currentYearMonthly,
+                            selection: $selectedFinishMonth,
+                            valueLabel: { count in
+                                "\(count) \(count == 1 ? "book" : "books")"
+                            },
+                            readoutLabel: { count in
+                                "\(count) \(count == 1 ? "book" : "books")"
+                            }
+                        )
                     }
                 }
                 activityAllTimeCard(stats)
@@ -157,7 +223,7 @@ struct ReadingStatsSheet: View {
         Button {
             showYearInReviewShare = true
         } label: {
-            Label("Share \(String(currentYear)) Review", systemImage: "square.and.arrow.up")
+            Label("Share \(String(selectedYear)) Review", systemImage: "square.and.arrow.up")
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(RectoColors.onAccent)
                 .frame(maxWidth: .infinity, minHeight: 46)
@@ -165,18 +231,23 @@ struct ReadingStatsSheet: View {
                 .contentShape(Capsule(style: .continuous))
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("Share \(String(currentYear)) Year in Review")
+        .accessibilityLabel("Share \(String(selectedYear)) Year in Review")
     }
 
     private func summaryGrid(_ stats: ReadingStats) -> some View {
-        LazyVGrid(
+        let isCurrentYear = selectedYear == calendar.component(.year, from: Date())
+        let activeFinishMonths = stats.currentYearMonthly.filter { $0 > 0 }.count
+        return LazyVGrid(
             columns: [GridItem(.flexible(), spacing: RectoSpacing.sm), GridItem(.flexible(), spacing: RectoSpacing.sm)],
             spacing: RectoSpacing.sm
         ) {
             statCard(
-                label: "Read in \(String(currentYear))",
+                label: "Read in \(String(selectedYear))",
                 value: ReadingDurationFormatter.compact(stats.readSecondsThisYear),
-                detail: goalDetail(stats)
+                detail: isCurrentYear
+                    ? goalDetail(stats)
+                    : "\(stats.sessionsThisYear) \(stats.sessionsThisYear == 1 ? "session" : "sessions")",
+                progress: isCurrentYear ? dailyGoalProgress(stats) : nil
             )
             statCard(
                 label: "Reading streak",
@@ -184,14 +255,16 @@ struct ReadingStatsSheet: View {
                 detail: "Longest \(stats.longestReadingDayStreak) \(dayLabel(stats.longestReadingDayStreak))"
             )
             statCard(
-                label: "Words read in \(String(currentYear))",
+                label: "Words read in \(String(selectedYear))",
                 value: compactWords(stats.wordsReadThisYear),
                 detail: "\(stats.sessionsThisYear) \(stats.sessionsThisYear == 1 ? "session" : "sessions")"
             )
             statCard(
-                label: "Finished in \(String(currentYear))",
+                label: "Finished in \(String(selectedYear))",
                 value: "\(stats.finishedThisYear)",
-                detail: "\(stats.finishedThisMonth) this month"
+                detail: isCurrentYear
+                    ? "\(stats.finishedThisMonth) this month"
+                    : "\(activeFinishMonths) active \(activeFinishMonths == 1 ? "month" : "months")"
             )
             statCard(
                 label: "Average Rating",
@@ -214,6 +287,12 @@ struct ReadingStatsSheet: View {
         let progress = min(Double(stats.todayReadSeconds) / Double(max(goalSeconds, 1)), 1)
         let percent = Int((progress * 100).rounded())
         return "Today \(ReadingDurationFormatter.compact(stats.todayReadSeconds)) of \(ReadingDurationFormatter.compact(goalSeconds)) · \(percent)%"
+    }
+
+    private func dailyGoalProgress(_ stats: ReadingStats) -> Double? {
+        guard dailyGoal.seconds > 0 else { return nil }
+        let progress = Double(stats.todayReadSeconds) / Double(dailyGoal.seconds)
+        return min(max(progress, 0), 1)
     }
 
     private func dayLabel(_ count: Int) -> String {
@@ -377,7 +456,12 @@ struct ReadingStatsSheet: View {
             )
     }
 
-    private func statCard(label: String, value: String, detail: String) -> some View {
+    private func statCard(
+        label: String,
+        value: String,
+        detail: String,
+        progress: Double? = nil
+    ) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(label)
                 .font(.caption)
@@ -404,28 +488,105 @@ struct ReadingStatsSheet: View {
             RoundedRectangle(cornerRadius: RectoRadius.sheet, style: .continuous)
                 .strokeBorder(RectoColors.hairline, lineWidth: 0.5)
         )
+        .overlay(alignment: .bottom) {
+            if let progress {
+                goalProgressBar(progress)
+                    .padding(.horizontal, RectoSpacing.md)
+                    .padding(.bottom, 8)
+                    .accessibilityHidden(true)
+            }
+        }
         .accessibilityElement(children: .combine)
     }
 
-    private func monthlyChart(_ values: [Int], valueLabel: @escaping (Int) -> String) -> some View {
-        let maxValue = max(values.max() ?? 0, 1)
-        let symbols = calendar.shortMonthSymbols
-        return HStack(alignment: .bottom, spacing: 6) {
-            ForEach(Array(values.enumerated()), id: \.offset) { index, count in
-                VStack(spacing: 6) {
-                    Spacer(minLength: 0)
-                    RoundedRectangle(cornerRadius: 3, style: .continuous)
-                        .fill(count > 0 ? RectoColors.accent : RectoColors.bgSubtle)
-                        .frame(height: max(CGFloat(count) / CGFloat(maxValue) * 104, count > 0 ? 5 : 2))
-                    Text(String(symbols[index].prefix(1)))
-                        .font(.caption2.weight(count > 0 ? .semibold : .regular))
-                        .foregroundStyle(count > 0 ? RectoColors.textPrimary : RectoColors.textSecondary)
-                }
-                .frame(maxWidth: .infinity)
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel("\(symbols[index]): \(valueLabel(count))")
+    private func goalProgressBar(_ progress: Double) -> some View {
+        GeometryReader { proxy in
+            ZStack(alignment: .leading) {
+                Capsule(style: .continuous)
+                    .fill(RectoColors.hairline)
+                Capsule(style: .continuous)
+                    .fill(RectoColors.accent)
+                    .frame(width: proxy.size.width * min(max(progress, 0), 1))
             }
         }
+        .frame(height: 2)
+    }
+
+    private func monthlyChart(
+        _ values: [Int],
+        selection: Binding<Int?>,
+        valueLabel: @escaping (Int) -> String,
+        readoutLabel: @escaping (Int) -> String
+    ) -> some View {
+        let maxValue = max(values.max() ?? 0, 1)
+        let symbols = calendar.shortMonthSymbols
+        let selectedMonth = selection.wrappedValue
+        return VStack(alignment: .leading, spacing: 6) {
+            Text(verbatim: monthlyReadoutText(
+                selectedMonth: selectedMonth,
+                values: values,
+                symbols: symbols,
+                readoutLabel: readoutLabel
+            ))
+            .font(.caption.weight(.medium))
+            .monospacedDigit()
+            .foregroundStyle(selectedMonth == nil ? RectoColors.textSecondary : RectoColors.textPrimary)
+            .lineLimit(1)
+            .frame(minHeight: 18, alignment: .leading)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .accessibilityHidden(true)
+            HStack(alignment: .bottom, spacing: 6) {
+                ForEach(Array(values.enumerated()), id: \.offset) { index, count in
+                    let isSelected = selectedMonth == index
+                    Button {
+                        selection.wrappedValue = isSelected ? nil : index
+                    } label: {
+                        VStack(spacing: 6) {
+                            Spacer(minLength: 0)
+                            RoundedRectangle(cornerRadius: 3, style: .continuous)
+                                .fill(monthlyBarColor(
+                                    count: count,
+                                    isSelected: isSelected,
+                                    hasSelection: selectedMonth != nil
+                                ))
+                                .frame(height: max(CGFloat(count) / CGFloat(maxValue) * 104, count > 0 ? 5 : 2))
+                            Text(String(symbols[index].prefix(1)))
+                                .font(.caption2.weight(count > 0 || isSelected ? .semibold : .regular))
+                                .foregroundStyle(count > 0 || isSelected ? RectoColors.textPrimary : RectoColors.textSecondary)
+                        }
+                        .frame(maxWidth: .infinity, minHeight: 44, maxHeight: .infinity, alignment: .bottom)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel("\(symbols[index]): \(valueLabel(count))")
+                    .accessibilityAddTraits(isSelected ? .isSelected : [])
+                }
+            }
+            .frame(height: 148, alignment: .bottom)
+        }
+    }
+
+    private func monthlyBarColor(count: Int, isSelected: Bool, hasSelection: Bool) -> Color {
+        if count > 0 {
+            if hasSelection && !isSelected { return RectoColors.accent.opacity(0.4) }
+            return RectoColors.accent
+        }
+        return isSelected ? RectoColors.textSecondary.opacity(0.5) : RectoColors.bgSubtle
+    }
+
+    private func monthlyReadoutText(
+        selectedMonth: Int?,
+        values: [Int],
+        symbols: [String],
+        readoutLabel: (Int) -> String
+    ) -> String {
+        guard let selectedMonth,
+              values.indices.contains(selectedMonth),
+              symbols.indices.contains(selectedMonth) else {
+            return "Tap a month"
+        }
+        return "\(symbols[selectedMonth]) \(String(selectedYear)) · \(readoutLabel(values[selectedMonth]))"
     }
 
     private func infoRow(_ label: String, value: String) -> some View {
@@ -481,80 +642,6 @@ private struct YearInReviewPosterTokens {
     let muted: Color
     let hairline: Color
     let accent: Color
-}
-
-/// Mirrors `NotesBleedCoverThumbnail` so the poster shelf shares the same
-/// cover treatment without widening that file-private helper's visibility.
-private struct YearInReviewCoverThumbnail: View {
-    let book: Book?
-    let coverURL: URL?
-    let fallbackTitle: String
-    let width: CGFloat
-    let height: CGFloat
-    var shadowRadius: CGFloat = 5
-    var shadowY: CGFloat = 2.5
-
-    private var scale: CGFloat { width / 52 }
-    private var initialLetter: String {
-        let trimmed = fallbackTitle.trimmingCharacters(in: .whitespacesAndNewlines)
-        return trimmed.first.map { String($0).uppercased() } ?? "R"
-    }
-
-    var body: some View {
-        Group {
-            if let book {
-                CoverView(book: book, coverURL: coverURL, progress: 0)
-                    .frame(width: width, height: height)
-            } else {
-                fallbackCoverJacket
-            }
-        }
-        .shadow(color: .black.opacity(0.30), radius: shadowRadius, x: 0, y: shadowY)
-    }
-
-    private var fallbackCoverJacket: some View {
-        let s = scale
-        let cornerRadius = CGFloat(RectoRadius.cover) * s
-        return ZStack {
-            LinearGradient(
-                colors: [Color(hex: "#35475D"), Color(hex: "#1E2835")],
-                startPoint: .topLeading,
-                endPoint: .bottomTrailing
-            )
-            HStack(spacing: 0) {
-                Rectangle()
-                    .fill(Color.white.opacity(0.22))
-                    .frame(width: 1.5 * s)
-                    .padding(.leading, 4.5 * s)
-                Spacer(minLength: 0)
-            }
-            RoundedRectangle(cornerRadius: 2.5 * s, style: .continuous)
-                .strokeBorder(Color(hex: "#F5EFE3").opacity(0.28), lineWidth: 0.5)
-                .padding(.top, 5.5 * s)
-                .padding(.bottom, 5.5 * s)
-                .padding(.leading, 9 * s)
-                .padding(.trailing, 5.5 * s)
-            VStack(spacing: 5 * s) {
-                Text(initialLetter)
-                    .font(RectoType.serif(22 * s, weight: .semibold))
-                    .tracking(-0.3)
-                    .foregroundStyle(Color(hex: "#F5EFE3"))
-                    .padding(.leading, 3.5 * s)
-                Rectangle()
-                    .fill(Color(hex: "#F5EFE3").opacity(0.55))
-                    .frame(width: 18 * s, height: 1.5 * s)
-                    .clipShape(Capsule(style: .continuous))
-                    .padding(.leading, 3.5 * s)
-            }
-        }
-        .frame(width: width, height: height)
-        .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                .strokeBorder(Color.white.opacity(0.24), lineWidth: 0.5)
-        )
-        .accessibilityHidden(true)
-    }
 }
 
 struct YearInReviewShareSheet: View {
@@ -767,12 +854,14 @@ struct YearInReviewShareSheet: View {
                     Spacer(minLength: 10)
                     HStack(spacing: 8) {
                         ForEach(Array(shelf.prefix(4))) { item in
-                            YearInReviewCoverThumbnail(
+                            NotesBleedCoverThumbnail(
                                 book: item.book,
                                 coverURL: item.coverURL,
                                 fallbackTitle: item.book.title,
                                 width: 46,
-                                height: 69
+                                height: 69,
+                                shadowRadius: 5,
+                                shadowY: 2.5
                             )
                         }
                         Spacer(minLength: 0)

@@ -53,12 +53,6 @@ struct LibraryDiceRollOverlay: View {
                         let shadowW = dieRadius * 2.55 * shadowScale
                         let shadowH = dieRadius * 0.85 * shadowScale
                         let shadowCenter = CGPoint(x: groundX, y: groundY + pose.bounceHeight * 8)
-                        let shadowRect = CGRect(
-                            x: shadowCenter.x - shadowW * 0.5,
-                            y: shadowCenter.y - shadowH * 0.5,
-                            width: shadowW,
-                            height: shadowH
-                        )
                         var shadowTransform = CGAffineTransform.identity
                         shadowTransform = shadowTransform.translatedBy(x: shadowCenter.x, y: shadowCenter.y)
                         shadowTransform = shadowTransform.scaledBy(x: 1, y: shadowH / max(shadowW, 1))
@@ -85,7 +79,6 @@ struct LibraryDiceRollOverlay: View {
                                 )
                             )
                         }
-                        _ = shadowRect
 
                         // Draw the watertight 3D cube centered above its ground point.
                         let dieCenter = CGPoint(

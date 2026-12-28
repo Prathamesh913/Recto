@@ -956,7 +956,7 @@ struct LibraryIndexSheet: View {
 
     private func row(for book: Book) -> some View {
         let isSelected = selectedBookIDs.contains(book.id)
-        return Button {
+        let button = Button {
             if isSelecting {
                 toggleSelection(book)
             } else {
@@ -1011,6 +1011,58 @@ struct LibraryIndexSheet: View {
                 : (book.id == activeBookID ? [.isButton, .isSelected] : .isButton)
         )
         .accessibilityFocused($accessibleFocusedRowID, equals: book.id)
+        return Group {
+            if isSelecting {
+                button
+            } else {
+                button.contextMenu {
+                    rowContextMenu(for: book)
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func rowContextMenu(for book: Book) -> some View {
+        Button {
+            onSelect(book)
+            dismiss()
+        } label: {
+            Label("Open", systemImage: "book")
+        }
+
+        Button {
+            isSelecting = true
+            selectedBookIDs = [book.id]
+        } label: {
+            Label("Select", systemImage: "checkmark.circle")
+        }
+
+        Divider()
+
+        ForEach(BookStatus.allCases.filter { $0 != book.status }, id: \.self) { status in
+            Button {
+                applyStatus(status, to: book)
+            } label: {
+                Label(markStatusTitle(status), systemImage: markStatusSymbol(status))
+            }
+        }
+    }
+
+    private func markStatusTitle(_ status: BookStatus) -> String {
+        switch status {
+        case .reading: return "Mark Reading"
+        case .unread: return "Mark Up Next"
+        case .finished: return "Mark Finished"
+        }
+    }
+
+    private func markStatusSymbol(_ status: BookStatus) -> String {
+        switch status {
+        case .reading: return "book"
+        case .unread: return "bookmark"
+        case .finished: return "checkmark.circle"
+        }
     }
 
     private func rowAccessibilityLabel(for book: Book, isSelected: Bool) -> String {
@@ -1080,6 +1132,18 @@ struct LibraryIndexSheet: View {
             appModel.bumpDataRevision()
             await refreshBooks(endSelecting: true)
             appModel.showToast("Marked \(ids.count) \(ids.count == 1 ? "book" : "books") as \(statusTitle(status)).")
+        }
+    }
+
+    private func applyStatus(_ status: BookStatus, to book: Book) {
+        guard !isWorking else { return }
+        Task { @MainActor in
+            isWorking = true
+            defer { isWorking = false }
+            _ = try? await appModel.container.bookRepo.setStatus(bookID: book.id, status: status)
+            appModel.bumpDataRevision()
+            await refreshBooks(endSelecting: false)
+            appModel.showToast("Marked \(book.title) as \(statusTitle(status)).")
         }
     }
 
