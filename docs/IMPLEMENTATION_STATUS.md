@@ -20,9 +20,26 @@ uses the FlareStore/AltStore route instead:
 
 - Toolchain upgraded to xtool 1.26.0 with slim SDK `epoch=4,darwinTools=1.1.0,oam=1.4.1`.
 - `xtool dev build -c release --ipa` passed with zero warnings and produced a
-  40.16 MB unsigned `Recto.ipa` (version 1.0.46, build 47).
-- Published **v1.0.46 (47)** to `Prathamesh913/Recto` — **Year in Review Share
-  Card, Series Grouping & Backup Health**:
+  40.27 MB unsigned `Recto.ipa` (version 1.0.47, build 48).
+- Published **v1.0.47 (48)** to `Prathamesh913/Recto` — **3D Dice Toss & Year in
+  Review Polish**:
+  - **Literal 3D tumbling die toss** (`LibraryDiceRollOverlay.swift`,
+    `LibraryView.swift`): pure SwiftUI `Canvas` perspective-projected 3D cube
+    with rounded matte ivory (Light) / obsidian (Dark) faces, directional
+    shading, recessed accent `1`-pip face, back-face culling + depth sorting,
+    parabolic throw from the top-right dice button with 3 decaying bounces,
+    dynamic blurred contact shadow, bounce-synced `heavy → medium → light`
+    haptics, and animated top-bar `die.face.1...6.fill` icon transitions.
+  - **Year in Review & Backup Health polish** (`ReadingStatsSheet.swift`,
+    `SettingsView.swift`): removed the `2,026` thousands-separator comma using
+    `String(year)` / `Text(verbatim:)`, softened the active monthly bar and
+    lifted bottom footer/month contrast over the Theme wash, and optically
+    centered the green dot beside single-line Backup Health text.
+  - Release SHA-256: `0b9537d01c20e854e4136be3f5e2112a4f87d0fc0521379afc9a728f63d7a2a0`;
+    FlareStore feed size (`42,231,167` bytes) and digest verified against the
+    release asset.
+- Previous release: **v1.0.46 (47)** to `Prathamesh913/Recto` — **Year in
+  Review Share Card, Series Grouping & Backup Health**:
   - **2026 Year in Review share card** (`ReadingStatsSheet.swift`, implemented
     with DeepSeek V4.1 Flash 1214 and reviewed prior to release): added
     `"Share 2026 Review"` capsule CTA and `YearInReviewShareSheet` (4:5 poster
