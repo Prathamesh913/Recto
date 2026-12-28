@@ -27,7 +27,7 @@ struct ReadingStatsSheet: View {
             VStack(spacing: 0) {
                 SheetHeader(
                     title: "Reading Stats",
-                    subtitle: "Year in Review · \(currentYear)",
+                    subtitle: "Year in Review · \(String(currentYear))",
                     onClose: { dismiss() }
                 )
                 if let stats {
@@ -124,7 +124,7 @@ struct ReadingStatsSheet: View {
                 if stats.readSecondsThisYear > 0 {
                     panel {
                         VStack(alignment: .leading, spacing: RectoSpacing.sm) {
-                            SectionLabel(title: "Reading time each month · \(currentYear)")
+                            SectionLabel(title: "Reading time each month · \(String(currentYear))")
                             monthlyChart(stats.currentYearMonthlyReadSeconds) { seconds in
                                 ReadingDurationFormatter.spoken(seconds)
                             }
@@ -134,7 +134,7 @@ struct ReadingStatsSheet: View {
                 }
                 panel {
                     VStack(alignment: .leading, spacing: RectoSpacing.sm) {
-                        SectionLabel(title: "Finished each month · \(currentYear)")
+                        SectionLabel(title: "Finished each month · \(String(currentYear))")
                         monthlyChart(stats.currentYearMonthly) { count in
                             "\(count) \(count == 1 ? "book" : "books")"
                         }
@@ -157,7 +157,7 @@ struct ReadingStatsSheet: View {
         Button {
             showYearInReviewShare = true
         } label: {
-            Label("Share \(currentYear) Review", systemImage: "square.and.arrow.up")
+            Label("Share \(String(currentYear)) Review", systemImage: "square.and.arrow.up")
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(RectoColors.onAccent)
                 .frame(maxWidth: .infinity, minHeight: 46)
@@ -165,7 +165,7 @@ struct ReadingStatsSheet: View {
                 .contentShape(Capsule(style: .continuous))
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("Share \(currentYear) Year in Review")
+        .accessibilityLabel("Share \(String(currentYear)) Year in Review")
     }
 
     private func summaryGrid(_ stats: ReadingStats) -> some View {
@@ -174,7 +174,7 @@ struct ReadingStatsSheet: View {
             spacing: RectoSpacing.sm
         ) {
             statCard(
-                label: "Read in \(currentYear)",
+                label: "Read in \(String(currentYear))",
                 value: ReadingDurationFormatter.compact(stats.readSecondsThisYear),
                 detail: goalDetail(stats)
             )
@@ -184,12 +184,12 @@ struct ReadingStatsSheet: View {
                 detail: "Longest \(stats.longestReadingDayStreak) \(dayLabel(stats.longestReadingDayStreak))"
             )
             statCard(
-                label: "Words read in \(currentYear)",
+                label: "Words read in \(String(currentYear))",
                 value: compactWords(stats.wordsReadThisYear),
                 detail: "\(stats.sessionsThisYear) \(stats.sessionsThisYear == 1 ? "session" : "sessions")"
             )
             statCard(
-                label: "Finished in \(currentYear)",
+                label: "Finished in \(String(currentYear))",
                 value: "\(stats.finishedThisYear)",
                 detail: "\(stats.finishedThisMonth) this month"
             )
@@ -350,7 +350,7 @@ struct ReadingStatsSheet: View {
             SectionLabel(title: "By Year")
             ForEach(stats.finishesByYear.keys.sorted(by: >), id: \.self) { year in
                 infoRow(
-                    "\(year)",
+                    "\(String(year))",
                     value: "\(stats.finishesByYear[year] ?? 0) \(stats.finishesByYear[year] == 1 ? "book" : "books")"
                 )
             }
@@ -603,7 +603,7 @@ struct YearInReviewShareSheet: View {
                 if let renderedImage {
                     ShareLink(
                         item: Image(uiImage: renderedImage),
-                        preview: SharePreview("\(year) Year in Review", image: Image(uiImage: renderedImage))
+                        preview: SharePreview("\(String(year)) Year in Review", image: Image(uiImage: renderedImage))
                     ) {
                         Label("Share Year in Review", systemImage: "square.and.arrow.up")
                             .font(.subheadline.weight(.semibold))
@@ -732,7 +732,7 @@ struct YearInReviewShareSheet: View {
                             .foregroundStyle(tokens.ink.opacity(0.9))
                     }
                     Spacer(minLength: 8)
-                    Text("\(year) IN REVIEW")
+                    Text(verbatim: "\(String(year)) IN REVIEW")
                         .font(.system(size: 9.5, weight: .semibold))
                         .tracking(1.1)
                         .foregroundStyle(tokens.muted)
@@ -790,10 +790,10 @@ struct YearInReviewShareSheet: View {
                     .frame(height: 0.5)
                     .padding(.bottom, 10)
 
-                Text("Reading log · \(year)")
+                Text(verbatim: "Reading log · \(String(year))")
                     .font(.system(size: 10.5, weight: .medium))
                     .monospacedDigit()
-                    .foregroundStyle(tokens.muted)
+                    .foregroundStyle(tokens.ink.opacity(0.74))
                     .lineLimit(1)
             }
             .padding(24)
@@ -827,19 +827,19 @@ struct YearInReviewShareSheet: View {
                 VStack(spacing: 5) {
                     Spacer(minLength: 0)
                     RoundedRectangle(cornerRadius: 2.5, style: .continuous)
-                        .fill(count > 0 ? tokens.accent : tokens.muted.opacity(0.22))
+                        .fill(count > 0 ? tokens.accent.opacity(0.84) : tokens.ink.opacity(0.18))
                         .frame(height: max(CGFloat(count) / CGFloat(maxValue) * 32, count > 0 ? 4 : 2))
                     Text(index < symbols.count ? String(symbols[index].prefix(1)).uppercased() : "")
                         .font(.system(size: 8, weight: count > 0 ? .semibold : .regular))
                         .monospacedDigit()
-                        .foregroundStyle(count > 0 ? tokens.muted : tokens.muted.opacity(0.65))
+                        .foregroundStyle(count > 0 ? tokens.ink.opacity(0.82) : tokens.ink.opacity(0.55))
                 }
                 .frame(maxWidth: .infinity)
             }
         }
         .frame(height: 48, alignment: .bottom)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Monthly reading activity for \(year)")
+        .accessibilityLabel("Monthly reading activity for \(String(year))")
     }
 
     private func compactWords(_ count: Int) -> String {

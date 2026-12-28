@@ -587,12 +587,12 @@ struct SettingsView: View {
 
     private var backupStatusRow: some View {
         let status = backupStatus
-        return HStack(alignment: .top, spacing: 12) {
+        return HStack(alignment: status.subtitle == nil ? .center : .top, spacing: 12) {
             Circle()
                 .fill(status.dot)
                 .frame(width: 8, height: 8)
                 .frame(width: 24, alignment: .leading)
-                .padding(.top, 6)
+                .padding(.top, status.subtitle == nil ? 0 : 6)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 Text(status.title)
