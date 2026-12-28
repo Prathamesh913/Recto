@@ -20,9 +20,33 @@ uses the FlareStore/AltStore route instead:
 
 - Toolchain upgraded to xtool 1.26.0 with slim SDK `epoch=4,darwinTools=1.1.0,oam=1.4.1`.
 - `xtool dev build -c release --ipa` passed with zero warnings and produced a
-  40.27 MB unsigned `Recto.ipa` (version 1.0.47, build 48).
-- Published **v1.0.47 (48)** to `Prathamesh913/Recto` — **3D Dice Toss & Year in
-  Review Polish**:
+  40.35 MB unsigned `Recto.ipa` (version 1.0.48, build 49).
+- Published **v1.0.48 (49)** to `Prathamesh913/Recto` — **3D Dice Toss Motion &
+  Preview Card Polish**:
+  - **Scrub preview crispness** (`LibraryReelComponents.swift`): disabled
+    implicit crossfade transactions inside `ScrubPreviewCard` to eliminate
+    double-exposure text/cover ghosting during rapid steps.
+  - **Watertight 3D die & rendering efficiency** (`LibraryDiceRollOverlay.swift`):
+    added Pass 1 watertight un-inset bevel quads behind the six rounded faces
+    (fixing hollow corners and red-pip slivers), precomputed static face and
+    circle geometry, replaced the offscreen blurred shadow with a soft radial
+    gradient ellipse, softened spin deceleration (`1 - pow(1 - spinT, 2.2)`),
+    and added a `180 ms` scale/fade exit transition (`0.92`, ease-out).
+  - **Synchronized roll pacing & launch cue** (`LibraryView.swift`): capped
+    rolls to `10–16` steps, derived `rollDuration` directly from the sum of
+    scrubber step delays so the die stays active until landing, removed
+    crossfade animation on `rollingBookID` swaps, added a `-3 pt` top-bar dice
+    launch nudge with `RectoTactileButtonStyle`, and synced die exit with the
+    reel focus transition.
+  - **Your Next Read entrance stagger** (`LibraryDiceResultSheet.swift`): added
+    non-blocking `40 ms` / `80 ms` staggered entrance (cover scale `0.96 → 1`,
+    details/synopsis lift `6 pt → 0` + opacity; Reduce Motion keeps `180 ms`
+    opacity-only).
+  - Release SHA-256: `c04bfbf9b466fb452c6149dff4105f58a2ce92f7d7d5dc90f6b2899cf8174a3e`;
+    FlareStore feed size (`42,307,711` bytes) and digest verified against the
+    release asset.
+- Previous release: **v1.0.47 (48)** to `Prathamesh913/Recto` — **3D Dice Toss
+  & Year in Review Polish**:
   - **Literal 3D tumbling die toss** (`LibraryDiceRollOverlay.swift`,
     `LibraryView.swift`): pure SwiftUI `Canvas` perspective-projected 3D cube
     with rounded matte ivory (Light) / obsidian (Dark) faces, directional
