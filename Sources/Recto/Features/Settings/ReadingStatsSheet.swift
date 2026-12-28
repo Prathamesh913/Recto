@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 import RectoCore
 
 struct ReadingStatsSheet: View {
@@ -6,7 +7,9 @@ struct ReadingStatsSheet: View {
     @Environment(\.dismiss) private var dismiss
 
     @State private var stats: ReadingStats?
+    @State private var loadedBooks: [Book] = []
     @State private var loadFailed = false
+    @State private var showYearInReviewShare = false
 
     private var calendar: Calendar { Calendar.current }
 
@@ -46,6 +49,17 @@ struct ReadingStatsSheet: View {
         .task {
             await load()
         }
+        .sheet(isPresented: $showYearInReviewShare) {
+            if let stats {
+                YearInReviewShareSheet(
+                    stats: stats,
+                    shelf: yearInReviewShelf,
+                    year: currentYear,
+                    grayscale: appModel.defaults.einkGrayscaleEnabled
+                )
+                .rectoAppGrayscale()
+            }
+        }
     }
 
     @MainActor
@@ -56,6 +70,7 @@ struct ReadingStatsSheet: View {
             async let sessionsTask = repo.allReadingSessions()
             async let placeholdersTask = repo.countPlaceholderBooks()
             let (books, sessions, placeholders) = try await (booksTask, sessionsTask, placeholdersTask)
+            loadedBooks = books
             stats = ReadingStatsCalculator.calculate(
                 books: books,
                 readingSessions: sessions,
@@ -67,10 +82,44 @@ struct ReadingStatsSheet: View {
         }
     }
 
+    private var yearInReviewShelf: [YearInReviewShelfItem] {
+        let finishedThisYear = loadedBooks
+            .compactMap { book -> (Book, String)? in
+                guard book.status == .finished,
+                      let raw = book.dateRead,
+                      let normalized = GoodreadsHistoryParser.normalizeDate(raw),
+                      normalized.hasPrefix("\(currentYear)-") else { return nil }
+                return (book, normalized)
+            }
+            .sorted { $0.1 > $1.1 }
+            .map(\.0)
+
+        let pool: [Book]
+        if finishedThisYear.isEmpty {
+            pool = loadedBooks
+                .filter { !$0.isPlaceholderEntry }
+                .sorted { lhs, rhs in
+                    let left = lhs.lastOpenedAtMs ?? lhs.updatedAtMs
+                    let right = rhs.lastOpenedAtMs ?? rhs.updatedAtMs
+                    return left > right
+                }
+        } else {
+            pool = finishedThisYear
+        }
+
+        return pool.prefix(4).map { book in
+            YearInReviewShelfItem(
+                book: book,
+                coverURL: appModel.container.fileStore.coverURL(for: book)
+            )
+        }
+    }
+
     private func content(_ stats: ReadingStats) -> some View {
         ScrollView {
             VStack(alignment: .leading, spacing: RectoSpacing.lg) {
                 summaryGrid(stats)
+                shareReviewButton
                 recentActivityCard(stats)
                 if stats.readSecondsThisYear > 0 {
                     panel {
@@ -102,6 +151,21 @@ struct ReadingStatsSheet: View {
             .padding(.top, RectoSpacing.xs)
             .padding(.bottom, RectoSpacing.xxl)
         }
+    }
+
+    private var shareReviewButton: some View {
+        Button {
+            showYearInReviewShare = true
+        } label: {
+            Label("Share \(currentYear) Review", systemImage: "square.and.arrow.up")
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(RectoColors.onAccent)
+                .frame(maxWidth: .infinity, minHeight: 46)
+                .background(RectoColors.accent, in: Capsule(style: .continuous))
+                .contentShape(Capsule(style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Share \(currentYear) Year in Review")
     }
 
     private func summaryGrid(_ stats: ReadingStats) -> some View {
@@ -384,5 +448,413 @@ struct ReadingStatsSheet: View {
         if count >= 1_000_000 { return String(format: "%.1fM", Double(count) / 1_000_000) }
         if count >= 1_000 { return "\(Int((Double(count) / 1_000).rounded()))k" }
         return "\(count)"
+    }
+}
+
+// MARK: - Year in Review Share Card
+
+struct YearInReviewShelfItem: Identifiable {
+    let book: Book
+    let coverURL: URL?
+
+    var id: String { book.id }
+}
+
+enum YearInReviewCardFinish: String, CaseIterable, Identifiable {
+    case theme
+    case dark
+    case paper
+
+    var id: String { rawValue }
+
+    var label: String {
+        switch self {
+        case .theme: return "Theme"
+        case .dark: return "Dark"
+        case .paper: return "Paper"
+        }
+    }
+}
+
+private struct YearInReviewPosterTokens {
+    let ink: Color
+    let muted: Color
+    let hairline: Color
+    let accent: Color
+}
+
+/// Mirrors `NotesBleedCoverThumbnail` so the poster shelf shares the same
+/// cover treatment without widening that file-private helper's visibility.
+private struct YearInReviewCoverThumbnail: View {
+    let book: Book?
+    let coverURL: URL?
+    let fallbackTitle: String
+    let width: CGFloat
+    let height: CGFloat
+    var shadowRadius: CGFloat = 5
+    var shadowY: CGFloat = 2.5
+
+    private var scale: CGFloat { width / 52 }
+    private var initialLetter: String {
+        let trimmed = fallbackTitle.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.first.map { String($0).uppercased() } ?? "R"
+    }
+
+    var body: some View {
+        Group {
+            if let book {
+                CoverView(book: book, coverURL: coverURL, progress: 0)
+                    .frame(width: width, height: height)
+            } else {
+                fallbackCoverJacket
+            }
+        }
+        .shadow(color: .black.opacity(0.30), radius: shadowRadius, x: 0, y: shadowY)
+    }
+
+    private var fallbackCoverJacket: some View {
+        let s = scale
+        let cornerRadius = CGFloat(RectoRadius.cover) * s
+        return ZStack {
+            LinearGradient(
+                colors: [Color(hex: "#35475D"), Color(hex: "#1E2835")],
+                startPoint: .topLeading,
+                endPoint: .bottomTrailing
+            )
+            HStack(spacing: 0) {
+                Rectangle()
+                    .fill(Color.white.opacity(0.22))
+                    .frame(width: 1.5 * s)
+                    .padding(.leading, 4.5 * s)
+                Spacer(minLength: 0)
+            }
+            RoundedRectangle(cornerRadius: 2.5 * s, style: .continuous)
+                .strokeBorder(Color(hex: "#F5EFE3").opacity(0.28), lineWidth: 0.5)
+                .padding(.top, 5.5 * s)
+                .padding(.bottom, 5.5 * s)
+                .padding(.leading, 9 * s)
+                .padding(.trailing, 5.5 * s)
+            VStack(spacing: 5 * s) {
+                Text(initialLetter)
+                    .font(RectoType.serif(22 * s, weight: .semibold))
+                    .tracking(-0.3)
+                    .foregroundStyle(Color(hex: "#F5EFE3"))
+                    .padding(.leading, 3.5 * s)
+                Rectangle()
+                    .fill(Color(hex: "#F5EFE3").opacity(0.55))
+                    .frame(width: 18 * s, height: 1.5 * s)
+                    .clipShape(Capsule(style: .continuous))
+                    .padding(.leading, 3.5 * s)
+            }
+        }
+        .frame(width: width, height: height)
+        .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                .strokeBorder(Color.white.opacity(0.24), lineWidth: 0.5)
+        )
+        .accessibilityHidden(true)
+    }
+}
+
+struct YearInReviewShareSheet: View {
+    let stats: ReadingStats
+    let shelf: [YearInReviewShelfItem]
+    let year: Int
+    let grayscale: Bool
+
+    @State private var finish: YearInReviewCardFinish = .theme
+    @State private var renderedImage: UIImage?
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.colorScheme) private var colorScheme
+
+    var body: some View {
+        NavigationStack {
+            VStack(spacing: 16) {
+                posterView(finish: finish)
+                    .aspectRatio(4.0 / 5.0, contentMode: .fit)
+                    .frame(maxWidth: 340)
+                    .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+                    .shadow(color: Color.black.opacity(0.32), radius: 22, x: 0, y: 12)
+
+                HStack(spacing: 6) {
+                    ForEach(YearInReviewCardFinish.allCases) { option in
+                        let selected = finish == option
+                        Button {
+                            finish = option
+                        } label: {
+                            Text(option.label)
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(selected ? RectoColors.invertedText : RectoColors.textSecondary)
+                                .padding(.horizontal, 14)
+                                .frame(height: 34)
+                                .background(
+                                    selected ? RectoColors.textPrimary : RectoColors.bgSubtle,
+                                    in: Capsule(style: .continuous)
+                                )
+                                .frame(minHeight: 44)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityAddTraits(selected ? .isSelected : [])
+                    }
+                }
+
+                if let renderedImage {
+                    ShareLink(
+                        item: Image(uiImage: renderedImage),
+                        preview: SharePreview("\(year) Year in Review", image: Image(uiImage: renderedImage))
+                    ) {
+                        Label("Share Year in Review", systemImage: "square.and.arrow.up")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(RectoColors.onAccent)
+                            .frame(maxWidth: .infinity, minHeight: 46)
+                            .background(RectoColors.accent, in: Capsule(style: .continuous))
+                    }
+                    .padding(.horizontal, 20)
+                }
+
+                Spacer(minLength: 0)
+            }
+            .padding(.top, 12)
+            .padding(.horizontal, 20)
+            .background(RectoColors.bgPrimary.ignoresSafeArea())
+            .navigationTitle("Year in Review")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done") { dismiss() }
+                }
+            }
+            .onAppear {
+                renderImage()
+            }
+            .onChange(of: finish) { _, _ in
+                renderImage()
+            }
+            .onChange(of: colorScheme) { _, _ in
+                renderImage()
+            }
+        }
+    }
+
+    private func posterTokens(for finish: YearInReviewCardFinish) -> YearInReviewPosterTokens {
+        switch finish {
+        case .theme:
+            let tokens = NotesBleedPalette.cardTokens(
+                theme: RectoThemeRuntime.current,
+                isDark: colorScheme == .dark,
+                grayscale: grayscale
+            )
+            return YearInReviewPosterTokens(
+                ink: tokens.cardInk,
+                muted: tokens.cardMuted,
+                hairline: tokens.cardBorder,
+                accent: tokens.ctaBg
+            )
+        case .dark:
+            return YearInReviewPosterTokens(
+                ink: NotesBleedPalette.surfaceInk(isDark: true),
+                muted: NotesBleedPalette.surfaceMutedInk(isDark: true),
+                hairline: Color.white.opacity(0.16),
+                accent: NotesBleedPalette.inkColor(for: .terracotta, isDark: true)
+            )
+        case .paper:
+            return YearInReviewPosterTokens(
+                ink: NotesBleedPalette.surfaceInk(isDark: false),
+                muted: NotesBleedPalette.surfaceMutedInk(isDark: false),
+                hairline: Color.black.opacity(0.12),
+                accent: NotesBleedPalette.inkColor(for: .terracotta, isDark: false)
+            )
+        }
+    }
+
+    @ViewBuilder
+    private func posterBackground(for finish: YearInReviewCardFinish) -> some View {
+        switch finish {
+        case .theme:
+            NotesBleedPalette.cardTokens(
+                theme: RectoThemeRuntime.current,
+                isDark: colorScheme == .dark,
+                grayscale: grayscale
+            ).gradient
+        case .dark:
+            NotesBleedPalette.surface(isDark: true)
+        case .paper:
+            NotesBleedPalette.surface(isDark: false)
+        }
+    }
+
+    private var heroShowsBooks: Bool {
+        stats.finishedThisYear > 0
+    }
+
+    private var heroValue: String {
+        heroShowsBooks
+            ? "\(stats.finishedThisYear)"
+            : ReadingDurationFormatter.compact(stats.readSecondsThisYear)
+    }
+
+    private var heroLabel: String {
+        if heroShowsBooks {
+            return stats.finishedThisYear == 1 ? "book finished" : "books finished"
+        }
+        return "read this year"
+    }
+
+    private var monthlyValues: [Int] {
+        let seconds = stats.currentYearMonthlyReadSeconds
+        let source = (seconds.max() ?? 0) > 0 ? seconds : stats.currentYearMonthly
+        if source.count == 12 { return source }
+        if source.count > 12 { return Array(source.prefix(12)) }
+        return source + Array(repeating: 0, count: 12 - source.count)
+    }
+
+    @ViewBuilder
+    private func posterView(finish: YearInReviewCardFinish) -> some View {
+        let tokens = posterTokens(for: finish)
+        let primaryMetricLabel = heroShowsBooks ? "Time read" : "Books"
+        let primaryMetricValue = heroShowsBooks
+            ? ReadingDurationFormatter.compact(stats.readSecondsThisYear)
+            : "\(stats.finishedThisYear)"
+
+        ZStack {
+            posterBackground(for: finish)
+
+            VStack(alignment: .leading, spacing: 0) {
+                HStack(alignment: .center, spacing: 8) {
+                    HStack(spacing: 4) {
+                        Image(systemName: "bookmark.fill")
+                            .font(.system(size: 10, weight: .semibold))
+                            .foregroundStyle(tokens.accent)
+                        Text("Recto")
+                            .font(RectoType.serif(12.5, weight: .semibold))
+                            .foregroundStyle(tokens.ink.opacity(0.9))
+                    }
+                    Spacer(minLength: 8)
+                    Text("\(year) IN REVIEW")
+                        .font(.system(size: 9.5, weight: .semibold))
+                        .tracking(1.1)
+                        .foregroundStyle(tokens.muted)
+                        .lineLimit(1)
+                }
+
+                Spacer(minLength: 10)
+
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(heroValue)
+                        .font(RectoType.readingSerif(54, weight: .bold, relativeTo: .largeTitle))
+                        .monospacedDigit()
+                        .tracking(-1.2)
+                        .foregroundStyle(tokens.ink)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.55)
+                    Text(heroLabel)
+                        .font(.system(size: 13.5, weight: .medium))
+                        .foregroundStyle(tokens.muted)
+                        .lineLimit(1)
+                }
+
+                Spacer(minLength: 12)
+
+                HStack(alignment: .top, spacing: 8) {
+                    metricColumn(label: primaryMetricLabel, value: primaryMetricValue, tokens: tokens)
+                    metricColumn(label: "Words read", value: compactWords(stats.wordsReadThisYear), tokens: tokens)
+                    metricColumn(label: "Best streak", value: "\(stats.longestReadingDayStreak)d", tokens: tokens)
+                }
+
+                if !shelf.isEmpty {
+                    Spacer(minLength: 10)
+                    HStack(spacing: 8) {
+                        ForEach(Array(shelf.prefix(4))) { item in
+                            YearInReviewCoverThumbnail(
+                                book: item.book,
+                                coverURL: item.coverURL,
+                                fallbackTitle: item.book.title,
+                                width: 46,
+                                height: 69
+                            )
+                        }
+                        Spacer(minLength: 0)
+                    }
+                }
+
+                Spacer(minLength: 10)
+
+                monthlyMiniChart(values: monthlyValues, tokens: tokens)
+
+                Spacer(minLength: 10)
+
+                Rectangle()
+                    .fill(tokens.hairline)
+                    .frame(height: 0.5)
+                    .padding(.bottom, 10)
+
+                Text("Reading log · \(year)")
+                    .font(.system(size: 10.5, weight: .medium))
+                    .monospacedDigit()
+                    .foregroundStyle(tokens.muted)
+                    .lineLimit(1)
+            }
+            .padding(24)
+        }
+    }
+
+    private func metricColumn(label: String, value: String, tokens: YearInReviewPosterTokens) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(value)
+                .font(RectoType.readingSerif(18, weight: .semibold, relativeTo: .title3))
+                .monospacedDigit()
+                .foregroundStyle(tokens.ink)
+                .lineLimit(1)
+                .minimumScaleFactor(0.6)
+            Text(label)
+                .font(.system(size: 9, weight: .semibold))
+                .tracking(0.7)
+                .textCase(.uppercase)
+                .foregroundStyle(tokens.muted)
+                .lineLimit(1)
+                .minimumScaleFactor(0.75)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func monthlyMiniChart(values: [Int], tokens: YearInReviewPosterTokens) -> some View {
+        let maxValue = max(values.max() ?? 0, 1)
+        let symbols = Calendar.current.shortMonthSymbols
+        return HStack(alignment: .bottom, spacing: 6) {
+            ForEach(Array(values.enumerated()), id: \.offset) { index, count in
+                VStack(spacing: 5) {
+                    Spacer(minLength: 0)
+                    RoundedRectangle(cornerRadius: 2.5, style: .continuous)
+                        .fill(count > 0 ? tokens.accent : tokens.muted.opacity(0.22))
+                        .frame(height: max(CGFloat(count) / CGFloat(maxValue) * 32, count > 0 ? 4 : 2))
+                    Text(index < symbols.count ? String(symbols[index].prefix(1)).uppercased() : "")
+                        .font(.system(size: 8, weight: count > 0 ? .semibold : .regular))
+                        .monospacedDigit()
+                        .foregroundStyle(count > 0 ? tokens.muted : tokens.muted.opacity(0.65))
+                }
+                .frame(maxWidth: .infinity)
+            }
+        }
+        .frame(height: 48, alignment: .bottom)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Monthly reading activity for \(year)")
+    }
+
+    private func compactWords(_ count: Int) -> String {
+        if count >= 1_000_000 { return String(format: "%.1fM", Double(count) / 1_000_000) }
+        if count >= 1_000 { return "\(Int((Double(count) / 1_000).rounded()))k" }
+        return "\(count)"
+    }
+
+    private func renderImage() {
+        let renderer = ImageRenderer(
+            content: posterView(finish: finish)
+                .frame(width: 1080 / 3, height: 1350 / 3)
+                .environment(\.colorScheme, colorScheme)
+        )
+        renderer.scale = 3.0
+        renderedImage = renderer.uiImage
     }
 }
