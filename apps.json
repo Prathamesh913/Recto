@@ -16,12 +16,22 @@
       "iconURL": "https://raw.githubusercontent.com/Prathamesh913/Recto/main/icon.png",
       "tintColor": "BC432B",
       "category": "productivity",
-      "size": 42109007,
+      "size": 42231167,
       "appPermissions": {
         "entitlements": [],
         "privacy": {}
       },
       "versions": [
+        {
+          "version": "1.0.47",
+          "buildVersion": "48",
+          "date": "2026-12-28",
+          "localizedDescription": "3D Dice Toss & Year in Review Polish: (1) literal 3D tumbling die toss animation when rolling Pick My Next Read — matte ivory/obsidian rounded die with accent 1-pip face, parabolic throw from the top-right button, 3 decaying bounces, dynamic contact shadow, bounce-synced haptics, and animated top-bar die face; (2) fixed the 2,026 thousands-separator comma on the Year in Review poster, softened the active bar and lifted bottom label contrast over the Theme wash; (3) optically centered the green status dot beside single-line Backup Health text.",
+          "downloadURL": "https://github.com/Prathamesh913/Recto/releases/download/v1.0.47-b48/Recto.ipa",
+          "size": 42231167,
+          "sha256": "0b9537d01c20e854e4136be3f5e2112a4f87d0fc0521379afc9a728f63d7a2a0",
+          "minOSVersion": "17.0"
+        },
         {
           "version": "1.0.46",
           "buildVersion": "47",
