@@ -725,6 +725,16 @@ final class ReaderViewModel {
 
     var footerRightText: String {
         let percent = RectoFormatting.percent(totalProgression)
+        if isComic {
+            switch footerMode {
+            case .chapterAndBook:
+                return percent
+            case .bookLocation:
+                return "\(bookPosition) / \(bookPositionCount) · \(percent)"
+            case .hidden:
+                return percent
+            }
+        }
         switch footerMode {
         case .chapterAndBook:
             return "Ch. p. \(chapterPage) / \(chapterPageCount) · \(percent)"
