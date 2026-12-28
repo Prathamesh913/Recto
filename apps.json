@@ -16,12 +16,22 @@
       "iconURL": "https://raw.githubusercontent.com/Prathamesh913/Recto/main/icon.png",
       "tintColor": "BC432B",
       "category": "productivity",
-      "size": 42231167,
+      "size": 42307711,
       "appPermissions": {
         "entitlements": [],
         "privacy": {}
       },
       "versions": [
+        {
+          "version": "1.0.48",
+          "buildVersion": "49",
+          "date": "2026-12-28",
+          "localizedDescription": "3D Dice Toss Motion Polish: fixed ScrubPreviewCard text double-exposure ghosting during fast steps; added watertight solid bevel backing quads behind the 3D die's rounded faces (no corner gaps or slivers); precomputed cube geometry and replaced the offscreen blur shadow with a soft radial gradient; capped rolls to 10-16 steps and synced spin duration directly to the scrubber schedule so the die lands right as the winning book arrives; added top-bar launch nudge, smooth die exit transition, and subtle entrance stagger on Your Next Read.",
+          "downloadURL": "https://github.com/Prathamesh913/Recto/releases/download/v1.0.48-b49/Recto.ipa",
+          "size": 42307711,
+          "sha256": "c04bfbf9b466fb452c6149dff4105f58a2ce92f7d7d5dc90f6b2899cf8174a3e",
+          "minOSVersion": "17.0"
+        },
         {
           "version": "1.0.47",
           "buildVersion": "48",
