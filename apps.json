@@ -16,12 +16,22 @@
       "iconURL": "https://raw.githubusercontent.com/Prathamesh913/Recto/main/icon.png",
       "tintColor": "BC432B",
       "category": "productivity",
-      "size": 41408071,
+      "size": 42109007,
       "appPermissions": {
         "entitlements": [],
         "privacy": {}
       },
       "versions": [
+        {
+          "version": "1.0.46",
+          "buildVersion": "47",
+          "date": "2026-12-28",
+          "localizedDescription": "Year in Review Share Card, Series Grouping & Backup Health: (1) shareable 4:5 Year in Review poster in Reading Stats with Theme / Dark / Paper finishes, hero stat, metrics strip, cover shelf, and 12-month sparkline; (2) collapsible Series grouping in Library Index (with Shelves / Series toggle, X of Y finished progress bar, and Next: #N quick-jump pill); (3) Backup Health status row in Settings tracking last export date with a gentle 14-day nudge for sideloaded libraries.",
+          "downloadURL": "https://github.com/Prathamesh913/Recto/releases/download/v1.0.46-b47/Recto.ipa",
+          "size": 42109007,
+          "sha256": "065a6dc510a280988a0cd6eec957cca0151dccc0b7599ab192f13d7685f444b5",
+          "minOSVersion": "17.0"
+        },
         {
           "version": "1.0.45",
           "buildVersion": "46",
