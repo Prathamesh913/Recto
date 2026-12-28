@@ -534,14 +534,41 @@ final class ComicSpreadView: UIView {
             imageViews[1].frame = .zero
             return
         }
-        let half = bounds.width / 2
-        if isRTL {
-            imageViews[0].frame = CGRect(x: half, y: 0, width: bounds.width - half, height: bounds.height)
-            imageViews[1].frame = CGRect(x: 0, y: 0, width: half, height: bounds.height)
-        } else {
-            imageViews[0].frame = CGRect(x: 0, y: 0, width: half, height: bounds.height)
-            imageViews[1].frame = CGRect(x: half, y: 0, width: bounds.width - half, height: bounds.height)
+
+        // Aspect-fit each page and join both flush at the spine (zero center
+        // gap). Previously each imageView filled half the landscape width
+        // with `.scaleAspectFit`, splitting portrait pages apart with empty
+        // black margins on both sides of the spine.
+        let leftView = isRTL ? imageViews[1] : imageViews[0]
+        let rightView = isRTL ? imageViews[0] : imageViews[1]
+
+        let maxHalfWidth = bounds.width / 2
+        var leftSize = Self.fittedSize(for: leftView.image, maxWidth: maxHalfWidth, maxHeight: bounds.height)
+        var rightSize = Self.fittedSize(for: rightView.image, maxWidth: maxHalfWidth, maxHeight: bounds.height)
+
+        let totalWidth = leftSize.width + rightSize.width
+        if totalWidth > bounds.width, totalWidth > 0 {
+            let scale = bounds.width / totalWidth
+            leftSize = CGSize(width: leftSize.width * scale, height: leftSize.height * scale)
+            rightSize = CGSize(width: rightSize.width * scale, height: rightSize.height * scale)
         }
+
+        let joinedWidth = leftSize.width + rightSize.width
+        let startX = (bounds.width - joinedWidth) / 2
+        let leftY = (bounds.height - leftSize.height) / 2
+        let rightY = (bounds.height - rightSize.height) / 2
+
+        leftView.frame = CGRect(x: startX, y: leftY, width: leftSize.width, height: leftSize.height)
+        rightView.frame = CGRect(x: startX + leftSize.width, y: rightY, width: rightSize.width, height: rightSize.height)
+    }
+
+    private static func fittedSize(for image: UIImage?, maxWidth: CGFloat, maxHeight: CGFloat) -> CGSize {
+        let natural = image?.size ?? CGSize(width: 1, height: ComicPageLoader.defaultAspectRatio)
+        guard natural.width > 0, natural.height > 0, maxWidth > 0, maxHeight > 0 else {
+            return CGSize(width: maxWidth, height: maxHeight)
+        }
+        let scale = min(maxWidth / natural.width, maxHeight / natural.height)
+        return CGSize(width: natural.width * scale, height: natural.height * scale)
     }
 }
 
@@ -651,6 +678,7 @@ final class ComicPageCell: UICollectionViewCell {
                 guard let self, !Task.isCancelled, self.loadToken == token else { return }
                 if let image {
                     self.spreadView.imageViews[item.slot].image = image
+                    self.spreadView.setNeedsLayout()
                 }
             }
             guard let self, !Task.isCancelled, self.loadToken == token else { return }
