@@ -16,12 +16,22 @@
       "iconURL": "https://raw.githubusercontent.com/Prathamesh913/Recto/main/icon.png",
       "tintColor": "BC432B",
       "category": "productivity",
-      "size": 42307711,
+      "size": 42685519,
       "appPermissions": {
         "entitlements": [],
         "privacy": {}
       },
       "versions": [
+        {
+          "version": "1.0.49",
+          "buildVersion": "50",
+          "date": "2026-12-28",
+          "localizedDescription": "Comic Reader, Stats Year Switcher & Daily Quote: optional white-margin trim across page, landscape spread, and webtoon modes; RTL-aware thumbnail filmstrip scrubber above the comic HUD scrubber; Reading Stats year switcher with daily-goal progress hairline and tappable monthly readouts; Notes Daily quote mode alongside Newest/Shuffle; Library Index row context menu; shared cover thumbnail and dice cleanup.",
+          "downloadURL": "https://github.com/Prathamesh913/Recto/releases/download/v1.0.49-b50/Recto.ipa",
+          "size": 42685519,
+          "sha256": "1b28bc8cb8c5a1806d182a17293a682fb63662ecf6e081b02489bca6b88b01cb",
+          "minOSVersion": "17.0"
+        },
         {
           "version": "1.0.48",
           "buildVersion": "49",
