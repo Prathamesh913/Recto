@@ -5,7 +5,7 @@ Darwin iPhoneOS 27.1 SDK.
 
 | PRD slice | Scope | Status | Verification |
 | --- | --- | --- | --- |
-| 1. Foundation & storage | SwiftPM app + `RectoCore` + `RectoData`, theme tokens, migrations, SHA-256 / partial-MD5, durable file store | Implemented | `swift test --package-path Packages/RectoCore` (98 tests), `swift test --package-path Packages/RectoData` (11 tests) |
+| 1. Foundation & storage | SwiftPM app + `RectoCore` + `RectoData`, theme tokens, migrations, SHA-256 / partial-MD5, durable file store | Implemented | `swift test --package-path Packages/RectoCore` (100 tests), `swift test --package-path Packages/RectoData` (11 tests) |
 | 2. Ingestion & library UI | Copy-mode multi-file document picker via UIKit, coordinated staging, Open In, metadata/cover extraction, fallback covers, status tabs + cover Reel + cardless Folio panel, bottom scrubber with preview and haptics, grouped Index sheet, search sheet, collections/tags, sort, FTS5 search, inline editor | Implemented | Core/Data tests for hashing, duplicate identity, filters, sort, FTS5, collections/tags; app compiles arm64 iOS 17+ with zero warnings |
 | 3. Core EPUB reader | Readium navigator wrapper, auto-hiding HUD, dual footer, chapter scrubber, jump stack / Back Pill, tap zones, brightness edge, TOC, in-book search | Implemented | App compiles arm64 iOS 17+ (debug + release) with zero warnings; gesture and WebKit behavior requires on-device check |
 | 4. Typography & CSS engine | Global/per-book overrides, 4 themes, fonts, size/leading/margins/alignment/flow, 3 CSS tiers, table CSS, image lightbox, footnote sheet | Implemented | Core tests cover inheritance, clamping, theme/ink tokens, strict CSS generation; first-paint CSS injection via `TransformingContainer`; on-device rendering requires check |
@@ -20,9 +20,38 @@ uses the FlareStore/AltStore route instead:
 
 - Toolchain upgraded to xtool 1.26.0 with slim SDK `epoch=4,darwinTools=1.1.0,oam=1.4.1`.
 - `xtool dev build -c release --ipa` passed with zero warnings and produced a
-  40.35 MB unsigned `Recto.ipa` (version 1.0.48, build 49).
-- Published **v1.0.48 (49)** to `Prathamesh913/Recto` — **3D Dice Toss Motion &
-  Preview Card Polish**:
+  40.71 MB unsigned `Recto.ipa` (version 1.0.49, build 50).
+- Published **v1.0.49 (50)** to `Prathamesh913/Recto` — **Comic Reader, Stats
+  Year Switcher & Daily Quote**:
+  - **Comic/manga reader polish** (`ReaderModels.swift`, `ComicReaderView.swift`,
+    `ReaderView.swift`, implemented with DeepSeek V4.1 Flash 1214 and reviewed
+    prior to release): added `trimMargins` (`ComicReaderSettings` +
+    `"Trim white margins"` toggle, cached trimmed images across Page, landscape
+    spread, and Webtoon modes with safe `≤ 18%` per-edge cap and blank-page
+    guard), plus `ComicThumbnailLoader` (80-item cache lifted to
+    `ReaderContentView` across HUD toggles) and RTL-aware `ComicThumbnailStrip`
+    docked above `ScrubberView` with `Text(verbatim:)` page labels.
+  - **Reading Stats year switcher & monthly readout** (`ReadingStats.swift`,
+    `ReadingStatsTests.swift`, `ReadingStatsSheet.swift`, implemented with
+    DeepSeek V4.1 Flash 1214): added `selectedYear`, `availableYears`, and
+    `targetYear` while keeping today/30-day/streak metrics anchored to `now`,
+    in-memory year switching, `2 pt` daily-goal hairline progress bar,
+    past-year-aware summary card details, and tappable monthly bars with
+    reserved-height `monospacedDigit()` readouts.
+  - **Notes Daily Quote & Index row menu** (`GlobalNotesView.swift`,
+    `LibraryReelSheets.swift`, implemented with DeepSeek V4.1 Flash 1214):
+    added deterministic FNV-1a calendar-day **Daily** quote mode inside the
+    `Newest / Shuffle / Daily` order menu and a non-selecting row context menu
+    (`Open`, `Select`, and `Mark ...`) in Library Index.
+  - **Code hygiene** (`NotesFolioBleedComponents.swift`,
+    `ReadingStatsSheet.swift`, `LibraryDiceRollOverlay.swift`): shared
+    `NotesBleedCoverThumbnail` instead of duplicating
+    `YearInReviewCoverThumbnail`, and removed dead `shadowRect`.
+  - Release SHA-256: `1b28bc8cb8c5a1806d182a17293a682fb63662ecf6e081b02489bca6b88b01cb`;
+    FlareStore feed size (`42,685,519` bytes) and digest verified against the
+    release asset.
+- Previous release: **v1.0.48 (49)** to `Prathamesh913/Recto` — **3D Dice Toss
+  Motion & Preview Card Polish**:
   - **Scrub preview crispness** (`LibraryReelComponents.swift`): disabled
     implicit crossfade transactions inside `ScrubPreviewCard` to eliminate
     double-exposure text/cover ghosting during rapid steps.
