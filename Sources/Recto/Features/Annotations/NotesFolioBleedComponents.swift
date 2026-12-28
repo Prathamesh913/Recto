@@ -30,6 +30,7 @@ struct NotesCardTokens {
 // MARK: - Share finish
 
 enum QuoteCardFinish: String, CaseIterable, Identifiable {
+    case theme
     case cover
     case dark
     case paper
@@ -38,6 +39,7 @@ enum QuoteCardFinish: String, CaseIterable, Identifiable {
 
     var label: String {
         switch self {
+        case .theme: return "Theme"
         case .cover: return "Cover"
         case .dark: return "Dark"
         case .paper: return "Paper"
@@ -395,6 +397,80 @@ struct NotesFolioBleedFeed: View {
     }
 }
 
+// MARK: - Shared cover thumbnail
+
+private struct NotesBleedCoverThumbnail: View {
+    let book: Book?
+    let coverURL: URL?
+    let fallbackTitle: String
+    let width: CGFloat
+    let height: CGFloat
+    var shadowRadius: CGFloat = 6
+    var shadowY: CGFloat = 3
+
+    private var scale: CGFloat { width / 52 }
+    private var initialLetter: String {
+        let trimmed = fallbackTitle.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.first.map { String($0).uppercased() } ?? "R"
+    }
+
+    var body: some View {
+        Group {
+            if let book {
+                CoverView(book: book, coverURL: coverURL, progress: 0)
+                    .frame(width: width, height: height)
+            } else {
+                fallbackCoverJacket
+            }
+        }
+        .shadow(color: .black.opacity(0.30), radius: shadowRadius, x: 0, y: shadowY)
+    }
+
+    private var fallbackCoverJacket: some View {
+        let s = scale
+        let cornerRadius = CGFloat(RectoRadius.cover) * s
+        return ZStack {
+            LinearGradient(
+                colors: [Color(hex: "#35475D"), Color(hex: "#1E2835")],
+                startPoint: .topLeading,
+                endPoint: .bottomTrailing
+            )
+            HStack(spacing: 0) {
+                Rectangle()
+                    .fill(Color.white.opacity(0.22))
+                    .frame(width: 1.5 * s)
+                    .padding(.leading, 4.5 * s)
+                Spacer(minLength: 0)
+            }
+            RoundedRectangle(cornerRadius: 2.5 * s, style: .continuous)
+                .strokeBorder(Color(hex: "#F5EFE3").opacity(0.28), lineWidth: 0.5)
+                .padding(.top, 5.5 * s)
+                .padding(.bottom, 5.5 * s)
+                .padding(.leading, 9 * s)
+                .padding(.trailing, 5.5 * s)
+            VStack(spacing: 5 * s) {
+                Text(initialLetter)
+                    .font(RectoType.serif(22 * s, weight: .semibold))
+                    .tracking(-0.3)
+                    .foregroundStyle(Color(hex: "#F5EFE3"))
+                    .padding(.leading, 3.5 * s)
+                Rectangle()
+                    .fill(Color(hex: "#F5EFE3").opacity(0.55))
+                    .frame(width: 18 * s, height: 1.5 * s)
+                    .clipShape(Capsule(style: .continuous))
+                    .padding(.leading, 3.5 * s)
+            }
+        }
+        .frame(width: width, height: height)
+        .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                .strokeBorder(Color.white.opacity(0.24), lineWidth: 0.5)
+        )
+        .accessibilityHidden(true)
+    }
+}
+
 // MARK: - Single Folio Bleed Card
 
 private struct NotesFolioBleedCard: View {
@@ -431,10 +507,6 @@ private struct NotesFolioBleedCard: View {
         annotation.noteBody?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
     }
     private var hasNote: Bool { !noteText.isEmpty }
-    private var initialLetter: String {
-        let trimmed = item.bookTitle.trimmingCharacters(in: .whitespacesAndNewlines)
-        return trimmed.first.map { String($0).uppercased() } ?? "R"
-    }
 
     var body: some View {
         let palette = tokens
@@ -483,7 +555,13 @@ private struct NotesFolioBleedCard: View {
 
     private func topRow(palette: NotesCardTokens) -> some View {
         HStack(alignment: .center, spacing: 16) {
-            bookThumbnail
+            NotesBleedCoverThumbnail(
+                book: book,
+                coverURL: coverURL,
+                fallbackTitle: item.bookTitle,
+                width: 52,
+                height: 78
+            )
             VStack(alignment: .leading, spacing: 4) {
                 Text(item.bookTitle)
                     .font(.system(size: 19, weight: .semibold))
@@ -502,60 +580,6 @@ private struct NotesFolioBleedCard: View {
         }
         .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .combine)
-    }
-
-    @ViewBuilder
-    private var bookThumbnail: some View {
-        if let book {
-            CoverView(book: book, coverURL: coverURL, progress: 0)
-                .frame(width: 52, height: 78)
-                .shadow(color: .black.opacity(0.30), radius: 6, x: 0, y: 3)
-        } else {
-            fallbackCoverJacket
-        }
-    }
-
-    private var fallbackCoverJacket: some View {
-        ZStack {
-            LinearGradient(
-                colors: [Color(hex: "#35475D"), Color(hex: "#1E2835")],
-                startPoint: .topLeading,
-                endPoint: .bottomTrailing
-            )
-            HStack(spacing: 0) {
-                Rectangle()
-                    .fill(Color.white.opacity(0.22))
-                    .frame(width: 1.5)
-                    .padding(.leading, 4.5)
-                Spacer(minLength: 0)
-            }
-            RoundedRectangle(cornerRadius: 2.5, style: .continuous)
-                .strokeBorder(Color(hex: "#F5EFE3").opacity(0.28), lineWidth: 0.5)
-                .padding(.top, 5.5)
-                .padding(.bottom, 5.5)
-                .padding(.leading, 9)
-                .padding(.trailing, 5.5)
-            VStack(spacing: 5) {
-                Text(initialLetter)
-                    .font(RectoType.serif(22, weight: .semibold))
-                    .tracking(-0.3)
-                    .foregroundStyle(Color(hex: "#F5EFE3"))
-                    .padding(.leading, 3.5)
-                Rectangle()
-                    .fill(Color(hex: "#F5EFE3").opacity(0.55))
-                    .frame(width: 18, height: 1.5)
-                    .clipShape(Capsule(style: .continuous))
-                    .padding(.leading, 3.5)
-            }
-        }
-        .frame(width: 52, height: 78)
-        .clipShape(RoundedRectangle(cornerRadius: RectoRadius.cover, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: RectoRadius.cover, style: .continuous)
-                .strokeBorder(Color.white.opacity(0.24), lineWidth: 0.5)
-        )
-        .shadow(color: .black.opacity(0.30), radius: 6, x: 0, y: 3)
-        .accessibilityHidden(true)
     }
 
     // MARK: Quote section
@@ -876,15 +900,23 @@ private struct NoteSheetCapsuleButtonStyle: ButtonStyle {
 
 // MARK: - 4:5 Quote Card Share Sheet
 
+private struct QuotePosterTokens {
+    let ink: Color
+    let muted: Color
+    let hairline: Color
+    let bookmark: Color
+}
+
 struct NotesQuoteShareSheet: View {
     let item: AnnotationWithBook
     let book: Book?
     let coverURL: URL?
     let grayscale: Bool
 
-    @State private var finish: QuoteCardFinish = .cover
+    @State private var finish: QuoteCardFinish = .theme
     @State private var renderedImage: UIImage?
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         NavigationStack {
@@ -895,24 +927,26 @@ struct NotesQuoteShareSheet: View {
                     .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
                     .shadow(color: Color.black.opacity(0.32), radius: 22, x: 0, y: 12)
 
-                HStack(spacing: 8) {
+                HStack(spacing: 6) {
                     ForEach(QuoteCardFinish.allCases) { option in
                         let selected = finish == option
                         Button {
                             finish = option
-                            renderImage()
                         } label: {
                             Text(option.label)
                                 .font(.caption.weight(.semibold))
                                 .foregroundStyle(selected ? RectoColors.invertedText : RectoColors.textSecondary)
-                                .padding(.horizontal, 16)
+                                .padding(.horizontal, 14)
                                 .frame(height: 34)
                                 .background(
                                     selected ? RectoColors.textPrimary : RectoColors.bgSubtle,
                                     in: Capsule(style: .continuous)
                                 )
+                                .frame(minHeight: 44)
+                                .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
+                        .accessibilityAddTraits(selected ? .isSelected : [])
                     }
                 }
 
@@ -945,84 +979,148 @@ struct NotesQuoteShareSheet: View {
             .onAppear {
                 renderImage()
             }
+            .onChange(of: finish) { _, _ in
+                renderImage()
+            }
+            .onChange(of: colorScheme) { _, _ in
+                renderImage()
+            }
+        }
+    }
+
+    private func posterTokens(for finish: QuoteCardFinish) -> QuotePosterTokens {
+        switch finish {
+        case .theme:
+            let tokens = NotesBleedPalette.cardTokens(
+                theme: RectoThemeRuntime.current,
+                isDark: colorScheme == .dark,
+                grayscale: grayscale
+            )
+            return QuotePosterTokens(
+                ink: tokens.cardInk,
+                muted: tokens.cardMuted,
+                hairline: tokens.cardBorder,
+                bookmark: tokens.ctaBg
+            )
+        case .cover:
+            return darkPosterTokens
+        case .dark:
+            return darkPosterTokens
+        case .paper:
+            return QuotePosterTokens(
+                ink: NotesBleedPalette.surfaceInk(isDark: false),
+                muted: NotesBleedPalette.surfaceMutedInk(isDark: false),
+                hairline: Color.black.opacity(0.12),
+                bookmark: NotesBleedPalette.inkColor(for: item.annotation.colorKey, isDark: false)
+            )
+        }
+    }
+
+    private var darkPosterTokens: QuotePosterTokens {
+        QuotePosterTokens(
+            ink: NotesBleedPalette.surfaceInk(isDark: true),
+            muted: NotesBleedPalette.surfaceMutedInk(isDark: true),
+            hairline: Color.white.opacity(0.16),
+            bookmark: NotesBleedPalette.inkColor(for: item.annotation.colorKey, isDark: true)
+        )
+    }
+
+    @ViewBuilder
+    private func posterBackground(for finish: QuoteCardFinish) -> some View {
+        switch finish {
+        case .theme:
+            NotesBleedPalette.cardTokens(
+                theme: RectoThemeRuntime.current,
+                isDark: colorScheme == .dark,
+                grayscale: grayscale
+            ).gradient
+        case .cover:
+            NotesBleedPalette.gradient(for: book, coverURL: coverURL, isDark: true, grayscale: grayscale)
+        case .dark:
+            NotesBleedPalette.surface(isDark: true)
+        case .paper:
+            NotesBleedPalette.surface(isDark: false)
         }
     }
 
     @ViewBuilder
     private func posterView(finish: QuoteCardFinish) -> some View {
-        let isLightPoster = finish == .paper
-        let fg = NotesBleedPalette.surfaceInk(isDark: !isLightPoster)
-        let muted = NotesBleedPalette.surfaceMutedInk(isDark: !isLightPoster)
-        let accentInk = NotesBleedPalette.inkColor(for: item.annotation.colorKey, isDark: !isLightPoster)
+        let tokens = posterTokens(for: finish)
         let quote = item.annotation.quoteExact.trimmingCharacters(in: .whitespacesAndNewlines)
-        let inkRole = RectoHighlightSpecs.spec(for: item.annotation.colorKey).semanticLabel.uppercased()
+        let authorText = item.bookAuthors.trimmingCharacters(in: .whitespacesAndNewlines)
+        let chapterText = NotesBleedPalette.chapterLabel(for: item.annotation)
+        let progressText = RectoFormatting.percent(item.annotation.totalProgression)
+        let footerMeta = "\(chapterText) · \(progressText)"
+        let subtitleText = authorText.isEmpty ? footerMeta : authorText
+        let baseQuoteSize = NotesBleedPalette.cardQuoteFontSize(for: quote)
+        let quoteSize = min(25, max(14, baseQuoteSize - (quote.count > 190 ? 3 : 2)))
 
         ZStack {
-            switch finish {
-            case .cover:
-                NotesBleedPalette.gradient(for: book, coverURL: coverURL, isDark: true, grayscale: grayscale)
-            case .dark:
-                NotesBleedPalette.surface(isDark: true)
-            case .paper:
-                NotesBleedPalette.surface(isDark: false)
-            }
+            posterBackground(for: finish)
 
             VStack(alignment: .leading, spacing: 0) {
-                HStack {
-                    Text(inkRole)
-                        .font(.system(size: 10.5, weight: .semibold))
-                        .tracking(0.8)
-                        .foregroundStyle(accentInk)
-                    Spacer()
-                    Text("\(NotesBleedPalette.chapterLabel(for: item.annotation)) · \(RectoFormatting.percent(item.annotation.totalProgression))")
-                        .font(.system(size: 10.5, weight: .medium))
-                        .monospacedDigit()
-                        .foregroundStyle(muted)
-                        .lineLimit(1)
+                HStack(alignment: .center, spacing: 14) {
+                    NotesBleedCoverThumbnail(
+                        book: book,
+                        coverURL: coverURL,
+                        fallbackTitle: item.bookTitle,
+                        width: 44,
+                        height: 66,
+                        shadowRadius: 5,
+                        shadowY: 2.5
+                    )
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(item.bookTitle)
+                            .font(.system(size: 16, weight: .semibold))
+                            .tracking(-0.32)
+                            .foregroundStyle(tokens.ink)
+                            .lineLimit(2)
+                            .multilineTextAlignment(.leading)
+                        if !subtitleText.isEmpty {
+                            Text(subtitleText)
+                                .font(.system(size: 12.5, weight: .medium))
+                                .tracking(-0.1)
+                                .monospacedDigit()
+                                .foregroundStyle(tokens.muted)
+                                .lineLimit(1)
+                        }
+                    }
+                    .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
                 }
 
                 Spacer(minLength: 16)
 
-                Text("“")
-                    .font(RectoType.serif(40, weight: .bold))
-                    .foregroundStyle(accentInk.opacity(0.85))
-                    .frame(height: 26, alignment: .bottom)
                 Text(quote)
-                    .font(RectoType.serif(NotesBleedPalette.kineticFontSize(for: quote), weight: .regular))
-                    .lineSpacing(4)
-                    .foregroundStyle(fg)
+                    .font(RectoType.readingSerif(quoteSize, weight: .semibold, relativeTo: .title3))
+                    .lineSpacing(quoteSize >= 22 ? 4 : 3.5)
+                    .tracking(-0.35)
+                    .foregroundStyle(tokens.ink)
                     .multilineTextAlignment(.leading)
+                    .lineLimit(14)
+                    .minimumScaleFactor(0.8)
+                    .frame(maxWidth: .infinity, alignment: .leading)
 
                 Spacer(minLength: 16)
 
                 Rectangle()
-                    .fill(isLightPoster ? Color.black.opacity(0.12) : Color.white.opacity(0.16))
+                    .fill(tokens.hairline)
                     .frame(height: 0.5)
-                    .padding(.bottom, 12)
+                    .padding(.bottom, 11)
 
                 HStack(spacing: 10) {
-                    if let book {
-                        CoverView(book: book, coverURL: coverURL, progress: 0)
-                            .frame(width: 32, height: 48)
-                    }
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(item.bookTitle)
-                            .font(RectoType.serif(12.5, weight: .semibold))
-                            .foregroundStyle(fg)
-                            .lineLimit(1)
-                        Text(item.bookAuthors)
-                            .font(.system(size: 10.5))
-                            .foregroundStyle(muted)
-                            .lineLimit(1)
-                    }
-                    Spacer()
+                    Text(footerMeta)
+                        .font(.system(size: 11, weight: .medium))
+                        .monospacedDigit()
+                        .foregroundStyle(tokens.muted)
+                        .lineLimit(1)
+                    Spacer(minLength: 8)
                     HStack(spacing: 4) {
                         Image(systemName: "bookmark.fill")
-                            .font(.system(size: 9))
-                            .foregroundStyle(isLightPoster ? Color(hex: "#BC432B") : Color(hex: "#E3674C"))
+                            .font(.system(size: 9.5, weight: .semibold))
+                            .foregroundStyle(tokens.bookmark)
                         Text("Recto")
-                            .font(RectoType.serif(11, weight: .semibold))
-                            .foregroundStyle(fg.opacity(0.82))
+                            .font(RectoType.serif(11.5, weight: .semibold))
+                            .foregroundStyle(tokens.ink.opacity(0.86))
                     }
                 }
             }
@@ -1034,6 +1132,7 @@ struct NotesQuoteShareSheet: View {
         let renderer = ImageRenderer(
             content: posterView(finish: finish)
                 .frame(width: 1080 / 3, height: 1350 / 3)
+                .environment(\.colorScheme, colorScheme)
         )
         renderer.scale = 3.0
         renderedImage = renderer.uiImage

@@ -241,6 +241,30 @@ struct GlobalNotesView: View {
                             .contentShape(Rectangle())
                     }
                     .accessibilityLabel("Search notes")
+
+                    Menu {
+                        bleedFilterMenu(viewModel: viewModel)
+                    } label: {
+                        Image(systemName: "line.3.horizontal.decrease")
+                            .font(.system(size: 16, weight: .regular))
+                            .foregroundStyle(RectoColors.textPrimary)
+                            .frame(width: 44, height: 44)
+                            .contentShape(Rectangle())
+                            .overlay(alignment: .topTrailing) {
+                                if hasActiveMenuFilter(viewModel: viewModel) {
+                                    Circle()
+                                        .fill(RectoColors.accent)
+                                        .frame(width: 5, height: 5)
+                                        .padding(.top, 9)
+                                        .padding(.trailing, 10)
+                                }
+                            }
+                    }
+                    .accessibilityLabel(
+                        hasActiveMenuFilter(viewModel: viewModel)
+                            ? "Filter notes, filters active"
+                            : "Filter notes"
+                    )
                 }
 
                 Button {
@@ -407,6 +431,90 @@ struct GlobalNotesView: View {
             .padding(.horizontal, RectoSpacing.md)
         }
         .background(RectoColors.bgPrimary)
+    }
+
+    private func hasActiveMenuFilter(viewModel: GlobalNotesViewModel) -> Bool {
+        viewModel.colorFilter != nil || viewModel.bookFilterID != nil || viewModel.dateFilter != .any
+    }
+
+    @ViewBuilder
+    private func bleedFilterMenu(viewModel: GlobalNotesViewModel) -> some View {
+        let sortedBooks = viewModel.books.sorted {
+            $0.sortTitle.localizedCaseInsensitiveCompare($1.sortTitle) == .orderedAscending
+        }
+
+        Menu("Book") {
+            Button {
+                viewModel.bookFilterID = nil
+            } label: {
+                if viewModel.bookFilterID == nil {
+                    Label("All Books", systemImage: "checkmark")
+                } else {
+                    Text("All Books")
+                }
+            }
+            ForEach(sortedBooks) { book in
+                Button {
+                    viewModel.bookFilterID = book.id
+                } label: {
+                    if viewModel.bookFilterID == book.id {
+                        Label(book.title, systemImage: "checkmark")
+                    } else {
+                        Text(book.title)
+                    }
+                }
+            }
+        }
+
+        Menu("Color") {
+            Button {
+                viewModel.colorFilter = nil
+            } label: {
+                if viewModel.colorFilter == nil {
+                    Label("All Colors", systemImage: "checkmark")
+                } else {
+                    Text("All Colors")
+                }
+            }
+            ForEach(HighlightColorKey.allCases) { key in
+                let spec = RectoHighlightSpecs.spec(for: key)
+                Button {
+                    viewModel.colorFilter = key
+                } label: {
+                    if viewModel.colorFilter == key {
+                        Label(spec.label, systemImage: "checkmark")
+                    } else {
+                        Text(spec.label)
+                    }
+                }
+            }
+        }
+
+        Menu("Date") {
+            ForEach(NotesDateFilter.allCases) { option in
+                Button {
+                    viewModel.dateFilter = option
+                } label: {
+                    if viewModel.dateFilter == option {
+                        Label(option.label, systemImage: "checkmark")
+                    } else {
+                        Text(option.label)
+                    }
+                }
+            }
+        }
+
+        if viewModel.hasActiveFilters {
+            Divider()
+            Button(role: .destructive) {
+                withAnimation(reduceMotion ? nil : .easeOut(duration: 0.16)) {
+                    viewModel.clearFilters()
+                    showSearchBar = false
+                }
+            } label: {
+                Label("Clear Filters", systemImage: "xmark.circle")
+            }
+        }
     }
 
     @ViewBuilder
