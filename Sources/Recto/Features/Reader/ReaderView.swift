@@ -36,7 +36,19 @@ struct ReaderView: View {
                 await model.finishActivity()
             }
         }
-        .preferredColorScheme((model?.resolved.themeId.isDark ?? false) ? .dark : .light)
+        .preferredColorScheme(preferredScheme)
+    }
+
+    private var preferredScheme: ColorScheme {
+        guard let model else { return .light }
+        if model.isComic {
+            switch model.comicSettings.background {
+            case .black: return .dark
+            case .white: return .light
+            case .theme: return model.resolved.themeId.isDark ? .dark : .light
+            }
+        }
+        return model.resolved.themeId.isDark ? .dark : .light
     }
 }
 
@@ -50,6 +62,7 @@ struct ReaderContentView: View {
         case search
         case bookmark
         case typography
+        case comicSettings
         case contents
     }
 
@@ -57,14 +70,41 @@ struct ReaderContentView: View {
     @AccessibilityFocusState private var readingAreaFocused: Bool
     @State private var sheetOpener: HUDControl?
 
-    private var theme: ReadingThemeSpec { model.themeSpec }
-    private var overlayStyle: ReaderOverlayStyle { ReaderOverlayStyle(theme: model.themeSpec) }
+    private var theme: ReadingThemeSpec {
+        guard model.isComic else { return model.themeSpec }
+        switch model.comicSettings.background {
+        case .black: return RectoThemeSpecs.oled
+        case .white: return RectoThemeSpecs.eink
+        case .theme: return model.themeSpec
+        }
+    }
+    private var overlayStyle: ReaderOverlayStyle { ReaderOverlayStyle(theme: theme) }
 
     var body: some View {
         ZStack {
             theme.backgroundColor.ignoresSafeArea()
 
-            if let navigator = model.navigator {
+            if model.isComic, let publication = model.publication, !model.comicPages.isEmpty {
+                ComicReaderContainer(
+                    publication: publication,
+                    pages: model.comicPages,
+                    settings: model.comicSettings,
+                    effectiveRTL: model.comicIsRTL,
+                    currentPage: model.comicPageIndex,
+                    hudVisible: model.hudVisible,
+                    theme: model.themeSpec,
+                    tapZoneMode: appModel.defaults.tapZoneMode,
+                    brightnessEdgeEnabled: appModel.defaults.brightnessEdgeEnabled,
+                    onPageChange: { page in model.updateComicPage(page) },
+                    onToggleHUD: { model.toggleComicHUD() },
+                    onInteraction: { model.notifyComicInteraction() },
+                    onBrightnessFeedback: { value in model.setBrightnessFeedback(value) },
+                    onTurnHandlerReady: { handler in model.comicPageTurnHandler = handler }
+                )
+                .ignoresSafeArea()
+                .accessibilityLabel("Reading area for \(model.book?.title ?? "comic")")
+                .accessibilityFocused($readingAreaFocused)
+            } else if let navigator = model.navigator {
                 ReadiumEPUBContainer(navigator: navigator)
                     .ignoresSafeArea()
                     .accessibilityLabel("Reading area for \(model.book?.title ?? "book")")
@@ -190,9 +230,11 @@ struct ReaderContentView: View {
                 Task { @MainActor in await model.close() }
             }
             Spacer(minLength: 0)
-            hudButton("magnifyingglass", label: "Search in book", control: .search) {
-                sheetOpener = .search
-                model.activeSheet = .search
+            if !model.isComic {
+                hudButton("magnifyingglass", label: "Search in book", control: .search) {
+                    sheetOpener = .search
+                    model.activeSheet = .search
+                }
             }
             hudButton(
                 model.isCurrentLocationBookmarked ? "bookmark.fill" : "bookmark",
@@ -202,13 +244,22 @@ struct ReaderContentView: View {
             ) {
                 Task { @MainActor in await model.toggleBookmark() }
             }
-            hudButton("textformat.size", label: "Typography", control: .typography) {
-                sheetOpener = .typography
-                model.activeSheet = .typography
+            if model.isComic {
+                hudButton("book.pages", label: "Comic settings", control: .comicSettings) {
+                    sheetOpener = .comicSettings
+                    model.activeSheet = .comicSettings
+                }
+            } else {
+                hudButton("textformat.size", label: "Typography", control: .typography) {
+                    sheetOpener = .typography
+                    model.activeSheet = .typography
+                }
             }
-            hudButton("list.bullet", label: "Contents and annotations", control: .contents) {
-                sheetOpener = .contents
-                model.activeSheet = .inBook
+            if !model.isComic || !model.tocEntries.isEmpty || !model.bookmarks.isEmpty {
+                hudButton("list.bullet", label: "Contents and annotations", control: .contents) {
+                    sheetOpener = .contents
+                    model.activeSheet = .inBook
+                }
             }
         }
         .padding(.horizontal, RectoSpacing.xs)
@@ -386,6 +437,8 @@ struct ReaderContentView: View {
             }
         case .typography:
             TypographySheet(bookID: model.book?.id, readerModel: model)
+        case .comicSettings:
+            ComicSettingsSheet(model: model)
         case let .note(annotation):
             NoteEditorSheet(annotation: annotation) { noteBody in
                 Task { @MainActor in

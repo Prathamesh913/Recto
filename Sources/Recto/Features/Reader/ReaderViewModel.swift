@@ -5,6 +5,7 @@ import SafariServices
 import UIKit
 import WebKit
 import ReadiumShared
+import ReadiumStreamer
 import ReadiumNavigator
 import RectoCore
 import RectoData
@@ -19,8 +20,23 @@ final class ReaderViewModel {
     var publication: Publication?
     var navigator: EPUBNavigatorViewController?
 
+    var comicPages: [Link] = []
+    var comicDetectedIsRTL = false
+    var comicSettings = ComicReaderSettings()
+    var comicPageIndex = 0
+
     var isLoading = true
     var loadError: String?
+
+    var isComic: Bool {
+        book.map { BookFormat.detect(fromPath: $0.filePath) == .cbz } ?? false
+    }
+
+    var comicIsRTL: Bool {
+        comicSettings.isRTLOverride ?? comicDetectedIsRTL
+    }
+
+    var bookProgression: Double { totalProgression }
 
     var overrides: BookTypographyOverrides?
     var resolved: ResolvedTypography = .default
@@ -71,6 +87,7 @@ final class ReaderViewModel {
     @ObservationIgnored private var pillHideTask: Task<Void, Never>?
     @ObservationIgnored private var brightnessController: EdgeBrightnessController?
     @ObservationIgnored private var cssProvider: ReaderCSSProvider?
+    @ObservationIgnored var comicPageTurnHandler: (@MainActor (Bool) -> Bool)?
 
     private let decorationGroup: DecorationGroup = "annotations"
 
@@ -122,10 +139,18 @@ final class ReaderViewModel {
                 return
             }
 
-            let provider = ReaderCSSProvider(mode: resolved.cssMode, resolved: resolved)
-            cssProvider = provider
-            let opened = await container.readium.openPublication(at: fileURL) { _, publicationContainer, _ in
-                publicationContainer = ReaderCSSInjector.transformedContainer(publicationContainer, provider: provider)
+            let isComicBook = BookFormat.detect(fromPath: fetched.filePath) == .cbz
+            let opened: Result<Publication, PublicationOpenError>
+            if isComicBook {
+                // CBZ archives are bitmap pages; never run them through the
+                // HTML CSS injector.
+                opened = await container.readium.openPublication(at: fileURL)
+            } else {
+                let provider = ReaderCSSProvider(mode: resolved.cssMode, resolved: resolved)
+                cssProvider = provider
+                opened = await container.readium.openPublication(at: fileURL) { _, publicationContainer, _ in
+                    publicationContainer = ReaderCSSInjector.transformedContainer(publicationContainer, provider: provider)
+                }
             }
             let publication: Publication
             switch opened {
@@ -141,6 +166,19 @@ final class ReaderViewModel {
             }
             self.publication = publication
             readingOrderURLs = publication.readingOrder.map { $0.url().string }
+
+            if isComicBook {
+                await loadComic(fetched: fetched, publication: publication)
+                guard loadError == nil else { return }
+                if let marked = try? await container.bookRepo.markOpened(bookID: fetched.id) {
+                    _ = marked
+                }
+                if book?.status == .unread {
+                    book?.status = .reading
+                }
+                startActivityTracking()
+                return
+            }
 
             await loadOutline(publication)
 
@@ -372,6 +410,150 @@ final class ReaderViewModel {
         }
     }
 
+    // MARK: Comic
+
+    private func loadComic(fetched: Book, publication: Publication) async {
+        comicPages = publication.readingOrder
+        comicDetectedIsRTL = publication.metadata.readingProgression == .rtl
+        comicSettings = ComicReaderSettings.load(bookID: fetched.id)
+        bookPositionCount = max(comicPages.count, 1)
+
+        guard !comicPages.isEmpty else {
+            loadError = "This comic has no readable pages."
+            return
+        }
+
+        tocEntries = comicPages.enumerated().map { index, link in
+            TOCEntry(title: "Page \(index + 1)", link: link, children: [])
+        }
+        chapterMarks = []
+
+        let progress = try? await container.bookRepo.progress(forBookID: fetched.id)
+        var initialLocator: Locator? = progress.flatMap { LocatorCodec.decode($0.locatorJson) }
+        if let target = session.target {
+            switch target {
+            case let .annotation(annotationID):
+                if let annotation = annotations.first(where: { $0.id == annotationID }),
+                   let locator = LocatorCodec.decode(annotation.locatorJson) {
+                    initialLocator = locator
+                } else if let fetchedAnnotation = try? await container.annotationRepo.annotation(id: annotationID),
+                          let locator = LocatorCodec.decode(fetchedAnnotation.locatorJson) {
+                    initialLocator = locator
+                }
+            case let .progression(progression):
+                initialLocator = comicLocator(forPage: pageIndex(forProgression: progression))
+            }
+        }
+
+        let restored = initialLocator.flatMap { comicPageIndex(from: $0) } ?? 0
+        let clamped = min(max(restored, 0), comicPages.count - 1)
+        comicPageIndex = clamped
+        if let locator = comicLocator(forPage: clamped) {
+            applyComicPosition(locator: locator, pageIndex: clamped, scheduleSave: false)
+        }
+        bookPosition = clamped + 1
+        bookPositionCount = max(comicPages.count, 1)
+    }
+
+    private func pageIndex(forProgression progression: Double) -> Int {
+        let count = max(comicPages.count, 1)
+        let clamped = min(max(progression, 0), 1)
+        let raw = Int((clamped * Double(count) + 0.000_001).rounded(.down))
+        return min(max(raw, 0), count - 1)
+    }
+
+    private func comicPageIndex(from locator: Locator) -> Int? {
+        let count = comicPages.count
+        guard count > 0 else { return 0 }
+        let href = locator.href.string
+        if let index = comicPages.firstIndex(where: { $0.url().string == href || $0.href == href }) {
+            return index
+        }
+        let baseHref = href.split(separator: "?", maxSplits: 1).first.map(String.init) ?? href
+        if let index = comicPages.firstIndex(where: { link in
+            let linkHref = link.url().string
+            return linkHref == baseHref
+                || linkHref.removingPercentEncoding == baseHref.removingPercentEncoding
+        }) {
+            return index
+        }
+        if let position = locator.locations.position, position >= 1 {
+            return min(max(position - 1, 0), count - 1)
+        }
+        if let total = locator.locations.totalProgression {
+            return pageIndex(forProgression: total)
+        }
+        if let progression = locator.locations.progression {
+            return pageIndex(forProgression: progression)
+        }
+        return nil
+    }
+
+    private func comicLocator(forPage index: Int) -> Locator? {
+        guard comicPages.indices.contains(index) else { return nil }
+        let link = comicPages[index]
+        let count = max(comicPages.count, 1)
+        let mediaType = link.mediaType ?? MediaType("image/*")!
+        return Locator(
+            href: link.url(),
+            mediaType: mediaType,
+            title: "Page \(index + 1) of \(count)",
+            locations: Locator.Locations(
+                totalProgression: Double(index) / Double(count),
+                position: index + 1
+            )
+        )
+    }
+
+    private func applyComicPosition(locator: Locator, pageIndex: Int, scheduleSave: Bool) {
+        let count = max(comicPages.count, 1)
+        currentLocation = locator
+        lastKnownLocation = locator
+        let progression = min(max(locator.locations.totalProgression ?? 0, 0), 1)
+        totalProgression = progression
+        chapterProgression = progression
+        chapterTitle = "Page \(pageIndex + 1) of \(count)"
+        chapterPage = pageIndex + 1
+        chapterPageCount = count
+        bookPosition = pageIndex + 1
+        bookPositionCount = count
+        activityTracker.activity(progression: progression, at: Date())
+        if scheduleSave {
+            scheduleProgressSave()
+        }
+    }
+
+    private func setComicPage(_ index: Int, scheduleSave: Bool) {
+        guard isComic, !comicPages.isEmpty else { return }
+        let clamped = min(max(index, 0), comicPages.count - 1)
+        let changed = clamped != comicPageIndex
+        comicPageIndex = clamped
+        guard let locator = comicLocator(forPage: clamped) else { return }
+        applyComicPosition(locator: locator, pageIndex: clamped, scheduleSave: scheduleSave && changed)
+    }
+
+    func updateComicPage(_ index: Int) {
+        setComicPage(index, scheduleSave: true)
+    }
+
+    func setComicSettings(_ settings: ComicReaderSettings) {
+        comicSettings = settings
+        ComicReaderSettings.save(settings, bookID: session.bookID)
+    }
+
+    func toggleComicHUD() {
+        recordReadingTouch()
+        hudVisible.toggle()
+    }
+
+    func notifyComicInteraction() {
+        recordReadingTouch()
+    }
+
+    func setBrightnessFeedback(_ value: CGFloat?) {
+        brightnessFeedback = value
+    }
+
     // MARK: Position
 
     private func chapterTitle(for locator: Locator) -> String {
@@ -473,7 +655,7 @@ final class ReaderViewModel {
     // MARK: Reading activity
 
     private func startActivityTracking() {
-        guard isForeground, let book, loadError == nil, navigator != nil, !activityTracker.isActive else { return }
+        guard isForeground, let book, loadError == nil, navigator != nil || !comicPages.isEmpty, !activityTracker.isActive else { return }
         activityTracker.start(bookID: book.id, progression: totalProgression, at: Date())
     }
 
@@ -503,7 +685,7 @@ final class ReaderViewModel {
 
     /// Resumes tracking when the reader returns to the foreground.
     private func resumeActivity() {
-        guard isForeground, let book, loadError == nil, navigator != nil, !activityTracker.isActive else { return }
+        guard isForeground, let book, loadError == nil, navigator != nil || !comicPages.isEmpty, !activityTracker.isActive else { return }
         activityTracker.resume(bookID: book.id, progression: totalProgression, at: Date())
     }
 
@@ -527,6 +709,7 @@ final class ReaderViewModel {
 
     func close() async {
         progressSaveTask?.cancel()
+        comicPageTurnHandler = nil
         await finishActivity()
         await saveCurrentProgress()
         pillHideTask?.cancel()
@@ -665,11 +848,23 @@ final class ReaderViewModel {
         }
     }
 
-    private func goForward() {
+    func goForward() {
+        if isComic {
+            if comicPageTurnHandler?(true) == true { return }
+            guard !comicPages.isEmpty else { return }
+            setComicPage(comicPageIndex + 1, scheduleSave: true)
+            return
+        }
         requestPageTurn(forward: true)
     }
 
-    private func goBackward() {
+    func goBackward() {
+        if isComic {
+            if comicPageTurnHandler?(false) == true { return }
+            guard !comicPages.isEmpty else { return }
+            setComicPage(comicPageIndex - 1, scheduleSave: true)
+            return
+        }
         requestPageTurn(forward: false)
     }
 
@@ -800,6 +995,17 @@ final class ReaderViewModel {
     // MARK: Jump stack
 
     func jump(to target: Locator) async {
+        if isComic {
+            guard let index = comicPageIndex(from: target), let locator = comicLocator(forPage: index) else { return }
+            let previous = currentLocation
+            if let previous, previous != locator {
+                pushJump(from: previous)
+            }
+            setComicPage(index, scheduleSave: true)
+            hudVisible = false
+            RectoHaptics.selection(enabled: appModel.defaults.hapticsEnabled)
+            return
+        }
         guard let navigator else { return }
         let previous = navigator.currentLocation ?? currentLocation
         if let previous, previous != target {
@@ -834,8 +1040,15 @@ final class ReaderViewModel {
         await jump(to: locator)
     }
 
-    func seek(toFraction fraction: Double) async {
-        let clamped = min(max(fraction, 0), 1)
+    func jumpToProgress(_ progress: Double) async {
+        let clamped = min(max(progress, 0), 1)
+        if isComic {
+            let index = pageIndex(forProgression: clamped)
+            if let locator = comicLocator(forPage: index) {
+                await jump(to: locator)
+            }
+            return
+        }
         if let locator = await publication?.locate(progression: clamped) {
             await jump(to: locator)
             return
@@ -843,6 +1056,18 @@ final class ReaderViewModel {
         if let nearest = nearestPosition(to: clamped) {
             await jump(to: nearest)
         }
+    }
+
+    func scrub(to progress: Double) async {
+        await jumpToProgress(progress)
+    }
+
+    func scrub(toFraction fraction: Double) async {
+        await jumpToProgress(fraction)
+    }
+
+    func seek(toFraction fraction: Double) async {
+        await jumpToProgress(fraction)
     }
 
     private func pushJump(from previous: Locator) {
@@ -873,8 +1098,19 @@ final class ReaderViewModel {
     }
 
     func popJump() {
-        guard let target = jumpStack.popLast(), let navigator else { return }
+        guard let target = jumpStack.popLast() else { return }
         backPill = nil
+        if isComic {
+            if let index = comicPageIndex(from: target.locator) {
+                setComicPage(index, scheduleSave: true)
+            }
+            if let next = jumpStack.last {
+                showPill(next)
+            }
+            RectoHaptics.selection(enabled: appModel.defaults.hapticsEnabled)
+            return
+        }
+        guard let navigator else { return }
         programmaticJumpInFlight = true
         Task { @MainActor [weak self] in
             _ = await navigator.go(to: target.locator, options: .none)
