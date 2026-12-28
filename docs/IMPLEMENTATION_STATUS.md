@@ -20,9 +20,34 @@ uses the FlareStore/AltStore route instead:
 
 - Toolchain upgraded to xtool 1.26.0 with slim SDK `epoch=4,darwinTools=1.1.0,oam=1.4.1`.
 - `xtool dev build -c release --ipa` passed with zero warnings and produced a
-  38.96 MB unsigned `Recto.ipa` (version 1.0.43, build 44).
-- Published **v1.0.43 (44)** to `Prathamesh913/Recto` — **Notes Large Open
-  Header & Top Gap**:
+  39.49 MB unsigned `Recto.ipa` (version 1.0.44, build 45).
+- Published **v1.0.44 (45)** to `Prathamesh913/Recto` — **Notes Consistency &
+  Native Comic/Webtoon Reader**:
+  - **Notes share card & bleed filter menu** (`NotesFolioBleedComponents.swift`,
+    `GlobalNotesView.swift`, implemented with DeepSeek V4.1 Flash 1214 and
+    reviewed prior to release): upgraded `NotesQuoteShareSheet` to match the
+    **Large Open Archival Wash** card with a new default **Theme** finish
+    (alongside `Cover`, `Dark`, and `Paper`), shared `NotesBleedCoverThumbnail`
+    (`52×78 pt` feed / `44×66 pt` share), `ImageRenderer` `colorScheme` fix,
+    and a compact `Filter` menu (Book, Color, Date, Clear) with an active dot
+    inside the top-right glass capsule in `.bleed` mode while leaving the space
+    above the cards spotless.
+  - **Native CBZ comic, manga & manhwa reader** (`ComicReaderView.swift`,
+    `ReaderModels.swift`, `ReaderViewModel.swift`, `ReaderView.swift`,
+    implemented with DeepSeek V4.1 Flash 1214 and reviewed/compiled prior to
+    release): dedicated UIKit/SwiftUI CBZ reader (zero WebKit overhead) with
+    **Page** (horizontal paging, LTR/RTL from `ComicInfo.xml` or override,
+    landscape double-page spreads) and **Webtoon** (zero-gap vertical
+    continuous scroll) modes, native pinch (`1×–4×` / `1×–3.5×`) and double-tap
+    (`1× ↔ 2.2×`) zoom, memory-safe `ImageIO` thumbnail decoding with bounded
+    `NSCache` and `±2` prefetch, per-book `ComicReaderSettings` in
+    `UserDefaults`, `ComicSettingsSheet`, and full progress/bookmark/volume-
+    button/brightness-edge compatibility. EPUB reading path left untouched.
+  - Release SHA-256: `86b94a35d12bd26f87d5f0535ef1961860634d77c446562edd80325557f21883`;
+    FlareStore feed size (`41,407,863` bytes) and digest verified against the
+    release asset.
+- Previous release: **v1.0.43 (44)** to `Prathamesh913/Recto` — **Notes Large
+  Open Header & Top Gap**:
   - **Borderless Large Open book header** (`NotesFolioBleedComponents.swift`,
     implemented with DeepSeek V4.1 Flash 1214 and reviewed prior to release):
     replaced the boxed `bookBadge` and trailing `4 / 53` counter with a
