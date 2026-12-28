@@ -73,6 +73,9 @@ final class AppModel {
     var dataRevision: Int = 0
     var isDiceRolling: Bool = false
     var diceRollRequestID: Int = 0
+    var lastBackupAtMs: Int64?
+
+    private static let lastBackupKey = "recto.backup.lastExportedAtMs.v1"
 
     private var didStartup = false
     private var handledIncomingURL = false
@@ -83,6 +86,12 @@ final class AppModel {
         self.container = container ?? AppContainer.live()
         self.defaultsStore = defaultsStore
         defaults = defaultsStore.current
+        let storedBackupMs = (UserDefaults.standard.object(forKey: Self.lastBackupKey) as? NSNumber)?.int64Value
+        if let storedBackupMs, storedBackupMs > 0 {
+            lastBackupAtMs = storedBackupMs
+        } else {
+            lastBackupAtMs = nil
+        }
     }
 
     // MARK: Startup
@@ -611,9 +620,22 @@ final class AppModel {
 
     // MARK: Backup
 
+    var lastBackupDate: Date? {
+        guard let lastBackupAtMs else { return nil }
+        return Date(timeIntervalSince1970: TimeInterval(lastBackupAtMs) / 1000)
+    }
+
+    func markBackupExported(at date: Date = Date()) {
+        let timestamp = Int64(date.timeIntervalSince1970 * 1000)
+        lastBackupAtMs = timestamp
+        UserDefaults.standard.set(timestamp, forKey: Self.lastBackupKey)
+    }
+
     func createBackup(includeEPUBFiles: Bool) async -> URL? {
         do {
-            return try await BackupArchiveService(container: container).createBackupArchive(includeEPUBFiles: includeEPUBFiles)
+            let url = try await BackupArchiveService(container: container).createBackupArchive(includeEPUBFiles: includeEPUBFiles)
+            markBackupExported()
+            return url
         } catch {
             alert = RectoAlert(title: "Backup failed", message: error.localizedDescription)
             return nil

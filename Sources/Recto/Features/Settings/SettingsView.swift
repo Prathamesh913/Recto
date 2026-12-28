@@ -548,6 +548,8 @@ struct SettingsView: View {
 
     private var backupSection: some View {
         settingsSection("Backup") {
+            backupStatusRow
+
             toggleRow(
                 icon: "doc.zipper",
                 title: "Include book files",
@@ -580,6 +582,68 @@ struct SettingsView: View {
             .buttonStyle(.plain)
             .disabled(isExportingBackup || isRestoringBackup)
             .opacity(isExportingBackup || isRestoringBackup ? 0.55 : 1)
+        }
+    }
+
+    private var backupStatusRow: some View {
+        let status = backupStatus
+        return HStack(alignment: .top, spacing: 12) {
+            Circle()
+                .fill(status.dot)
+                .frame(width: 8, height: 8)
+                .frame(width: 24, alignment: .leading)
+                .padding(.top, 6)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(status.title)
+                    .font(RectoType.tabular(.body, weight: .regular))
+                    .foregroundStyle(RectoColors.textPrimary)
+                    .multilineTextAlignment(.leading)
+                if let subtitle = status.subtitle {
+                    Text(subtitle)
+                        .font(RectoType.tabular(.footnote, weight: .regular))
+                        .foregroundStyle(RectoColors.textSecondary)
+                        .multilineTextAlignment(.leading)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .padding(.vertical, 12)
+        .frame(minHeight: 52)
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(status.subtitle.map { "\(status.title). \($0)" } ?? status.title)
+    }
+
+    private var backupStatus: (dot: Color, title: String, subtitle: String?) {
+        let calendar = Calendar.current
+        guard let lastBackup = appModel.lastBackupDate else {
+            if bookCount > 0 || annotationCount > 0 {
+                return (
+                    RectoColors.statusUnread,
+                    "Not backed up yet",
+                    "Export a backup to protect your library across app reinstalls."
+                )
+            }
+            return (RectoColors.textSecondary, "No backup yet", nil)
+        }
+        let startOfLast = calendar.startOfDay(for: lastBackup)
+        let startOfNow = calendar.startOfDay(for: Date())
+        let days = max(0, calendar.dateComponents([.day], from: startOfLast, to: startOfNow).day ?? 0)
+        if days == 0 {
+            return (RectoColors.statusFinished, "Last backed up today", nil)
+        } else if days < 14 {
+            return (
+                RectoColors.statusFinished,
+                "Last backed up \(days) \(days == 1 ? "day" : "days") ago",
+                nil
+            )
+        } else {
+            return (
+                RectoColors.statusUnread,
+                "Last backed up \(days) days ago",
+                "Consider exporting a fresh backup."
+            )
         }
     }
 
