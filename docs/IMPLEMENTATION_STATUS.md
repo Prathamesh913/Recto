@@ -20,9 +20,22 @@ uses the FlareStore/AltStore route instead:
 
 - Toolchain upgraded to xtool 1.26.0 with slim SDK `epoch=4,darwinTools=1.1.0,oam=1.4.1`.
 - `xtool dev build -c release --ipa` passed with zero warnings and produced a
-  39.49 MB unsigned `Recto.ipa` (version 1.0.44, build 45).
-- Published **v1.0.44 (45)** to `Prathamesh913/Recto` — **Notes Consistency &
-  Native Comic/Webtoon Reader**:
+  39.49 MB unsigned `Recto.ipa` (version 1.0.45, build 46).
+- Published **v1.0.45 (46)** to `Prathamesh913/Recto` — **Comic Landscape
+  Spread & Footer Fix**:
+  - **Flush spine-joined landscape spreads** (`ComicReaderView.swift`): fixed
+    `ComicSpreadView.layoutSubviews()` so both pages compute their actual
+    aspect-fitted size and join flush at the horizontal center (`0 pt` gap,
+    centered as one open spread in both LTR and RTL, scaling proportionally on
+    ultra-wide pairs), calling `setNeedsLayout()` as async images arrive.
+  - **Cleaner comic footer** (`ReaderViewModel.swift`): displays percent (e.g.
+    `11%`) or `4 / 28 · 11%` on tap instead of `Ch. p. 4 / 28 · 11%` alongside
+    `Page 4 of 28`; EPUB footers untouched.
+  - Release SHA-256: `797d98e6472a7d2da4aadaef02ba0cf25a8b93a43289924eae4f1a862d330f40`;
+    FlareStore feed size (`41,408,071` bytes) and digest verified against the
+    release asset.
+- Previous release: **v1.0.44 (45)** to `Prathamesh913/Recto` — **Notes
+  Consistency & Native Comic/Webtoon Reader**:
   - **Notes share card & bleed filter menu** (`NotesFolioBleedComponents.swift`,
     `GlobalNotesView.swift`, implemented with DeepSeek V4.1 Flash 1214 and
     reviewed prior to release): upgraded `NotesQuoteShareSheet` to match the
