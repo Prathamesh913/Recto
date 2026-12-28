@@ -20,9 +20,31 @@ uses the FlareStore/AltStore route instead:
 
 - Toolchain upgraded to xtool 1.26.0 with slim SDK `epoch=4,darwinTools=1.1.0,oam=1.4.1`.
 - `xtool dev build -c release --ipa` passed with zero warnings and produced a
-  39.49 MB unsigned `Recto.ipa` (version 1.0.45, build 46).
-- Published **v1.0.45 (46)** to `Prathamesh913/Recto` — **Comic Landscape
-  Spread & Footer Fix**:
+  40.16 MB unsigned `Recto.ipa` (version 1.0.46, build 47).
+- Published **v1.0.46 (47)** to `Prathamesh913/Recto` — **Year in Review Share
+  Card, Series Grouping & Backup Health**:
+  - **2026 Year in Review share card** (`ReadingStatsSheet.swift`, implemented
+    with DeepSeek V4.1 Flash 1214 and reviewed prior to release): added
+    `"Share 2026 Review"` capsule CTA and `YearInReviewShareSheet` (4:5 poster
+    via `ImageRenderer` at `3×`, `Theme` / `Dark` / `Paper` finishes, hero
+    stat with time-read fallback, 3-column metrics strip, up to 4 covers,
+    12-month bar chart, and `ShareLink`).
+  - **Series grouping & "Next in Series"** (`LibraryReelSheets.swift`,
+    implemented with DeepSeek V4.1 Flash 1214): added `Shelves` / `Series`
+    segmented picker (shown when books have `seriesName`, persisted with
+    `@AppStorage`), collapsible series headers with `"X of Y finished"` count
+    and `2 pt` progress bar, `"Next: #N"` quick-jump accent pill, and a
+    `"Standalone"` section below.
+  - **Backup health status & gentle nudge** (`AppModel.swift`,
+    `SettingsView.swift`, implemented with DeepSeek V4.1 Flash 1214): tracks
+    `recto.backup.lastExportedAtMs.v1` on successful `createBackup` and shows a
+    calm status row above `"Include book files"` (`Not backed up yet`,
+    `Last backed up today`, `X days ago`, or `≥ 14 days` nudge).
+  - Release SHA-256: `065a6dc510a280988a0cd6eec957cca0151dccc0b7599ab192f13d7685f444b5`;
+    FlareStore feed size (`42,109,007` bytes) and digest verified against the
+    release asset.
+- Previous release: **v1.0.45 (46)** to `Prathamesh913/Recto` — **Comic
+  Landscape Spread & Footer Fix**:
   - **Flush spine-joined landscape spreads** (`ComicReaderView.swift`): fixed
     `ComicSpreadView.layoutSubviews()` so both pages compute their actual
     aspect-fitted size and join flush at the horizontal center (`0 pt` gap,
