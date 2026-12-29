@@ -23,6 +23,16 @@
       },
       "versions": [
         {
+          "version": "1.0.51",
+          "buildVersion": "52",
+          "date": "2026-12-29",
+          "localizedDescription": "Die Drives Reel pacing: slowed the default Die Drives Reel animation from 1.15s to 1.75s with a slightly calmer 260ms settle pause before Your Next Read so each bounce and cover glide breathes cleanly. Throw & Reveal, Reel Spin, and the Settings picker remain unchanged.",
+          "downloadURL": "https://github.com/Prathamesh913/Recto/releases/download/v1.0.51-b52/Recto.ipa",
+          "size": 42725111,
+          "sha256": "7e4bd4c96b59011769bb88337c8b927ccd44562f4876a03c22ddc1e913dc8a28",
+          "minOSVersion": "17.0"
+        },
+        {
           "version": "1.0.50",
           "buildVersion": "51",
           "date": "2026-12-29",
