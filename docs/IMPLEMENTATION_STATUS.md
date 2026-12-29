@@ -5,7 +5,7 @@ Darwin iPhoneOS 27.1 SDK.
 
 | PRD slice | Scope | Status | Verification |
 | --- | --- | --- | --- |
-| 1. Foundation & storage | SwiftPM app + `RectoCore` + `RectoData`, theme tokens, migrations, SHA-256 / partial-MD5, durable file store | Implemented | `swift test --package-path Packages/RectoCore` (101 tests), `swift test --package-path Packages/RectoData` (11 tests) |
+| 1. Foundation & storage | SwiftPM app + `RectoCore` + `RectoData`, theme tokens, migrations, SHA-256 / partial-MD5, durable file store | Implemented | `swift test --package-path Packages/RectoCore` (104 tests), `swift test --package-path Packages/RectoData` (11 tests) |
 | 2. Ingestion & library UI | Copy-mode multi-file document picker via UIKit, coordinated staging, Open In, metadata/cover extraction, fallback covers, status tabs + cover Reel + cardless Folio panel, bottom scrubber with preview and haptics, grouped Index sheet, search sheet, collections/tags, sort, FTS5 search, inline editor | Implemented | Core/Data tests for hashing, duplicate identity, filters, sort, FTS5, collections/tags; app compiles arm64 iOS 17+ with zero warnings |
 | 3. Core EPUB reader | Readium navigator wrapper, auto-hiding HUD, dual footer, chapter scrubber, jump stack / Back Pill, tap zones, brightness edge, TOC, in-book search | Implemented | App compiles arm64 iOS 17+ (debug + release) with zero warnings; gesture and WebKit behavior requires on-device check |
 | 4. Typography & CSS engine | Global/per-book overrides, 4 themes, fonts, size/leading/margins/alignment/flow, 3 CSS tiers, table CSS, image lightbox, footnote sheet | Implemented | Core tests cover inheritance, clamping, theme/ink tokens, strict CSS generation; first-paint CSS injection via `TransformingContainer`; on-device rendering requires check |
@@ -20,9 +20,33 @@ uses the FlareStore/AltStore route instead:
 
 - Toolchain upgraded to xtool 1.26.0 with slim SDK `epoch=4,darwinTools=1.1.0,oam=1.4.1`.
 - `xtool dev build -c release --ipa` passed with zero warnings and produced a
-  40.75 MB unsigned `Recto.ipa` (version 1.0.51, build 52).
-- Published **v1.0.51 (52)** to `Prathamesh913/Recto` — **Die Drives Reel
-  Pacing**:
+  41.42 MB unsigned `Recto.ipa` (version 1.0.52, build 53).
+- Published **v1.0.52 (53)** to `Prathamesh913/Recto` — **Comic Spread Offset,
+  Backup Preview, Stats & Notes Polish**:
+  - **Comic reader (`REC-10`, `REC-11`)** (`ReaderModels.swift`,
+    `ComicReaderView.swift`, `ReaderView.swift`, implemented with DeepSeek
+    V4.1 Flash 1214): added per-book `offsetSpreadsByOne` toggle for
+    landscape double-page spreads and direct `"Go to Page"` jump alert from
+    the comic `bottomBar` readout.
+  - **Backup restore dry-run preview (`REC-15`)** (`BackupArchiveService.swift`,
+    `AppModel.swift`, `SettingsView.swift`, implemented with DeepSeek V4.1
+    Flash 1214 and reviewed): read-only `previewRestore(from:)` filtering
+    `isStandardBookFile(_:)` plus `BackupRestorePreviewSheet` before merging
+    `.recto-backup.zip`.
+  - **Stats & Notes polish (`REC-16`, `REC-17`)** (`ReadingStatsSheet.swift`,
+    `GlobalNotesView.swift`, `NotesFolioBleedComponents.swift`): inline Daily
+    Goal menu + tappable `By Year` rows in Stats, List-mode multi-select
+    (`All/None`, `Copy`, confirmed `Delete`) in Notes, and `"Show note"`
+    toggle on `NotesQuoteShareSheet`.
+  - **Export & format guidance (`REC-19`, `REC-13`)** (`Export.swift`,
+    `ExportTests.swift`, `ImportService.swift`): added `ReadwiseExporter.csv`
+    (RFC 4180, exact Readwise columns, no truncation) and clearer CBR/CB7
+    conversion guidance.
+  - Release SHA-256: `ad22ea160a11fadac62c7f69848327335eeee49a75ee6ef41c0aafb1eaf99e8c`;
+    FlareStore feed size (`43,429,511` bytes) and digest verified against the
+    release asset.
+- Previous release: **v1.0.51 (52)** to `Prathamesh913/Recto` — **Die Drives
+  Reel Pacing**:
   - Slowed the default **Die Drives Reel** animation (`LibraryView.swift`) from
     `1.15 s` to `1.75 s` with a `260 ms` post-exit settle pause before **Your
     Next Read** so every bounce and `0.20 s` Reel glide completes cleanly.

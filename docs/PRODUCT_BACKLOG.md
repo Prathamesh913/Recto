@@ -6,7 +6,7 @@
 > Behavioral UI notes live in [`OPEN_UI.md`](OPEN_UI.md).
 
 **Last updated:** 2026-12-29  
-**Current shipped baseline:** **v1.0.51 (52)** (`bf522f0`) — `RectoCore` 101 tests, `RectoData` 11 tests, unsigned IPA via FlareStore (`xtool` on Linux).
+**Current shipped baseline:** **v1.0.52 (53)** (`741946e`) — `RectoCore` 104 tests, `RectoData` 11 tests, unsigned IPA via FlareStore (`xtool` on Linux).
 
 ---
 
@@ -49,16 +49,16 @@ Strong user-value improvements that fit Recto's existing architecture cleanly.
 
 | ID | Item | Area | Priority | Effort | Status | Notes / Acceptance Criteria |
 | --- | --- | --- | --- | --- | --- | --- |
-| REC-10 | **Spread cover-offset toggle** for landscape comics | Comic Reader | P1 | S | In Review | Built & verified cleanly (`offsetSpreadsByOne` toggle in `ComicSettingsSheet`, aligns double covers / frontispieces). |
-| REC-11 | **Comic page jump & progress polish** | Comic Reader | P2 | S | In Review | Built & verified cleanly (tap comic `bottomBar` readout → `"Go to Page"` alert). Chapter/section marks remain future work. |
+| REC-10 | **Spread cover-offset toggle** for landscape comics | Comic Reader | P1 | S | Device Test | Released in v1.0.52 (`offsetSpreadsByOne` toggle in `ComicSettingsSheet`, aligns double covers / frontispieces). |
+| REC-11 | **Comic page jump & progress polish** | Comic Reader | P2 | S | Device Test | Released in v1.0.52 (tap comic `bottomBar` readout → `"Go to Page"` alert). Chapter/section marks remain future work. |
 | REC-12 | **PDF import & reading evaluation** | Formats | P1 | L | Ready | **Evaluation complete:** `ReadiumServices.swift:21` already wires `pdfFactory: DefaultPDFDocumentFactory()`. Recommended path: native `PDFKit` reader matching our zero-WebKit comic architecture (or Readium PDF Navigator if Readium annotations are required). Needs go-ahead before coding. |
-| REC-13 | **CBR / CB7 conversion UX** (or archive support) | Formats | P2 | XS | In Review | Built & verified cleanly (actionable extract/re-zip-as-CBZ rejection copy). True unrar/7z decoding remains parked pending binary-size/license review. |
+| REC-13 | **CBR / CB7 conversion UX** (or archive support) | Formats | P2 | XS | Device Test | Released in v1.0.52 (actionable extract/re-zip-as-CBZ rejection copy). True unrar/7z decoding remains parked pending binary-size/license review. |
 | REC-14 | **Saved smart shelves / filter presets** | Library | P2 | M | Ready | Next sprint: persist reusable filter presets in `UserDefaults` without DB migrations. |
-| REC-15 | **Backup restore preview & integrity check** | Portability | P1 | M | In Review | Built & verified cleanly (`previewRestore(from:)` filters `isStandardBookFile`, zero writes during dry-run + `BackupRestorePreviewSheet`). |
-| REC-16 | **Reading Stats: daily-goal editing & tappable year rows** | Stats | P2 | S | In Review | Built & verified cleanly (inline Daily Goal `Menu` inside Stats + tappable `byYearCard` rows jumping directly to that year). |
-| REC-17 | **Notes: bulk actions & quote-card enhancements** | Notes | P2 | S | In Review | Built & verified cleanly (List-mode multi-select `All/None`, `Copy`, `Delete` + Share Card `"Show note"` toggle). |
+| REC-15 | **Backup restore preview & integrity check** | Portability | P1 | M | Device Test | Released in v1.0.52 (`previewRestore(from:)` filters `isStandardBookFile`, zero writes during dry-run + `BackupRestorePreviewSheet`). |
+| REC-16 | **Reading Stats: daily-goal editing & tappable year rows** | Stats | P2 | S | Device Test | Released in v1.0.52 (inline Daily Goal `Menu` inside Stats + tappable `byYearCard` rows jumping directly to that year). |
+| REC-17 | **Notes: bulk actions & quote-card enhancements** | Notes | P2 | S | Device Test | Released in v1.0.52 (List-mode multi-select `All/None`, `Copy`, `Delete` + Share Card `"Show note"` toggle). |
 | REC-18 | **EPUB reader ergonomics pass** | EPUB Reader | P2 | M | Ready | Next sprint: estimated chapter time-remaining from measured reading speed, plus Dictionary/Look Up check. |
-| REC-19 | **Export compatibility check (StoryGraph / Readwise)** | Portability | P2 | S | In Review | `ReadwiseExporter.csv` built & unit-tested (RFC 4180, exact Readwise columns, no truncation). UI export-sheet option + StoryGraph header audit queued as follow-up. |
+| REC-19 | **Export compatibility check (StoryGraph / Readwise)** | Portability | P2 | S | Device Test | `ReadwiseExporter.csv` released in v1.0.52 (RFC 4180, exact Readwise columns, no truncation). UI export-sheet option + StoryGraph header audit queued as follow-up. |
 
 ---
 
@@ -103,6 +103,7 @@ Evaluated deliberately and parked so we don't re-litigate them without a trigger
 
 ## 6. Recent Shipped Milestones (Reference)
 
+- **v1.0.52 (53)** — Comic spread offset toggle + `"Go to Page"` jump; Backup Restore dry-run preview sheet; Stats inline Daily Goal menu + tappable `By Year` rows; Notes List multi-select (`All/None`, `Copy`, `Delete`) + Share Card `"Show note"` toggle; clearer CBR/CB7 copy; `ReadwiseExporter.csv` in `RectoCore`.
 - **v1.0.51 (52)** — Slowed **Die Drives Reel** pacing to `1.75 s` (`260 ms` settle); kept **Throw & Reveal** & **Reel Spin**.
 - **v1.0.50 (51)** — Added **Settings → Reading → Dice Roll Animation** flag with 3 single-clock styles and suppressed competing `ScrubPreviewCard`.
 - **v1.0.49 (50)** — Comic white-margin trim + RTL thumbnail strip; Reading Stats year switcher, daily-goal hairline, tappable monthly readouts; Notes **Daily** quote mode; Index row context menu; shared cover thumbnail & dice cleanup.
