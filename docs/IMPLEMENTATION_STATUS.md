@@ -5,7 +5,7 @@ Darwin iPhoneOS 27.1 SDK.
 
 | PRD slice | Scope | Status | Verification |
 | --- | --- | --- | --- |
-| 1. Foundation & storage | SwiftPM app + `RectoCore` + `RectoData`, theme tokens, migrations, SHA-256 / partial-MD5, durable file store | Implemented | `swift test --package-path Packages/RectoCore` (100 tests), `swift test --package-path Packages/RectoData` (11 tests) |
+| 1. Foundation & storage | SwiftPM app + `RectoCore` + `RectoData`, theme tokens, migrations, SHA-256 / partial-MD5, durable file store | Implemented | `swift test --package-path Packages/RectoCore` (101 tests), `swift test --package-path Packages/RectoData` (11 tests) |
 | 2. Ingestion & library UI | Copy-mode multi-file document picker via UIKit, coordinated staging, Open In, metadata/cover extraction, fallback covers, status tabs + cover Reel + cardless Folio panel, bottom scrubber with preview and haptics, grouped Index sheet, search sheet, collections/tags, sort, FTS5 search, inline editor | Implemented | Core/Data tests for hashing, duplicate identity, filters, sort, FTS5, collections/tags; app compiles arm64 iOS 17+ with zero warnings |
 | 3. Core EPUB reader | Readium navigator wrapper, auto-hiding HUD, dual footer, chapter scrubber, jump stack / Back Pill, tap zones, brightness edge, TOC, in-book search | Implemented | App compiles arm64 iOS 17+ (debug + release) with zero warnings; gesture and WebKit behavior requires on-device check |
 | 4. Typography & CSS engine | Global/per-book overrides, 4 themes, fonts, size/leading/margins/alignment/flow, 3 CSS tiers, table CSS, image lightbox, footnote sheet | Implemented | Core tests cover inheritance, clamping, theme/ink tokens, strict CSS generation; first-paint CSS injection via `TransformingContainer`; on-device rendering requires check |
@@ -20,9 +20,27 @@ uses the FlareStore/AltStore route instead:
 
 - Toolchain upgraded to xtool 1.26.0 with slim SDK `epoch=4,darwinTools=1.1.0,oam=1.4.1`.
 - `xtool dev build -c release --ipa` passed with zero warnings and produced a
-  40.71 MB unsigned `Recto.ipa` (version 1.0.49, build 50).
-- Published **v1.0.49 (50)** to `Prathamesh913/Recto` — **Comic Reader, Stats
-  Year Switcher & Daily Quote**:
+  40.75 MB unsigned `Recto.ipa` (version 1.0.50, build 51).
+- Published **v1.0.50 (51)** to `Prathamesh913/Recto` — **Coherent Dice Roll
+  Animation Styles**:
+  - **Dice Roll Animation setting** (`Typography.swift`, `TypographyTests.swift`,
+    `SettingsView.swift`, implemented with DeepSeek V4.1 Flash 1214 and
+    reviewed prior to release): added `DiceRollAnimationStyle`
+    (`.dieDrivesReel`, `.throwAndReveal`, `.reelSpin`, default
+    `.dieDrivesReel`) on `ReadingDefaults` with backward-compatible Codable
+    decoding and a **Dice Roll Animation** picker under Settings → Reading.
+  - **Single-clock dice choreography** (`LibraryDiceRollOverlay.swift`,
+    `LibraryReelComponents.swift`, `LibraryView.swift`): added style-specific
+    `DicePhysics.impactFractions(for:)` and `pose(at:landedFace:style:)`,
+    lighter backdrop dimmers, brisk `0.15 s` exit (`scale 0.90`), suppressed
+    the competing floating `ScrubPreviewCard` during rolls while keeping the
+    scrubber accent tick, eliminated stacked final bounce/landing haptics, and
+    synced `topBarDiceFace` cleanly across all three styles.
+  - Release SHA-256: `2a0113acc30c49ab3e1a9a9d0e67f33ef25400547dbd60ca817ab9680e5992aa`;
+    FlareStore feed size (`42,725,111` bytes) and digest verified against the
+    release asset.
+- Previous release: **v1.0.49 (50)** to `Prathamesh913/Recto` — **Comic
+  Reader, Stats Year Switcher & Daily Quote**:
   - **Comic/manga reader polish** (`ReaderModels.swift`, `ComicReaderView.swift`,
     `ReaderView.swift`, implemented with DeepSeek V4.1 Flash 1214 and reviewed
     prior to release): added `trimMargins` (`ComicReaderSettings` +
