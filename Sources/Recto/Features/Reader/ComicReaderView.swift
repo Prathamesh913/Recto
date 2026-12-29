@@ -196,6 +196,15 @@ struct ComicSettingsSheet: View {
             }
             .tint(RectoColors.accent)
             .frame(minHeight: 44)
+            if model.comicSettings.doublePageInLandscape {
+                Toggle(isOn: settingBinding(\.offsetSpreadsByOne)) {
+                    Text("Offset spreads by 1 page")
+                        .font(.subheadline)
+                        .foregroundStyle(RectoColors.textPrimary)
+                }
+                .tint(RectoColors.accent)
+                .frame(minHeight: 44)
+            }
         }
     }
 
@@ -1362,6 +1371,7 @@ final class ComicReaderViewController: UIViewController {
         let modeChanged = oldSettings.mode != settings.mode
         let rtlChanged = oldRTL != effectiveRTL
         let doubleChanged = oldSettings.doublePageInLandscape != settings.doublePageInLandscape
+        let offsetChanged = oldSettings.offsetSpreadsByOne != settings.offsetSpreadsByOne
         let trimChanged = oldSettings.trimMargins != settings.trimMargins
         let backgroundChanged = oldSettings.background != settings.background
             || (settings.background == .theme && themeChanged)
@@ -1376,7 +1386,7 @@ final class ComicReaderViewController: UIViewController {
 
         if settings.mode == .page {
             if backgroundChanged { applyCanvasColor() }
-            if rtlChanged || doubleChanged {
+            if rtlChanged || doubleChanged || offsetChanged {
                 rebuildPageSpreads(preserving: displayedPageIndex)
             } else if trimChanged {
                 pageLayout?.invalidateLayout()
@@ -1620,8 +1630,18 @@ final class ComicReaderViewController: UIViewController {
             && view.bounds.width > view.bounds.height
         guard doubleEnabled else { return (0..<count).map { [$0] } }
         if count == 1 { return [[0]] }
-        var result: [[Int]] = [[0]]
-        var index = 1
+        var result: [[Int]] = []
+        var index = 0
+        if settings.offsetSpreadsByOne {
+            result.append([0])
+            if count >= 2 {
+                result.append([1])
+            }
+            index = 2
+        } else {
+            result.append([0])
+            index = 1
+        }
         while index < count {
             if index + 1 < count {
                 result.append([index, index + 1])

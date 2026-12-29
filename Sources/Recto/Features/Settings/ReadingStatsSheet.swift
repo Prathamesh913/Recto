@@ -299,16 +299,65 @@ struct ReadingStatsSheet: View {
         count == 1 ? "day" : "days"
     }
 
+    private var dailyGoalMenu: some View {
+        Menu {
+            ForEach(DailyReadingGoal.allCases) { goal in
+                Button {
+                    appModel.updateDefaults { $0.dailyReadingGoal = goal }
+                } label: {
+                    if dailyGoal == goal {
+                        Label(goal.label, systemImage: "checkmark")
+                    } else {
+                        Text(goal.label)
+                    }
+                }
+            }
+        } label: {
+            HStack(spacing: 4) {
+                Image(systemName: "target")
+                    .font(.system(size: 10, weight: .semibold))
+                Text(verbatim: dailyGoalMenuTitle(dailyGoal))
+                    .font(.caption.weight(.semibold))
+                    .monospacedDigit()
+                    .lineLimit(1)
+            }
+            .foregroundStyle(dailyGoal == .off ? RectoColors.textSecondary : RectoColors.accent)
+            .padding(.horizontal, 10)
+            .frame(height: 28)
+            .background(
+                dailyGoal == .off ? RectoColors.bgSubtle : RectoColors.accent.opacity(0.14),
+                in: Capsule(style: .continuous)
+            )
+            .overlay(
+                Capsule(style: .continuous)
+                    .strokeBorder(
+                        dailyGoal == .off ? RectoColors.hairline : RectoColors.accent.opacity(0.4),
+                        lineWidth: 0.5
+                    )
+            )
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Daily reading goal")
+        .accessibilityValue(dailyGoal == .off ? "Off" : "\(dailyGoal.minutes) minutes per day")
+    }
+
+    private func dailyGoalMenuTitle(_ goal: DailyReadingGoal) -> String {
+        goal == .off ? "Goal off" : "\(goal.minutes)m/day"
+    }
+
     private func recentActivityCard(_ stats: ReadingStats) -> some View {
         panel {
             VStack(alignment: .leading, spacing: RectoSpacing.sm) {
-                HStack(alignment: .firstTextBaseline) {
+                HStack(alignment: .center, spacing: RectoSpacing.xs) {
                     SectionLabel(title: "Last 30 days")
-                    Spacer()
+                    Spacer(minLength: 8)
                     Text("Today \(ReadingDurationFormatter.compact(stats.todayReadSeconds))")
                         .font(.caption)
                         .monospacedDigit()
                         .foregroundStyle(RectoColors.textSecondary)
+                    dailyGoalMenu
                 }
                 if stats.sessionsAllTime == 0 {
                     Text("Time read is tracked locally while you read in Recto. Stats fill in after your first session.")
@@ -428,10 +477,40 @@ struct ReadingStatsSheet: View {
         VStack(alignment: .leading, spacing: RectoSpacing.xs) {
             SectionLabel(title: "By Year")
             ForEach(stats.finishesByYear.keys.sorted(by: >), id: \.self) { year in
-                infoRow(
-                    "\(String(year))",
-                    value: "\(stats.finishesByYear[year] ?? 0) \(stats.finishesByYear[year] == 1 ? "book" : "books")"
+                let isSelected = year == selectedYear
+                let count = stats.finishesByYear[year] ?? 0
+                Button {
+                    selectYear(year)
+                } label: {
+                    HStack(alignment: .firstTextBaseline, spacing: 6) {
+                        Text(verbatim: String(year))
+                            .font(.subheadline.weight(isSelected ? .semibold : .regular))
+                            .monospacedDigit()
+                            .foregroundStyle(isSelected ? RectoColors.accent : RectoColors.textSecondary)
+                        if isSelected {
+                            Image(systemName: "checkmark")
+                                .font(.system(size: 11, weight: .semibold))
+                                .foregroundStyle(RectoColors.accent)
+                                .accessibilityHidden(true)
+                        }
+                        Spacer(minLength: 12)
+                        Text("\(count) \(count == 1 ? "book" : "books")")
+                            .font(.subheadline.weight(.medium))
+                            .monospacedDigit()
+                            .foregroundStyle(RectoColors.textPrimary)
+                            .multilineTextAlignment(.trailing)
+                    }
+                    .padding(.vertical, 10)
+                    .frame(minHeight: 44, alignment: .leading)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(
+                    Text(verbatim: "Year \(String(year)), \(count) \(count == 1 ? "book" : "books")\(isSelected ? ", selected" : "")")
                 )
+                .accessibilityAddTraits(.isButton)
+                .accessibilityAddTraits(isSelected ? .isSelected : [])
             }
         }
         .padding(.horizontal, RectoSpacing.md)

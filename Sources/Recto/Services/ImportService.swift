@@ -156,7 +156,7 @@ final class ImportService {
             let ext = sourceURL.pathExtension.lowercased()
             let message: String
             if ext == "cbr" || ext == "cb7" {
-                message = "\(ext.uppercased()) comics aren’t supported yet. Convert the file to CBZ and import it again."
+                message = "\(ext.uppercased()) archives aren’t supported yet. Extract the pages and zip them as a .cbz file (or convert with a comic tool), then import the CBZ."
             } else {
                 message = "Only DRM-free EPUB and CBZ files can be imported."
             }

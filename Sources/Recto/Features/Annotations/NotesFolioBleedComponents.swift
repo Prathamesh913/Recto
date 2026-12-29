@@ -915,8 +915,17 @@ struct NotesQuoteShareSheet: View {
 
     @State private var finish: QuoteCardFinish = .theme
     @State private var renderedImage: UIImage?
+    @State private var showNote = true
     @Environment(\.dismiss) private var dismiss
     @Environment(\.colorScheme) private var colorScheme
+
+    private var noteText: String {
+        item.annotation.noteBody?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+    }
+
+    private var hasNote: Bool {
+        !noteText.isEmpty
+    }
 
     var body: some View {
         NavigationStack {
@@ -927,26 +936,53 @@ struct NotesQuoteShareSheet: View {
                     .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
                     .shadow(color: Color.black.opacity(0.32), radius: 22, x: 0, y: 12)
 
-                HStack(spacing: 6) {
-                    ForEach(QuoteCardFinish.allCases) { option in
-                        let selected = finish == option
+                VStack(spacing: 4) {
+                    HStack(spacing: 6) {
+                        ForEach(QuoteCardFinish.allCases) { option in
+                            let selected = finish == option
+                            Button {
+                                finish = option
+                            } label: {
+                                Text(option.label)
+                                    .font(.caption.weight(.semibold))
+                                    .foregroundStyle(selected ? RectoColors.invertedText : RectoColors.textSecondary)
+                                    .padding(.horizontal, 14)
+                                    .frame(height: 34)
+                                    .background(
+                                        selected ? RectoColors.textPrimary : RectoColors.bgSubtle,
+                                        in: Capsule(style: .continuous)
+                                    )
+                                    .frame(minHeight: 44)
+                                    .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityAddTraits(selected ? .isSelected : [])
+                        }
+                    }
+
+                    if hasNote {
                         Button {
-                            finish = option
+                            showNote.toggle()
                         } label: {
-                            Text(option.label)
-                                .font(.caption.weight(.semibold))
-                                .foregroundStyle(selected ? RectoColors.invertedText : RectoColors.textSecondary)
-                                .padding(.horizontal, 14)
-                                .frame(height: 34)
-                                .background(
-                                    selected ? RectoColors.textPrimary : RectoColors.bgSubtle,
-                                    in: Capsule(style: .continuous)
-                                )
-                                .frame(minHeight: 44)
-                                .contentShape(Rectangle())
+                            HStack(spacing: 5) {
+                                Image(systemName: showNote ? "checkmark.circle.fill" : "circle")
+                                    .font(.system(size: 12, weight: .semibold))
+                                Text("Show note")
+                                    .font(.caption.weight(.semibold))
+                            }
+                            .foregroundStyle(showNote ? RectoColors.invertedText : RectoColors.textSecondary)
+                            .padding(.horizontal, 14)
+                            .frame(height: 34)
+                            .background(
+                                showNote ? RectoColors.textPrimary : RectoColors.bgSubtle,
+                                in: Capsule(style: .continuous)
+                            )
+                            .frame(minHeight: 44)
+                            .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
-                        .accessibilityAddTraits(selected ? .isSelected : [])
+                        .accessibilityLabel("Show note")
+                        .accessibilityAddTraits(showNote ? .isSelected : [])
                     }
                 }
 
@@ -980,6 +1016,9 @@ struct NotesQuoteShareSheet: View {
                 renderImage()
             }
             .onChange(of: finish) { _, _ in
+                renderImage()
+            }
+            .onChange(of: showNote) { _, _ in
                 renderImage()
             }
             .onChange(of: colorScheme) { _, _ in
@@ -1052,8 +1091,13 @@ struct NotesQuoteShareSheet: View {
         let progressText = RectoFormatting.percent(item.annotation.totalProgression)
         let footerMeta = "\(chapterText) · \(progressText)"
         let subtitleText = authorText.isEmpty ? footerMeta : authorText
+        let note = noteText
+        let showsNoteBlock = hasNote && showNote
         let baseQuoteSize = NotesBleedPalette.cardQuoteFontSize(for: quote)
-        let quoteSize = min(25, max(14, baseQuoteSize - (quote.count > 190 ? 3 : 2)))
+        let quoteSize = min(
+            25,
+            max(14, baseQuoteSize - (quote.count > 190 ? 3 : 2) - (showsNoteBlock ? 2 : 0))
+        )
 
         ZStack {
             posterBackground(for: finish)
@@ -1096,9 +1140,31 @@ struct NotesQuoteShareSheet: View {
                     .tracking(-0.35)
                     .foregroundStyle(tokens.ink)
                     .multilineTextAlignment(.leading)
-                    .lineLimit(14)
-                    .minimumScaleFactor(0.8)
+                    .lineLimit(showsNoteBlock ? 7 : 14)
+                    .minimumScaleFactor(showsNoteBlock ? 0.72 : 0.8)
                     .frame(maxWidth: .infinity, alignment: .leading)
+
+                if showsNoteBlock {
+                    Rectangle()
+                        .fill(tokens.hairline)
+                        .frame(height: 0.5)
+                        .padding(.top, 12)
+                        .padding(.bottom, 8)
+                    Text("Note")
+                        .font(.system(size: 8.5, weight: .semibold))
+                        .tracking(0.7)
+                        .textCase(.uppercase)
+                        .foregroundStyle(tokens.muted)
+                        .padding(.bottom, 3)
+                    Text(note)
+                        .font(.system(size: 11.5))
+                        .lineSpacing(2.5)
+                        .foregroundStyle(tokens.ink.opacity(0.82))
+                        .multilineTextAlignment(.leading)
+                        .lineLimit(3)
+                        .minimumScaleFactor(0.8)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
 
                 Spacer(minLength: 16)
 

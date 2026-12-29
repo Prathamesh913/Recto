@@ -642,6 +642,24 @@ final class AppModel {
         }
     }
 
+    func previewBackupRestore(from url: URL) async -> BackupRestorePreview? {
+        do {
+            return try await BackupArchiveService(container: container).previewRestore(from: url)
+        } catch let error as BackupError {
+            alert = RectoAlert(
+                title: "Could not read backup",
+                message: error.errorDescription ?? "This archive does not look like a Recto backup."
+            )
+            return nil
+        } catch {
+            alert = RectoAlert(
+                title: "Could not read backup",
+                message: "This archive does not look like a Recto backup. Choose a .recto-backup.zip exported from Recto."
+            )
+            return nil
+        }
+    }
+
     func restoreBackup(from url: URL) async {
         do {
             let result = try await BackupArchiveService(container: container).restoreBackup(from: url)

@@ -105,6 +105,7 @@ struct ComicReaderSettings: Codable, Equatable, Sendable {
     /// `nil` follows the publication's `readingProgression` (ComicInfo.xml).
     var isRTLOverride: Bool?
     var doublePageInLandscape: Bool
+    var offsetSpreadsByOne: Bool
     var background: ComicBackgroundStyle
     var trimMargins: Bool
 
@@ -112,12 +113,14 @@ struct ComicReaderSettings: Codable, Equatable, Sendable {
         mode: ComicReadingMode = .page,
         isRTLOverride: Bool? = nil,
         doublePageInLandscape: Bool = true,
+        offsetSpreadsByOne: Bool = false,
         background: ComicBackgroundStyle = .black,
         trimMargins: Bool = false
     ) {
         self.mode = mode
         self.isRTLOverride = isRTLOverride
         self.doublePageInLandscape = doublePageInLandscape
+        self.offsetSpreadsByOne = offsetSpreadsByOne
         self.background = background
         self.trimMargins = trimMargins
     }
@@ -126,6 +129,7 @@ struct ComicReaderSettings: Codable, Equatable, Sendable {
         case mode
         case isRTLOverride
         case doublePageInLandscape
+        case offsetSpreadsByOne
         case background
         case trimMargins
     }
@@ -135,6 +139,7 @@ struct ComicReaderSettings: Codable, Equatable, Sendable {
         mode = try container.decodeIfPresent(ComicReadingMode.self, forKey: .mode) ?? .page
         isRTLOverride = try container.decodeIfPresent(Bool.self, forKey: .isRTLOverride)
         doublePageInLandscape = try container.decodeIfPresent(Bool.self, forKey: .doublePageInLandscape) ?? true
+        offsetSpreadsByOne = try container.decodeIfPresent(Bool.self, forKey: .offsetSpreadsByOne) ?? false
         background = try container.decodeIfPresent(ComicBackgroundStyle.self, forKey: .background) ?? .black
         trimMargins = try container.decodeIfPresent(Bool.self, forKey: .trimMargins) ?? false
     }

@@ -149,6 +149,74 @@ struct ExportTests {
         #expect(lines[2].contains("\"Sage\""))
     }
 
+    @Test("Readwise CSV uses the documented header and escapes every field")
+    func readwiseHeaderAndEscaping() {
+        let tricky = sampleAnnotation(
+            id: "ann-csv",
+            progression: 0.42,
+            quote: "He said \"hello, world\"\nSecond line",
+            note: "Note with, comma and \"quotes\""
+        )
+        let csv = ReadwiseExporter.csv(for: ExportBookInput(book: sampleBook(), annotations: [tricky]))
+        #expect(csv.hasPrefix("Highlight,Title,Author,URL,Note,Location,Location Type,Highlighted at\r\n"))
+        #expect(csv.contains("\"He said \"\"hello, world\"\"\nSecond line\""))
+        #expect(csv.contains("\"Note with, comma and \"\"quotes\"\"\""))
+        #expect(csv.contains("\"42\",\"location\","))
+        #expect(csv.contains("recto://open?hash=a94f3c2e1b8d7f04&annotation=ann-csv&pos=0.4200"))
+    }
+
+    @Test("Readwise CSV clamps location and emits a valid Recto deep link")
+    func readwiseLocationClamped() throws {
+        let high = sampleAnnotation(id: "ann-high", progression: 1.5, note: nil)
+        let low = sampleAnnotation(id: "ann-low", progression: -0.2, note: nil, created: 1_700_000_001_000)
+        let csv = ReadwiseExporter.csv(for: [
+            ExportBookInput(book: sampleBook(), annotations: [low, high]),
+        ])
+        #expect(csv.contains("\"100\",\"location\","))
+        #expect(csv.contains("\"0\",\"location\","))
+        let links = csv.components(separatedBy: "\r\n").dropFirst().filter { !$0.isEmpty }.compactMap { row -> URL? in
+            guard let range = row.range(of: "recto://") else { return nil }
+            let rest = row[range.lowerBound...]
+            let end = rest.firstIndex(of: "\"") ?? rest.endIndex
+            return URL(string: String(rest[..<end]))
+        }
+        #expect(links.count == 2)
+        #expect(links.allSatisfy { $0.scheme == "recto" })
+        let parsed = links.compactMap(RectoDeepLinkParser.parse)
+        #expect(parsed.contains(.open(hash: "a94f3c2e1b8d7f04", annotationID: "ann-high", progression: 1)))
+        #expect(parsed.contains(.open(hash: "a94f3c2e1b8d7f04", annotationID: "ann-low", progression: 0)))
+    }
+
+    @Test("Readwise CSV preserves multi-book ordering and never truncates")
+    func readwiseMultiBookNoTruncation() {
+        let longQuote = String(repeating: "The quick brown fox jumps over the lazy dog. ", count: 400)
+        let longNote = String(repeating: "A long reader note with no cap whatsoever. ", count: 150)
+        var second = sampleBook()
+        second.id = "book-2"
+        second.title = "Second Book"
+        second.contentHash = "bbbb"
+        let firstInput = ExportBookInput(book: sampleBook(), annotations: [
+            sampleAnnotation(id: "ann-late", progression: 0.9, quote: "Late quote", note: nil, created: 1_700_000_002_000),
+            sampleAnnotation(id: "ann-early", progression: 0.1, quote: longQuote, note: longNote, created: 1_700_000_001_000),
+        ])
+        let secondInput = ExportBookInput(book: second, annotations: [
+            sampleAnnotation(id: "ann-second", progression: 0.5, quote: "Second book quote", note: nil),
+        ])
+        let csv = ReadwiseExporter.csv(for: [firstInput, secondInput])
+        #expect(csv.contains(longQuote))
+        #expect(csv.contains(longNote))
+        let quoteOrder = ["The quick brown fox", "Late quote", "Second book quote"]
+        var searchStart = csv.startIndex
+        for fragment in quoteOrder {
+            guard let range = csv.range(of: fragment, range: searchStart..<csv.endIndex) else {
+                Issue.record("Missing or out-of-order fragment: \(fragment)")
+                return
+            }
+            searchStart = range.upperBound
+        }
+        #expect(csv.components(separatedBy: "Highlight,Title,Author,URL,Note,Location,Location Type,Highlighted at").count == 2)
+    }
+
     @Test("Library markdown export combines books under one frontmatter")
     func libraryMarkdown() {
         var second = sampleBook()

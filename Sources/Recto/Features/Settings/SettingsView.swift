@@ -10,6 +10,7 @@ struct SettingsView: View {
     @State private var showTypography = false
     @State private var includeEPUBFiles = false
     @State private var showBackupImporter = false
+    @State private var backupPreview: BackupRestorePreview?
     @State private var goodreadsPicker = CopyDocumentPicker()
     @State private var isExportingBackup = false
     @State private var isRestoringBackup = false
@@ -83,6 +84,23 @@ struct SettingsView: View {
                 .presentationBackground(RectoColors.bgPrimary)
                 .rectoAppGrayscale()
         }
+        .sheet(item: $backupPreview) { preview in
+            BackupRestorePreviewSheet(preview: preview) {
+                Task { @MainActor in
+                    isRestoringBackup = true
+                    // Let the preview sheet finish dismissing before the restore
+                    // result alert is presented.
+                    try? await Task.sleep(nanoseconds: 320_000_000)
+                    await appModel.restoreBackup(from: preview.archiveURL)
+                    isRestoringBackup = false
+                }
+            }
+            .presentationDetents([.medium, .large])
+            .presentationDragIndicator(.visible)
+            .presentationCornerRadius(26)
+            .presentationBackground(RectoColors.bgPrimary)
+            .rectoAppGrayscale()
+        }
         .fileImporter(
             isPresented: $showBackupImporter,
             allowedContentTypes: [.zip, .data],
@@ -91,7 +109,9 @@ struct SettingsView: View {
             guard case let .success(urls) = result, let url = urls.first else { return }
             Task { @MainActor in
                 isRestoringBackup = true
-                await appModel.restoreBackup(from: url)
+                if let preview = await appModel.previewBackupRestore(from: url) {
+                    backupPreview = preview
+                }
                 isRestoringBackup = false
             }
         }
@@ -901,6 +921,172 @@ struct SettingsView: View {
                 shareItem = ShareItem(url: url)
             }
         }
+    }
+}
+
+private struct BackupRestorePreviewSheet: View {
+    let preview: BackupRestorePreview
+    let onRestore: () -> Void
+
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        VStack(spacing: 0) {
+            SheetHeader(
+                title: "Restore Backup",
+                subtitle: "Review before importing",
+                onClose: { dismiss() }
+            )
+
+            ScrollView {
+                VStack(alignment: .leading, spacing: RectoSpacing.md) {
+                    VStack(alignment: .leading, spacing: RectoSpacing.xxs) {
+                        Text(preview.archiveName)
+                            .font(.system(size: 17, weight: .semibold))
+                            .foregroundStyle(RectoColors.textPrimary)
+                            .lineLimit(2)
+                            .truncationMode(.middle)
+                        Text("Exported \(formattedExportDate)")
+                            .font(.footnote)
+                            .foregroundStyle(RectoColors.textSecondary)
+                    }
+
+                    VStack(spacing: 0) {
+                        summaryRow(
+                            title: "Books",
+                            detail: "\(preview.newBooks) new · \(preview.existingBooks) matching",
+                            value: "\(preview.totalBooks)"
+                        )
+                        HairlineDivider()
+                        summaryRow(title: "Notes & Highlights", value: "\(preview.annotationCount)")
+                        HairlineDivider()
+                        summaryRow(title: "Bookmarks", value: "\(preview.bookmarkCount)")
+                        HairlineDivider()
+                        summaryRow(title: "Collections", value: "\(preview.collectionCount)")
+                        HairlineDivider()
+                        summaryRow(title: "Reading Sessions", value: "\(preview.readingSessionCount)")
+                        HairlineDivider()
+                        summaryRow(
+                            title: "Book Files",
+                            value: preview.includesBookFiles
+                                ? "Included (\(preview.archivedBookFileCount))"
+                                : "Metadata only"
+                        )
+                    }
+                    .padding(.horizontal, RectoSpacing.md)
+                    .background(RectoColors.bgElevated)
+                    .clipShape(RoundedRectangle(cornerRadius: RectoRadius.sheet, style: .continuous))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: RectoRadius.sheet, style: .continuous)
+                            .strokeBorder(RectoColors.hairline, lineWidth: 0.5)
+                    )
+
+                    if preview.missingBookFileCount > 0 {
+                        HStack(alignment: .top, spacing: RectoSpacing.xs) {
+                            Image(systemName: "exclamationmark.triangle")
+                                .font(.system(size: 14, weight: .medium))
+                            Text("\(preview.missingBookFileCount) books have no file in this backup or locally")
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        .font(.footnote)
+                        .foregroundStyle(RectoColors.statusInkUnread)
+                        .padding(RectoSpacing.sm)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(RectoColors.bgElevated)
+                        .clipShape(RoundedRectangle(cornerRadius: RectoRadius.chip, style: .continuous))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: RectoRadius.chip, style: .continuous)
+                                .strokeBorder(RectoColors.hairline, lineWidth: 0.5)
+                        )
+                    }
+
+                    Text("Existing newer notes and reading positions are kept.")
+                        .font(.footnote)
+                        .foregroundStyle(RectoColors.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .padding(.horizontal, RectoSpacing.lg)
+                .padding(.top, RectoSpacing.xs)
+                .padding(.bottom, RectoSpacing.xl)
+            }
+            .scrollIndicators(.hidden)
+
+            VStack(spacing: 0) {
+                HairlineDivider()
+                HStack(spacing: RectoSpacing.sm) {
+                    Button {
+                        dismiss()
+                    } label: {
+                        Text("Cancel")
+                            .font(.body.weight(.semibold))
+                            .foregroundStyle(RectoColors.textPrimary)
+                            .frame(maxWidth: .infinity, minHeight: 44)
+                            .background(RectoColors.bgSubtle)
+                            .clipShape(Capsule())
+                            .contentShape(Capsule())
+                    }
+                    .buttonStyle(.plain)
+
+                    Button {
+                        dismiss()
+                        onRestore()
+                    } label: {
+                        Text("Restore Backup")
+                            .font(.body.weight(.semibold))
+                            .foregroundStyle(RectoColors.onAccent)
+                            .frame(maxWidth: .infinity, minHeight: 44)
+                            .background(RectoColors.accent)
+                            .clipShape(Capsule())
+                            .contentShape(Capsule())
+                    }
+                    .buttonStyle(.plain)
+                }
+                .padding(.horizontal, RectoSpacing.lg)
+                .padding(.top, RectoSpacing.sm)
+                .padding(.bottom, RectoSpacing.md)
+            }
+            .background(RectoColors.bgElevated)
+        }
+        .background(RectoColors.bgPrimary.ignoresSafeArea())
+    }
+
+    private func summaryRow(title: String, detail: String? = nil, value: String) -> some View {
+        HStack(alignment: detail == nil ? .center : .top, spacing: RectoSpacing.sm) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                    .font(.system(size: 16))
+                    .foregroundStyle(RectoColors.textPrimary)
+                if let detail {
+                    Text(detail)
+                        .font(.caption)
+                        .monospacedDigit()
+                        .foregroundStyle(RectoColors.textSecondary)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+
+            Text(value)
+                .font(.system(size: 15, weight: .medium))
+                .monospacedDigit()
+                .foregroundStyle(RectoColors.textSecondary)
+                .multilineTextAlignment(.trailing)
+                .fixedSize(horizontal: true, vertical: false)
+        }
+        .padding(.vertical, 12)
+        .frame(minHeight: 52)
+    }
+
+    private var formattedExportDate: String {
+        let parser = ISO8601DateFormatter()
+        let date = parser.date(from: preview.exportedAt) ?? {
+            parser.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+            return parser.date(from: preview.exportedAt)
+        }()
+        guard let date else { return preview.exportedAt }
+        let formatter = DateFormatter()
+        formatter.dateStyle = .medium
+        formatter.timeStyle = .short
+        return formatter.string(from: date)
     }
 }
 

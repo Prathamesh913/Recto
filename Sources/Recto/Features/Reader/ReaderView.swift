@@ -70,6 +70,8 @@ struct ReaderContentView: View {
     @AccessibilityFocusState private var focusedHUDControl: HUDControl?
     @AccessibilityFocusState private var readingAreaFocused: Bool
     @State private var sheetOpener: HUDControl?
+    @State private var showGoToPage = false
+    @State private var goToPageText = ""
 
     private var theme: ReadingThemeSpec {
         guard model.isComic else { return model.themeSpec }
@@ -222,6 +224,23 @@ struct ReaderContentView: View {
             sheetView(sheet)
                 .rectoAppGrayscale()
         }
+        .alert("Go to Page", isPresented: $showGoToPage) {
+            TextField("Page number", text: $goToPageText)
+                .keyboardType(.numberPad)
+            Button("Go") {
+                let maxPage = max(model.comicPages.count, 1)
+                let parsed = Int(goToPageText.trimmingCharacters(in: .whitespacesAndNewlines)) ?? (model.comicPageIndex + 1)
+                let page = min(max(parsed, 1), maxPage)
+                Task { @MainActor in
+                    await model.seek(
+                        toFraction: Double(page - 1) / Double(max(model.comicPages.count - 1, 1))
+                    )
+                }
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Enter a page number from 1 to \(model.comicPages.count).")
+        }
     }
 
     private func syncIdleTimer() {
@@ -373,18 +392,34 @@ struct ReaderContentView: View {
                     .foregroundStyle(theme.bodyInkColor)
                     .lineLimit(1)
                 Spacer(minLength: RectoSpacing.xs)
-                Button {
-                    model.cycleFooterMode()
-                } label: {
-                    Text(model.footerRightText)
-                        .font(.caption)
-                        .monospacedDigit()
-                        .foregroundStyle(theme.mutedInkColor)
-                        .frame(minHeight: 36)
-                        .contentShape(Rectangle())
+                if model.isComic, model.comicPages.count > 1 {
+                    Button {
+                        goToPageText = "\(model.comicPageIndex + 1)"
+                        showGoToPage = true
+                    } label: {
+                        Text(model.footerRightText)
+                            .font(.caption)
+                            .monospacedDigit()
+                            .foregroundStyle(theme.mutedInkColor)
+                            .frame(minHeight: 36)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Jump to page")
+                } else {
+                    Button {
+                        model.cycleFooterMode()
+                    } label: {
+                        Text(model.footerRightText)
+                            .font(.caption)
+                            .monospacedDigit()
+                            .foregroundStyle(theme.mutedInkColor)
+                            .frame(minHeight: 36)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Reading position. Tap to change display.")
                 }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Reading position. Tap to change display.")
             }
             .padding(.horizontal, RectoSpacing.md)
             .padding(.bottom, RectoSpacing.xs)

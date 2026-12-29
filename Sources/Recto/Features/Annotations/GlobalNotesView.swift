@@ -167,6 +167,9 @@ struct GlobalNotesView: View {
     @State private var showExportLibrary = false
     @State private var shareItem: AnnotationWithBook?
     @State private var noteSheetItem: AnnotationWithBook?
+    @State private var isSelectingList = false
+    @State private var selectedNoteIDs: Set<String> = []
+    @State private var showDeleteSelectedNotesConfirm = false
     @State private var kindlePicker = KindleNotebookPicker()
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -187,6 +190,9 @@ struct GlobalNotesView: View {
                     activeFilterChip(viewModel: viewModel)
                 }
                 content(viewModel: viewModel)
+                if isSelectingList && displayMode == .list {
+                    listSelectionBar(viewModel: viewModel)
+                }
             }
         }
         .tint(RectoColors.accent)
@@ -218,6 +224,31 @@ struct GlobalNotesView: View {
         }
         .onChange(of: appModel.notesBookRequest) { _, _ in
             consumeNotesBookRequest(viewModel: viewModel)
+        }
+        .onChange(of: displayMode) { _, newMode in
+            if newMode == .bleed {
+                resetListSelection()
+            }
+        }
+        .onChange(of: viewModel.displayedNotes.map(\.id)) { _, ids in
+            guard isSelectingList || !selectedNoteIDs.isEmpty else { return }
+            if ids.isEmpty {
+                resetListSelection()
+            } else {
+                selectedNoteIDs.formIntersection(Set(ids))
+            }
+        }
+        .confirmationDialog(
+            "Delete \(selectedNoteIDs.count) \(selectedNoteIDs.count == 1 ? "note" : "notes")?",
+            isPresented: $showDeleteSelectedNotesConfirm,
+            titleVisibility: .visible
+        ) {
+            Button("Delete Selected", role: .destructive) {
+                deleteSelectedNotes()
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Removes the selected highlights and notes from Recto.")
         }
         .task(id: viewModel.queryKey(revision: appModel.dataRevision)) {
             await viewModel.reload(container: appModel.container)
@@ -284,6 +315,26 @@ struct GlobalNotesView: View {
             Spacer(minLength: 8)
 
             HStack(spacing: 0) {
+                if displayMode == .list && !viewModel.displayedNotes.isEmpty {
+                    Button {
+                        withAnimation(reduceMotion ? nil : .easeOut(duration: 0.16)) {
+                            isSelectingList.toggle()
+                            if !isSelectingList {
+                                selectedNoteIDs.removeAll()
+                            }
+                        }
+                    } label: {
+                        Text(isSelectingList ? "Done" : "Select")
+                            .font(.footnote.weight(.semibold))
+                            .foregroundStyle(RectoColors.accent)
+                            .padding(.horizontal, 4)
+                            .frame(minWidth: 44, minHeight: 44)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(isSelectingList ? "Done selecting notes" : "Select notes")
+                }
+
                 if displayMode == .bleed {
                     Button {
                         withAnimation(reduceMotion ? nil : .easeOut(duration: 0.18)) {
@@ -440,6 +491,7 @@ struct GlobalNotesView: View {
 
     private func consumeNotesBookRequest(viewModel: GlobalNotesViewModel) {
         guard let request = appModel.notesBookRequest else { return }
+        resetListSelection()
         viewModel.searchText = ""
         viewModel.colorFilter = nil
         viewModel.dateFilter = .any
@@ -596,6 +648,7 @@ struct GlobalNotesView: View {
             Divider()
             Button(role: .destructive) {
                 withAnimation(reduceMotion ? nil : .easeOut(duration: 0.16)) {
+                    resetListSelection()
                     viewModel.clearFilters()
                     showSearchBar = false
                 }
@@ -611,6 +664,7 @@ struct GlobalNotesView: View {
             HStack {
                 Button {
                     withAnimation(reduceMotion ? nil : .easeOut(duration: 0.16)) {
+                        resetListSelection()
                         viewModel.clearFilters()
                         showSearchBar = false
                     }
@@ -706,7 +760,10 @@ struct GlobalNotesView: View {
                         headline: "No notes match.",
                         message: "Try a different search, color, book, or date.",
                         actionTitle: "Clear Filters",
-                        action: { viewModel.clearFilters() }
+                        action: {
+                            resetListSelection()
+                            viewModel.clearFilters()
+                        }
                     )
                 } else {
                     EmptyStateMessage(
@@ -742,51 +799,191 @@ struct GlobalNotesView: View {
         } else {
             List {
                 ForEach(viewModel.displayedNotes) { item in
-                    Button {
-                        appModel.openReader(bookID: item.annotation.bookId, target: .annotation(item.annotation.id))
-                    } label: {
-                        AnnotationFeedRow(item: item)
-                    }
-                    .buttonStyle(.plain)
-                    .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16))
-                    .listRowBackground(RectoColors.bgPrimary)
-                    .listRowSeparatorTint(RectoColors.hairline)
-                    .swipeActions(edge: .trailing, allowsFullSwipe: false) {
-                        Button(role: .destructive) {
-                            delete(item.annotation)
-                        } label: {
-                            Label("Delete", systemImage: "trash")
-                        }
-                    }
-                    .contextMenu {
-                        Button {
-                            appModel.openReader(bookID: item.annotation.bookId, target: .annotation(item.annotation.id))
-                        } label: {
-                            Label("Open in Book", systemImage: "book")
-                        }
-                        Button {
-                            shareItem = item
-                        } label: {
-                            Label("Share Quote Card", systemImage: "square.and.arrow.up")
-                        }
-                        Button {
-                            UIPasteboard.general.string = item.annotation.quoteExact
-                        } label: {
-                            Label("Copy Passage", systemImage: "doc.on.doc")
-                        }
-                        Divider()
-                        Button(role: .destructive) {
-                            delete(item.annotation)
-                        } label: {
-                            Label("Delete", systemImage: "trash")
-                        }
-                    }
+                    notesListRow(item)
                 }
             }
             .listStyle(.plain)
             .scrollContentBackground(.hidden)
             .background(RectoColors.bgPrimary)
             .scrollDismissesKeyboard(.immediately)
+        }
+    }
+
+    @ViewBuilder
+    private func notesListRow(_ item: AnnotationWithBook) -> some View {
+        let isSelected = selectedNoteIDs.contains(item.annotation.id)
+        let rowContent = HStack(alignment: .top, spacing: 10) {
+            if isSelectingList {
+                Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
+                    .font(.system(size: 20, weight: .regular))
+                    .foregroundStyle(isSelected ? RectoColors.accent : RectoColors.textSecondary)
+                    .frame(width: 22)
+                    .padding(.top, 11)
+                    .accessibilityHidden(true)
+            }
+            AnnotationFeedRow(item: item)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .contentShape(Rectangle())
+
+        if isSelectingList {
+            Button {
+                toggleListSelection(item.annotation.id)
+            } label: {
+                rowContent
+            }
+            .buttonStyle(.plain)
+            .accessibilityValue(isSelected ? "Selected" : "Not selected")
+            .accessibilityAddTraits(isSelected ? .isSelected : [])
+            .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16))
+            .listRowBackground(RectoColors.bgPrimary)
+            .listRowSeparatorTint(RectoColors.hairline)
+        } else {
+            Button {
+                appModel.openReader(bookID: item.annotation.bookId, target: .annotation(item.annotation.id))
+            } label: {
+                rowContent
+            }
+            .buttonStyle(.plain)
+            .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16))
+            .listRowBackground(RectoColors.bgPrimary)
+            .listRowSeparatorTint(RectoColors.hairline)
+            .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+                Button(role: .destructive) {
+                    delete(item.annotation)
+                } label: {
+                    Label("Delete", systemImage: "trash")
+                }
+            }
+            .contextMenu {
+                Button {
+                    appModel.openReader(bookID: item.annotation.bookId, target: .annotation(item.annotation.id))
+                } label: {
+                    Label("Open in Book", systemImage: "book")
+                }
+                Button {
+                    shareItem = item
+                } label: {
+                    Label("Share Quote Card", systemImage: "square.and.arrow.up")
+                }
+                Button {
+                    UIPasteboard.general.string = item.annotation.quoteExact
+                } label: {
+                    Label("Copy Passage", systemImage: "doc.on.doc")
+                }
+                Divider()
+                Button(role: .destructive) {
+                    delete(item.annotation)
+                } label: {
+                    Label("Delete", systemImage: "trash")
+                }
+            }
+        }
+    }
+
+    private func listSelectionBar(viewModel: GlobalNotesViewModel) -> some View {
+        let selectedCount = selectedNoteIDs.count
+        let allSelected = !viewModel.displayedNotes.isEmpty
+            && viewModel.displayedNotes.allSatisfy { selectedNoteIDs.contains($0.id) }
+        return VStack(spacing: 0) {
+            HairlineDivider()
+            HStack(spacing: 8) {
+                Button {
+                    if allSelected {
+                        selectedNoteIDs.removeAll()
+                    } else {
+                        selectedNoteIDs = Set(viewModel.displayedNotes.map(\.id))
+                    }
+                } label: {
+                    selectionBarLabel(
+                        allSelected ? "None" : "All",
+                        icon: allSelected ? "circle" : "checkmark.circle"
+                    )
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(allSelected ? "Deselect all notes" : "Select all notes")
+
+                Button {
+                    copySelectedNotes(viewModel: viewModel)
+                } label: {
+                    selectionBarLabel("Copy", icon: "doc.on.doc")
+                }
+                .buttonStyle(.plain)
+                .disabled(selectedCount == 0)
+                .opacity(selectedCount == 0 ? 0.45 : 1)
+                .accessibilityLabel("Copy selected notes")
+
+                Button(role: .destructive) {
+                    showDeleteSelectedNotesConfirm = true
+                } label: {
+                    selectionBarLabel("Delete", icon: "trash", destructive: true)
+                }
+                .buttonStyle(.plain)
+                .disabled(selectedCount == 0)
+                .opacity(selectedCount == 0 ? 0.45 : 1)
+                .accessibilityLabel("Delete selected notes")
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 6)
+        }
+        .background(RectoColors.bgElevated)
+        .transition(reduceMotion ? .identity : .move(edge: .bottom).combined(with: .opacity))
+    }
+
+    private func selectionBarLabel(_ title: String, icon: String, destructive: Bool = false) -> some View {
+        Label(title, systemImage: icon)
+            .font(.footnote.weight(.semibold))
+            .foregroundStyle(destructive ? RectoColors.destructive : RectoColors.textPrimary)
+            .lineLimit(1)
+            .minimumScaleFactor(0.85)
+            .frame(maxWidth: .infinity)
+            .frame(height: 36)
+            .background(RectoColors.bgSubtle, in: Capsule(style: .continuous))
+            .overlay(
+                Capsule(style: .continuous)
+                    .strokeBorder(RectoColors.hairline, lineWidth: 0.5)
+            )
+            .padding(.vertical, 4)
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
+    }
+
+    private func toggleListSelection(_ id: String) {
+        if selectedNoteIDs.contains(id) {
+            selectedNoteIDs.remove(id)
+        } else {
+            selectedNoteIDs.insert(id)
+        }
+    }
+
+    private func resetListSelection() {
+        isSelectingList = false
+        selectedNoteIDs.removeAll()
+    }
+
+    private func copySelectedNotes(viewModel: GlobalNotesViewModel) {
+        let selectedItems = viewModel.displayedNotes.filter { selectedNoteIDs.contains($0.id) }
+        guard !selectedItems.isEmpty else { return }
+        let blocks = selectedItems.map { item -> String in
+            let quote = item.annotation.quoteExact.trimmingCharacters(in: .whitespacesAndNewlines)
+            let note = item.annotation.noteBody?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            return note.isEmpty ? quote : "\(quote)\n\(note)"
+        }
+        UIPasteboard.general.string = blocks.joined(separator: "\n\n")
+        let count = selectedItems.count
+        appModel.showToast("Copied \(count) \(count == 1 ? "note" : "notes").")
+    }
+
+    private func deleteSelectedNotes() {
+        let ids = selectedNoteIDs
+        guard !ids.isEmpty else { return }
+        Task { @MainActor in
+            let repo = appModel.container.annotationRepo
+            for id in ids {
+                _ = try? await repo.delete(annotationID: id)
+            }
+            appModel.bumpDataRevision()
+            resetListSelection()
         }
     }
 

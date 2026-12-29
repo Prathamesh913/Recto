@@ -3,6 +3,25 @@ import ReadiumZIPFoundation
 import RectoCore
 import RectoData
 
+/// Read-only summary of a `.recto-backup.zip` archive shown before restore.
+struct BackupRestorePreview: Identifiable, Sendable {
+    let id = UUID()
+    let archiveURL: URL
+    let archiveName: String
+    let exportedAt: String
+    let schemaVersion: Int
+    let includesBookFiles: Bool
+    let totalBooks: Int
+    let newBooks: Int
+    let existingBooks: Int
+    let annotationCount: Int
+    let bookmarkCount: Int
+    let collectionCount: Int
+    let readingSessionCount: Int
+    let archivedBookFileCount: Int
+    let missingBookFileCount: Int
+}
+
 /// Builds and restores `.recto-backup.zip` archives. The archive contains
 /// `recto-metadata.json` and, optionally, the durable `Books/` files (EPUB and
 /// CBZ).
@@ -145,6 +164,86 @@ final class BackupArchiveService {
         }
 
         return try await BackupMerger(db: container.db).merge(manifest: manifest, availableBookHashes: availableBookHashes)
+    }
+
+    /// Inspects a backup archive without extracting book files or mutating the
+    /// library. Only the metadata file is extracted to a temporary directory.
+    func previewRestore(from archiveURL: URL) async throws -> BackupRestorePreview {
+        let scoped = archiveURL.startAccessingSecurityScopedResource()
+        defer { if scoped { archiveURL.stopAccessingSecurityScopedResource() } }
+
+        let staging = container.fileStore.tempDirectory
+            .appendingPathComponent("preview-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: staging, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: staging) }
+
+        let archive = try await Archive(url: archiveURL, accessMode: .read)
+        let entries = try await archive.entries()
+
+        var archivedHashes = Set<String>()
+        var archivedBookFileCount = 0
+        for entry in entries where entry.type == .file {
+            let path = entry.path
+            guard !path.hasPrefix("/"), !path.contains(".."), !path.contains("\\") else {
+                continue
+            }
+            guard path.hasPrefix("Books/") else { continue }
+            let relative = String(path.dropFirst("Books/".count))
+            guard Self.isStandardBookFile(relative) else { continue }
+            let components = relative.split(separator: "/")
+            guard let hash = components.first.map(String.init), !hash.isEmpty else { continue }
+            archivedHashes.insert(hash)
+            archivedBookFileCount += 1
+        }
+
+        guard let metadataEntry = entries.first(where: {
+            $0.type == .file && $0.path == BackupFormatter.metadataFilename
+        }) else {
+            throw BackupError.missingMetadata
+        }
+        let metadataURL = staging.appendingPathComponent(BackupFormatter.metadataFilename)
+        _ = try await archive.extract(metadataEntry, to: metadataURL)
+        let manifest = try BackupManifest.decode(from: Data(contentsOf: metadataURL))
+        guard manifest.schemaVersion <= BackupManifest.currentVersion else {
+            throw BackupError.unsupportedVersion(manifest.schemaVersion)
+        }
+
+        let localHashes = try await container.bookRepo.booksByHashKeys()
+        let localFileHashes = Set(localHashes.filter { hash in
+            container.fileStore.existingBookURL(hash: hash) != nil
+        })
+
+        var newBooks = 0
+        var existingBooks = 0
+        var missingBookFileCount = 0
+        for book in manifest.books {
+            if localHashes.contains(book.contentHash) {
+                existingBooks += 1
+            } else {
+                newBooks += 1
+            }
+            guard !book.isPlaceholderEntry else { continue }
+            if !localFileHashes.contains(book.contentHash) && !archivedHashes.contains(book.contentHash) {
+                missingBookFileCount += 1
+            }
+        }
+
+        return BackupRestorePreview(
+            archiveURL: archiveURL,
+            archiveName: archiveURL.lastPathComponent,
+            exportedAt: manifest.exportedAt,
+            schemaVersion: manifest.schemaVersion,
+            includesBookFiles: manifest.includesEpubFiles,
+            totalBooks: manifest.books.count,
+            newBooks: newBooks,
+            existingBooks: existingBooks,
+            annotationCount: manifest.annotations.count,
+            bookmarkCount: manifest.bookmarks.count,
+            collectionCount: manifest.collections.count,
+            readingSessionCount: manifest.readingSessions.count,
+            archivedBookFileCount: archivedBookFileCount,
+            missingBookFileCount: missingBookFileCount
+        )
     }
 
     /// Recognises `Books/<hash>/book.epub` and `book.cbz` entries inside a

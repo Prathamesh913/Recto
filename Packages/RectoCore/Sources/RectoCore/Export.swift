@@ -190,7 +190,7 @@ public enum MarkdownExporter {
         return lines.joined(separator: "\n") + "\n"
     }
 
-    private static func sortedAnnotations(_ annotations: [Annotation]) -> [Annotation] {
+    static func sortedAnnotations(_ annotations: [Annotation]) -> [Annotation] {
         annotations.sorted {
             if $0.totalProgression != $1.totalProgression {
                 return $0.totalProgression < $1.totalProgression
@@ -454,6 +454,47 @@ public enum CSVExporter {
     /// RFC 4180 field escaping: always quoted, embedded quotes doubled.
     static func escape(_ value: String) -> String {
         "\"\(value.replacingOccurrences(of: "\"", with: "\"\""))\""
+    }
+}
+
+// MARK: - Readwise CSV
+
+public enum ReadwiseExporter {
+    public static let header = "Highlight,Title,Author,URL,Note,Location,Location Type,Highlighted at"
+
+    public static func csv(for input: ExportBookInput) -> String {
+        csv(for: [input])
+    }
+
+    /// Produces a Readwise-compatible CSV. Each field is RFC 4180 escaped
+    /// (including multiline quotes, commas and embedded double quotes) and no
+    /// annotation or field is truncated.
+    public static func csv(for inputs: [ExportBookInput]) -> String {
+        var rows: [String] = [header]
+        for input in inputs {
+            let annotations = MarkdownExporter.sortedAnnotations(input.annotations)
+            for annotation in annotations {
+                let location = Int((min(max(annotation.totalProgression, 0), 1) * 100).rounded())
+                let link = RectoDeepLinkParser.urlString(
+                    hash: input.book.contentHash,
+                    annotationID: annotation.id,
+                    progression: annotation.totalProgression
+                )
+                let highlightedAt = iso8601(Date(timeIntervalSince1970: Double(annotation.createdAtMs) / 1000))
+                let fields: [String] = [
+                    annotation.quoteExact,
+                    input.book.title,
+                    input.book.authors,
+                    link,
+                    annotation.noteBody ?? "",
+                    String(location),
+                    "location",
+                    highlightedAt,
+                ]
+                rows.append(fields.map(CSVExporter.escape).joined(separator: ","))
+            }
+        }
+        return rows.joined(separator: "\r\n") + "\r\n"
     }
 }
 
