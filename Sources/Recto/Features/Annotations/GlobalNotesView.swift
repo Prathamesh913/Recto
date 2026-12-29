@@ -324,11 +324,10 @@ struct GlobalNotesView: View {
                             }
                         }
                     } label: {
-                        Text(isSelectingList ? "Done" : "Select")
-                            .font(.footnote.weight(.semibold))
-                            .foregroundStyle(RectoColors.accent)
-                            .padding(.horizontal, 4)
-                            .frame(minWidth: 44, minHeight: 44)
+                        Image(systemName: isSelectingList ? "checkmark" : "checklist")
+                            .font(.system(size: 16, weight: isSelectingList ? .semibold : .regular))
+                            .foregroundStyle(isSelectingList ? RectoColors.accent : RectoColors.textPrimary)
+                            .frame(width: 44, height: 44)
                             .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
@@ -379,7 +378,7 @@ struct GlobalNotesView: View {
                         displayMode = displayMode == .bleed ? .list : .bleed
                     }
                 } label: {
-                    Image(systemName: displayMode == .bleed ? "list.bullet" : "rectangle.portrait.on.rectangle.portrait")
+                    Image(systemName: displayMode == .bleed ? "list.bullet" : "rectangle.stack")
                         .font(.system(size: 16, weight: .regular))
                         .foregroundStyle(RectoColors.textPrimary)
                         .frame(width: 44, height: 44)

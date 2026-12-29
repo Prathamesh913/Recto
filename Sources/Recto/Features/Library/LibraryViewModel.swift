@@ -34,9 +34,16 @@ final class LibraryViewModel {
     var completionFilter: LibraryCompletionFilter = .any
     var reviewFilter: LibraryReviewFilter = .any
 
+    var smartShelves: [SmartShelfPreset] = []
+    private let smartShelfStore = SmartShelfStore()
+
     var isLoading: Bool = false
     var hasLoaded: Bool = false
     var errorMessage: String?
+
+    init() {
+        smartShelves = smartShelfStore.load()
+    }
 
     func queryKey(revision: Int) -> LibraryQueryKey {
         LibraryQueryKey(
@@ -59,6 +66,54 @@ final class LibraryViewModel {
     var hasActiveFilters: Bool {
         filter != .all || collectionFilterID != nil
             || ratingFilter != .any || completionFilter != .any || reviewFilter != .any
+    }
+
+    var activeSmartShelf: SmartShelfPreset? {
+        smartShelves.first { preset in
+            preset.matches(
+                filter: filter,
+                collectionFilterID: collectionFilterID,
+                ratingFilter: ratingFilter,
+                completionFilter: completionFilter,
+                reviewFilter: reviewFilter,
+                sort: sort,
+                ascending: ascending
+            )
+        }
+    }
+
+    func applySmartShelf(_ preset: SmartShelfPreset) {
+        filter = preset.filter
+        collectionFilterID = preset.collectionFilterID
+        ratingFilter = preset.ratingFilter
+        completionFilter = preset.completionFilter
+        reviewFilter = preset.reviewFilter
+        sort = preset.sort
+        ascending = preset.ascending
+    }
+
+    @discardableResult
+    func saveCurrentAsSmartShelf(name: String) -> Bool {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return false }
+        let preset = SmartShelfPreset(
+            name: trimmed,
+            filter: filter,
+            collectionFilterID: collectionFilterID,
+            ratingFilter: ratingFilter,
+            completionFilter: completionFilter,
+            reviewFilter: reviewFilter,
+            sort: sort,
+            ascending: ascending
+        )
+        smartShelves.append(preset)
+        smartShelfStore.save(smartShelves)
+        return true
+    }
+
+    func deleteSmartShelf(id: String) {
+        smartShelves.removeAll { $0.id == id }
+        smartShelfStore.save(smartShelves)
     }
 
     /// Clamped progress used by the Reel, scrubber preview and Jacket card.

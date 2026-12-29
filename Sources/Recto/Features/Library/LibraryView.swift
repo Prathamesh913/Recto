@@ -49,6 +49,8 @@ struct LibraryView: View {
     @State private var handledDiceRequestID = 0
     @State private var pendingDiceOpenBook: Book?
     @State private var pendingDiceRollAfterDismiss = false
+    @State private var showSaveSmartShelfAlert = false
+    @State private var smartShelfName = ""
     private let descriptionLookupMemory = BookDescriptionLookupMemory()
     private let comicDescriptionLookupMemory = BookDescriptionLookupMemory(
         storageKey: "recto.descriptionLookup.cbz.notFound.v2"
@@ -200,6 +202,19 @@ struct LibraryView: View {
             }
         } message: { _ in
             Text("Removes the book file and its highlights from Recto.")
+        }
+        .alert("Save Smart Shelf", isPresented: $showSaveSmartShelfAlert) {
+            TextField("Name", text: $smartShelfName)
+            Button("Cancel", role: .cancel) {
+                smartShelfName = ""
+            }
+            Button("Save") {
+                let trimmed = smartShelfName.trimmingCharacters(in: .whitespacesAndNewlines)
+                if viewModel.saveCurrentAsSmartShelf(name: trimmed) {
+                    appModel.showToast("Saved \(trimmed).")
+                }
+                smartShelfName = ""
+            }
         }
         .task(id: viewModel.queryKey(revision: appModel.dataRevision)) {
             await viewModel.reload(container: appModel.container)
@@ -1103,6 +1118,49 @@ struct LibraryView: View {
 
     @ViewBuilder
     private func filterMenu(viewModel: LibraryViewModel) -> some View {
+        if !viewModel.smartShelves.isEmpty || viewModel.hasActiveFilters || viewModel.sort != .recentlyRead || viewModel.ascending != false {
+            Section("Smart Shelves") {
+                ForEach(viewModel.smartShelves) { shelf in
+                    Button {
+                        pendingFocusID = nil
+                        viewModel.applySmartShelf(shelf)
+                    } label: {
+                        if viewModel.activeSmartShelf?.id == shelf.id {
+                            Label(shelf.name, systemImage: "checkmark")
+                        } else {
+                            Text(shelf.name)
+                        }
+                    }
+                }
+                if viewModel.hasActiveFilters || viewModel.sort != .recentlyRead || viewModel.ascending != false {
+                    Button {
+                        smartShelfName = ""
+                        showSaveSmartShelfAlert = true
+                    } label: {
+                        Label("Save Current View…", systemImage: "bookmark")
+                    }
+                }
+                if let active = viewModel.activeSmartShelf {
+                    Button(role: .destructive) {
+                        viewModel.deleteSmartShelf(id: active.id)
+                    } label: {
+                        Label("Delete \(active.name)", systemImage: "trash")
+                    }
+                }
+                if !viewModel.smartShelves.isEmpty && viewModel.activeSmartShelf == nil {
+                    Menu("Delete Shelf") {
+                        ForEach(viewModel.smartShelves) { shelf in
+                            Button(role: .destructive) {
+                                viewModel.deleteSmartShelf(id: shelf.id)
+                            } label: {
+                                Label(shelf.name, systemImage: "trash")
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
         Section("Show") {
             ForEach(LibraryFilter.allCases) { option in
                 Button {

@@ -59,6 +59,7 @@ final class ReaderViewModel {
     var bookPosition: Int = 1
     var bookPositionCount: Int = 1
     var footerMode: FooterMode = .chapterAndBook
+    var measuredWordsPerMinute: Double = ReadingPaceCalculator.defaultWordsPerMinute
 
     var hudVisible = false
     var selectionDraft: SelectionDraft?
@@ -178,6 +179,14 @@ final class ReaderViewModel {
                 }
                 startActivityTracking()
                 return
+            }
+
+            if let allBooks = try? await container.bookRepo.allBooks(),
+               let allSessions = try? await container.bookRepo.allReadingSessions() {
+                measuredWordsPerMinute = ReadingPaceCalculator.measuredWordsPerMinute(
+                    books: allBooks,
+                    sessions: allSessions
+                )
             }
 
             await loadOutline(publication)
@@ -737,12 +746,42 @@ final class ReaderViewModel {
         }
         switch footerMode {
         case .chapterAndBook:
+            if let eta = estimatedChapterTimeRemaining {
+                return "Ch. p. \(chapterPage) / \(chapterPageCount) · \(eta) · \(percent)"
+            }
             return "Ch. p. \(chapterPage) / \(chapterPageCount) · \(percent)"
         case .bookLocation:
+            if let eta = estimatedBookTimeRemaining {
+                return "Loc \(bookPosition) / \(bookPositionCount) · \(eta) · \(percent)"
+            }
             return "Loc \(bookPosition) / \(bookPositionCount) · \(percent)"
         case .hidden:
             return percent
         }
+    }
+
+    var estimatedChapterTimeRemaining: String? {
+        guard !isComic,
+              let minutes = ReadingPaceCalculator.estimatedChapterMinutesRemaining(
+                wordCount: book?.wordCount,
+                chapterPageCount: chapterPageCount,
+                bookPositionCount: bookPositionCount,
+                chapterProgression: chapterProgression,
+                wordsPerMinute: measuredWordsPerMinute
+              )
+        else { return nil }
+        return ReadingPaceCalculator.formatTimeRemaining(minutes: minutes)
+    }
+
+    var estimatedBookTimeRemaining: String? {
+        guard !isComic,
+              let minutes = ReadingPaceCalculator.estimatedBookMinutesRemaining(
+                wordCount: book?.wordCount,
+                totalProgression: totalProgression,
+                wordsPerMinute: measuredWordsPerMinute
+              )
+        else { return nil }
+        return ReadingPaceCalculator.formatTimeRemaining(minutes: minutes)
     }
 
     // MARK: Tap / input
