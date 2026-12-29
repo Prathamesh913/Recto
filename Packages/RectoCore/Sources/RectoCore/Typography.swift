@@ -5,6 +5,22 @@ public enum TypographyScope: String, Hashable, Sendable {
     case book
 }
 
+public enum DiceRollAnimationStyle: String, Codable, CaseIterable, Identifiable, Sendable {
+    case dieDrivesReel
+    case throwAndReveal
+    case reelSpin
+
+    public var id: String { rawValue }
+
+    public var label: String {
+        switch self {
+        case .dieDrivesReel: return "Die Drives Reel"
+        case .throwAndReveal: return "Throw & Reveal"
+        case .reelSpin: return "Reel Spin"
+        }
+    }
+}
+
 public struct ResolvedTypography: Codable, Equatable, Sendable {
     public var themeId: ReadingThemeID
     public var fontFamily: FontFamilyKey
@@ -72,6 +88,7 @@ public struct ReadingDefaults: Codable, Equatable, Sendable {
     public var appTheme: RectoAppTheme
     /// Whether imported CBZ comics are shrunk before they are stored.
     public var shrinkComicsOnImport: Bool
+    public var diceRollAnimation: DiceRollAnimationStyle
 
     public init(
         typography: ResolvedTypography = .default,
@@ -87,7 +104,8 @@ public struct ReadingDefaults: Codable, Equatable, Sendable {
         imageFilter: ReaderImageFilter = .none,
         dailyReadingGoal: DailyReadingGoal = .off,
         appTheme: RectoAppTheme = .terracotta,
-        shrinkComicsOnImport: Bool = true
+        shrinkComicsOnImport: Bool = true,
+        diceRollAnimation: DiceRollAnimationStyle = .dieDrivesReel
     ) {
         self.typography = typography
         self.tapZoneMode = tapZoneMode
@@ -103,6 +121,7 @@ public struct ReadingDefaults: Codable, Equatable, Sendable {
         self.dailyReadingGoal = dailyReadingGoal
         self.appTheme = appTheme
         self.shrinkComicsOnImport = shrinkComicsOnImport
+        self.diceRollAnimation = diceRollAnimation
     }
 
     public static let standard = ReadingDefaults()
@@ -122,6 +141,7 @@ public struct ReadingDefaults: Codable, Equatable, Sendable {
         case dailyReadingGoal = "daily_reading_goal"
         case appTheme = "app_theme"
         case shrinkComicsOnImport = "shrink_comics_on_import"
+        case diceRollAnimation = "dice_roll_animation"
     }
 
     public init(from decoder: Decoder) throws {
@@ -141,6 +161,7 @@ public struct ReadingDefaults: Codable, Equatable, Sendable {
         dailyReadingGoal = try container.decodeIfPresent(DailyReadingGoal.self, forKey: .dailyReadingGoal) ?? fallback.dailyReadingGoal
         appTheme = try container.decodeIfPresent(RectoAppTheme.self, forKey: .appTheme) ?? fallback.appTheme
         shrinkComicsOnImport = try container.decodeIfPresent(Bool.self, forKey: .shrinkComicsOnImport) ?? fallback.shrinkComicsOnImport
+        diceRollAnimation = try container.decodeIfPresent(DiceRollAnimationStyle.self, forKey: .diceRollAnimation) ?? fallback.diceRollAnimation
     }
 
     public func resolved(overrides: BookTypographyOverrides?) -> ResolvedTypography {

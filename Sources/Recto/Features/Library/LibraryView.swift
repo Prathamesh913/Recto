@@ -691,6 +691,7 @@ struct LibraryView: View {
             focusedBookID: focusedBook?.id,
             rollingBookID: rollingBookID,
             isDiceBusy: appModel.isDiceRolling,
+            showRollingPreview: false,
             progressProvider: { viewModel.progress(for: $0) },
             coverURLProvider: { appModel.container.fileStore.coverURL(for: $0) },
             hapticsEnabled: appModel.defaults.hapticsEnabled,
@@ -898,33 +899,42 @@ struct LibraryView: View {
             return
         }
 
-        let previewSteps = Array(plan.steps.dropLast())
-        let stepDelays = (0..<previewSteps.count).map { index in
-            BookDiceRollTiming.stepDelay(afterStep: index, totalSteps: previewSteps.count)
-        }
-        let rollDuration = max(1.15, stepDelays.reduce(0, +))
-
+        let style = appModel.defaults.diceRollAnimation
         let hapticsEnabled = appModel.defaults.hapticsEnabled
-        let bounceHaptics = DiceBounceHaptics()
-        bounceHaptics.prepare(enabled: hapticsEnabled)
-        haptics.begin(enabled: hapticsEnabled)
-
         let landedFace = Int.random(in: 1...6, using: &generator)
-        let roll = ActiveDiceRoll(
-            landedFace: landedFace,
-            startTime: Date(),
-            duration: rollDuration
-        )
-        isDiceExiting = false
-        withAnimation(.timingCurve(0.23, 1, 0.32, 1, duration: 0.14)) {
-            activeDiceRoll = roll
-        }
 
-        // Fire table-bounce haptics synchronized with the 3D die's impacts
-        // and update the top-bar die face on each bounce.
-        let impactTask = Task { @MainActor in
+        switch style {
+        case .dieDrivesReel:
+            // Option A: one clock. Each table impact advances the Reel cover
+            // so the die physically drives the selection.
+            let fractions = DicePhysics.impactFractions(for: .dieDrivesReel)
+            let rollDuration: TimeInterval = 1.15
+
+            let sequence = dieDrivesReelSequence(
+                plan: plan,
+                target: target,
+                books: books,
+                booksByID: booksByID
+            )
+
+            let bounceHaptics = DiceBounceHaptics()
+            bounceHaptics.prepare(enabled: hapticsEnabled)
+            haptics.begin(enabled: hapticsEnabled)
+
+            let roll = ActiveDiceRoll(
+                landedFace: landedFace,
+                startTime: Date(),
+                duration: rollDuration,
+                style: .dieDrivesReel
+            )
+            isDiceExiting = false
+            withAnimation(.timingCurve(0.23, 1, 0.32, 1, duration: 0.14)) {
+                activeDiceRoll = roll
+            }
+
             var lastElapsed: TimeInterval = 0
-            for (bounceIndex, fraction) in DicePhysics.impactFractions.enumerated() {
+            for (index, fraction) in fractions.enumerated() {
+                if Task.isCancelled { return }
                 let targetElapsed = rollDuration * fraction
                 let sleepDuration = max(0, targetElapsed - lastElapsed)
                 lastElapsed = targetElapsed
@@ -932,50 +942,155 @@ struct LibraryView: View {
                     try? await Task.sleep(nanoseconds: UInt64(sleepDuration * 1_000_000_000))
                 }
                 if Task.isCancelled { return }
-                bounceHaptics.impact(bounceIndex: bounceIndex, enabled: hapticsEnabled)
-                let isFinal = bounceIndex == DicePhysics.impactFractions.count - 1
-                withAnimation(.easeOut(duration: 0.12)) {
-                    topBarDiceFace = isFinal ? landedFace : Int.random(in: 1...6)
+
+                let hopBook = sequence[min(index, sequence.count - 1)]
+                rollingBookID = hopBook.id
+                focus(book: hopBook, animated: true)
+
+                if index == fractions.count - 1 {
+                    topBarDiceFace = landedFace
+                    haptics.land(enabled: hapticsEnabled)
+                    isDiceExiting = true
+                } else {
+                    bounceHaptics.impact(bounceIndex: index, enabled: hapticsEnabled)
                 }
             }
-        }
-        defer { impactTask.cancel() }
-
-        for (index, id) in previewSteps.enumerated() {
             if Task.isCancelled { return }
-            // Update directly (no text crossfade) so fast steps stay crisp.
-            rollingBookID = id
-            haptics.tick(enabled: hapticsEnabled)
-            try? await Task.sleep(nanoseconds: UInt64(stepDelays[index] * 1_000_000_000))
+
+            try? await Task.sleep(nanoseconds: 150_000_000)
+            if Task.isCancelled { return }
+            rollingBookID = nil
+            activeDiceRoll = nil
+            isDiceExiting = false
+            try? await Task.sleep(nanoseconds: 180_000_000)
+            if Task.isCancelled { return }
+            presentDiceResult(target)
+
+        case .throwAndReveal:
+            // Option B: two clean acts. The die tosses and bounces without
+            // moving the Reel, then the winner snaps into focus on landing.
+            let fractions = DicePhysics.impactFractions(for: .throwAndReveal)
+            let rollDuration: TimeInterval = 0.68
+
+            let bounceHaptics = DiceBounceHaptics()
+            bounceHaptics.prepare(enabled: hapticsEnabled)
+            haptics.begin(enabled: hapticsEnabled)
+
+            let roll = ActiveDiceRoll(
+                landedFace: landedFace,
+                startTime: Date(),
+                duration: rollDuration,
+                style: .throwAndReveal
+            )
+            isDiceExiting = false
+            withAnimation(.timingCurve(0.23, 1, 0.32, 1, duration: 0.14)) {
+                activeDiceRoll = roll
+            }
+
+            var lastElapsed: TimeInterval = 0
+            for (index, fraction) in fractions.enumerated() {
+                if Task.isCancelled { return }
+                let targetElapsed = rollDuration * fraction
+                let sleepDuration = max(0, targetElapsed - lastElapsed)
+                lastElapsed = targetElapsed
+                if sleepDuration > 0 {
+                    try? await Task.sleep(nanoseconds: UInt64(sleepDuration * 1_000_000_000))
+                }
+                if Task.isCancelled { return }
+
+                if index == fractions.count - 1 {
+                    topBarDiceFace = landedFace
+                    isDiceExiting = true
+                    focus(book: target, animated: true)
+                    haptics.land(enabled: hapticsEnabled)
+                } else {
+                    bounceHaptics.impact(bounceIndex: index, enabled: hapticsEnabled)
+                }
+            }
+            if Task.isCancelled { return }
+
+            try? await Task.sleep(nanoseconds: 150_000_000)
+            if Task.isCancelled { return }
+            rollingBookID = nil
+            activeDiceRoll = nil
+            isDiceExiting = false
+            try? await Task.sleep(nanoseconds: 160_000_000)
+            if Task.isCancelled { return }
+            presentDiceResult(target)
+
+        case .reelSpin:
+            // Option C: pure editorial Reel spin with no floating 3D die.
+            let stepCount = min(max(books.count, 7), 10)
+            let stepIDs = Array(plan.steps.suffix(stepCount))
+            var steps = stepIDs.compactMap { booksByID[$0] }
+            if steps.last?.id != target.id {
+                steps.append(target)
+            }
+
+            haptics.begin(enabled: hapticsEnabled)
+            for (index, stepBook) in steps.enumerated() {
+                if Task.isCancelled { return }
+                let isFinal = index == steps.count - 1
+                rollingBookID = stepBook.id
+                focus(book: stepBook, animated: true)
+                withAnimation(.easeOut(duration: 0.10)) {
+                    topBarDiceFace = isFinal ? landedFace : ((index % 6) + 1)
+                }
+                if isFinal {
+                    haptics.land(enabled: hapticsEnabled)
+                } else {
+                    haptics.tick(enabled: hapticsEnabled)
+                }
+                let delay = BookDiceRollTiming.stepDelay(afterStep: index, totalSteps: steps.count)
+                try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
+            }
+            if Task.isCancelled { return }
+
+            rollingBookID = nil
+            try? await Task.sleep(nanoseconds: 240_000_000)
+            if Task.isCancelled { return }
+            presentDiceResult(target)
         }
-        if Task.isCancelled { return }
+    }
 
-        // Snap the winner on the exact beat the die settles.
-        rollingBookID = target.id
-        haptics.tick(enabled: hapticsEnabled)
-        let remaining = rollDuration - Date().timeIntervalSince(roll.startTime)
-        if remaining > 0 {
-            try? await Task.sleep(nanoseconds: UInt64(remaining * 1_000_000_000))
+    private func dieDrivesReelSequence(
+        plan: BookDiceRollPlan,
+        target: Book,
+        books: [Book],
+        booksByID: [String: Book]
+    ) -> [Book] {
+        var hopBooks: [Book] = []
+        var usedIDs: Set<String> = []
+
+        // Prefer up to 3 distinct non-target books from the planned walk.
+        for id in plan.steps.dropLast() where hopBooks.count < 3 {
+            guard id != target.id, !usedIDs.contains(id), let book = booksByID[id] else { continue }
+            usedIDs.insert(id)
+            hopBooks.append(book)
         }
-        if Task.isCancelled { return }
-
-        // Hold briefly on the landed face, then scale/fade the die out as the
-        // winning cover moves into focus.
-        try? await Task.sleep(nanoseconds: 140_000_000)
-        if Task.isCancelled { return }
-
-        isDiceExiting = true
-        focus(book: target, animated: true)
-        haptics.land(enabled: hapticsEnabled)
-        try? await Task.sleep(nanoseconds: 200_000_000)
-        if Task.isCancelled { return }
-
-        rollingBookID = nil
-        activeDiceRoll = nil
-        isDiceExiting = false
-        try? await Task.sleep(nanoseconds: 140_000_000)
-        if Task.isCancelled { return }
-        presentDiceResult(target)
+        // Fall back to remaining planned steps so the sequence stays coherent.
+        if hopBooks.count < 3 {
+            for id in plan.steps.dropLast() where hopBooks.count < 3 {
+                guard id != target.id, let book = booksByID[id] else { continue }
+                hopBooks.append(book)
+            }
+        }
+        // Finally pad from the library if the plan was shorter than expected.
+        if hopBooks.count < 3 {
+            for book in books where hopBooks.count < 3 {
+                guard book.id != target.id, !book.isPlaceholderEntry else { continue }
+                hopBooks.append(book)
+            }
+        }
+        // Always end with 4 entries whose final cover is the winner.
+        while hopBooks.count < 3 {
+            if let pad = hopBooks.first(where: { $0.id != target.id }) {
+                hopBooks.append(pad)
+            } else {
+                hopBooks.append(target)
+            }
+        }
+        return hopBooks + [target]
     }
 
     @MainActor

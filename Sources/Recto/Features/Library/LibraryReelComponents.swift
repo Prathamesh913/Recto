@@ -781,6 +781,7 @@ struct LibraryReelScrubber: View {
     let focusedBookID: String?
     let rollingBookID: String?
     let isDiceBusy: Bool
+    var showRollingPreview: Bool = true
     let progressProvider: (Book) -> Double
     let coverURLProvider: (Book) -> URL?
     let hapticsEnabled: Bool
@@ -935,7 +936,7 @@ struct LibraryReelScrubber: View {
 
     @ViewBuilder
     private func previewOverlay(trackWidth: CGFloat, totalWidth: CGFloat) -> some View {
-        if let previewIndex, books.indices.contains(previewIndex) {
+        if let previewIndex, books.indices.contains(previewIndex), isScrubbing || showRollingPreview {
             let book = books[previewIndex]
             let fraction = books.count > 1 ? CGFloat(previewIndex) / CGFloat(books.count - 1) : 0.5
             let usable = max(trackWidth - 3, 0.001)

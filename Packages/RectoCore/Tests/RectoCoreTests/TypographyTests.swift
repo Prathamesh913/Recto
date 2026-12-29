@@ -220,6 +220,31 @@ struct TypographyTests {
         #expect(decoded.einkGrayscaleEnabled)
     }
 
+    @Test("Dice roll animation defaults to die-drives-reel and all styles round-trip")
+    func diceRollAnimationDefaults() throws {
+        #expect(ReadingDefaults.standard.diceRollAnimation == .dieDrivesReel)
+        #expect(DiceRollAnimationStyle.allCases.map(\.label) == [
+            "Die Drives Reel", "Throw & Reveal", "Reel Spin",
+        ])
+
+        for style in DiceRollAnimationStyle.allCases {
+            var defaults = ReadingDefaults.standard
+            defaults.diceRollAnimation = style
+            let encoded = try JSONEncoder().encode(defaults)
+            let decoded = try JSONDecoder().decode(ReadingDefaults.self, from: encoded)
+            #expect(decoded.diceRollAnimation == style)
+            #expect(decoded == defaults)
+        }
+
+        // Simulate a payload written before the setting existed.
+        let encoded = try JSONEncoder().encode(ReadingDefaults.standard)
+        var object = try #require(JSONSerialization.jsonObject(with: encoded) as? [String: Any])
+        object.removeValue(forKey: "dice_roll_animation")
+        let legacyData = try JSONSerialization.data(withJSONObject: object)
+        let legacy = try JSONDecoder().decode(ReadingDefaults.self, from: legacyData)
+        #expect(legacy.diceRollAnimation == .dieDrivesReel)
+    }
+
     @Test("Comics shrink on import by default and the preference round-trips")
     func shrinkComicsDefaults() throws {
         #expect(ReadingDefaults.standard.shrinkComicsOnImport)

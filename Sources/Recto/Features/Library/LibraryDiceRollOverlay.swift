@@ -1,5 +1,6 @@
 import SwiftUI
 import UIKit
+import RectoCore
 
 /// Visual state for a single literal 3D dice toss played over the Library Reel.
 struct ActiveDiceRoll: Equatable {
@@ -7,6 +8,19 @@ struct ActiveDiceRoll: Equatable {
     let landedFace: Int
     let startTime: Date
     let duration: TimeInterval
+    let style: DiceRollAnimationStyle
+
+    init(
+        landedFace: Int,
+        startTime: Date,
+        duration: TimeInterval,
+        style: DiceRollAnimationStyle = .dieDrivesReel
+    ) {
+        self.landedFace = landedFace
+        self.startTime = startTime
+        self.duration = duration
+        self.style = style
+    }
 }
 
 /// Pure SwiftUI `Canvas` 3D tumbling die overlay with a watertight solid bevel
@@ -22,17 +36,29 @@ struct LibraryDiceRollOverlay: View {
 
     private var isDark: Bool { colorScheme == .dark }
 
+    private var backdropOpacity: Double {
+        switch roll.style {
+        case .dieDrivesReel: return isDark ? 0.22 : 0.12
+        case .throwAndReveal: return isDark ? 0.18 : 0.08
+        case .reelSpin: return 0
+        }
+    }
+
     var body: some View {
         ZStack {
             Color.black
-                .opacity(isExiting ? 0 : (isDark ? 0.36 : 0.22))
+                .opacity(isExiting ? 0 : backdropOpacity)
                 .ignoresSafeArea()
                 .allowsHitTesting(false)
 
             TimelineView(.animation(paused: reduceMotion)) { timeline in
                 let elapsed = timeline.date.timeIntervalSince(roll.startTime)
                 let t = max(0, min(elapsed / max(roll.duration, 0.001), 1))
-                let pose = DicePhysics.pose(at: t, landedFace: roll.landedFace)
+                let pose = DicePhysics.pose(
+                    at: t,
+                    landedFace: roll.landedFace,
+                    style: roll.style
+                )
 
                 GeometryReader { proxy in
                     let center = CGPoint(x: proxy.size.width * 0.5, y: proxy.size.height * 0.42)
@@ -96,13 +122,13 @@ struct LibraryDiceRollOverlay: View {
                     }
                 }
             }
-            .scaleEffect(isExiting && !reduceMotion ? 0.92 : 1.0)
+            .scaleEffect(isExiting && !reduceMotion ? 0.90 : 1.0)
             .opacity(isExiting ? 0 : 1)
         }
         .animation(
             reduceMotion
                 ? .easeOut(duration: 0.16)
-                : .timingCurve(0.23, 1, 0.32, 1, duration: 0.18),
+                : .timingCurve(0.23, 1, 0.32, 1, duration: 0.15),
             value: isExiting
         )
         .transition(.opacity)
@@ -122,63 +148,126 @@ enum DicePhysics {
     }
 
     /// Normalized timestamps for each table impact across the full roll duration.
-    static let impactFractions: [Double] = [0.28, 0.56, 0.78, 0.92]
+    static let impactFractions: [Double] = DicePhysics.impactFractions(for: .dieDrivesReel)
 
-    static func pose(at t: Double, landedFace: Int) -> Pose {
-        let clamped = max(0, min(t, 1))
-
-        // Throw travel from the top-right dice button into the center of the Reel.
-        let travelRaw = min(clamped / 0.72, 1)
-        let horizontalRemaining = CGFloat(pow(1 - travelRaw, 2.15))
-
-        // Parabolic drop + 3 decaying bounces synced to finish with the roll.
-        let bounceHeight: CGFloat
-        if clamped < 0.28 {
-            let u = clamped / 0.28
-            bounceHeight = CGFloat(max(0, 1 - u * u))
-        } else if clamped < 0.56 {
-            let u = (clamped - 0.28) / 0.28
-            bounceHeight = CGFloat(4 * u * (1 - u) * 0.72)
-        } else if clamped < 0.78 {
-            let u = (clamped - 0.56) / 0.22
-            bounceHeight = CGFloat(4 * u * (1 - u) * 0.30)
-        } else if clamped < 0.92 {
-            let u = (clamped - 0.78) / 0.14
-            bounceHeight = CGFloat(4 * u * (1 - u) * 0.09)
-        } else {
-            bounceHeight = 0
+    static func impactFractions(for style: DiceRollAnimationStyle) -> [Double] {
+        switch style {
+        case .dieDrivesReel: return [0.28, 0.56, 0.78, 0.92]
+        case .throwAndReveal: return [0.46, 0.84]
+        case .reelSpin: return []
         }
+    }
 
-        // Spin continuously across all bounces using a 2.2 power ease-out so
-        // the die never freezes early before the final book lands.
-        let spinT = min(clamped / 0.92, 1)
-        let spinEase = 1 - pow(1 - spinT, 2.2)
+    static func pose(
+        at t: Double,
+        landedFace: Int,
+        style: DiceRollAnimationStyle = .dieDrivesReel
+    ) -> Pose {
+        let clamped = max(0, min(t, 1))
         let target = targetEuler(for: landedFace)
         let extraX = Double.pi * 4.0
         let extraY = Double.pi * (landedFace.isMultiple(of: 2) ? 6.0 : 4.0)
         let extraZ = Double.pi * 2.0
         let restZ = (landedFace.isMultiple(of: 2) ? -0.09 : 0.09)
 
-        let rx = target.x - extraX * (1 - spinEase)
-        let ry = target.y - extraY * (1 - spinEase)
-        let rz = restZ - extraZ * (1 - spinEase)
+        switch style {
+        case .dieDrivesReel:
+            // Throw travel from the top-right dice button into the center of the Reel.
+            let travelRaw = min(clamped / 0.72, 1)
+            let horizontalRemaining = CGFloat(pow(1 - travelRaw, 2.15))
 
-        let scale: CGFloat
-        if clamped < 0.28 {
-            scale = CGFloat(0.46 + 0.59 * (clamped / 0.28))
-        } else if clamped < 0.92 {
-            scale = 1.0 + bounceHeight * 0.06
-        } else {
-            let u = (clamped - 0.92) / 0.08
-            scale = CGFloat(1.0 + sin(u * Double.pi) * 0.06)
+            // Parabolic drop + 3 decaying bounces synced to finish with the roll.
+            let bounceHeight: CGFloat
+            if clamped < 0.28 {
+                let u = clamped / 0.28
+                bounceHeight = CGFloat(max(0, 1 - u * u))
+            } else if clamped < 0.56 {
+                let u = (clamped - 0.28) / 0.28
+                bounceHeight = CGFloat(4 * u * (1 - u) * 0.72)
+            } else if clamped < 0.78 {
+                let u = (clamped - 0.56) / 0.22
+                bounceHeight = CGFloat(4 * u * (1 - u) * 0.30)
+            } else if clamped < 0.92 {
+                let u = (clamped - 0.78) / 0.14
+                bounceHeight = CGFloat(4 * u * (1 - u) * 0.09)
+            } else {
+                bounceHeight = 0
+            }
+
+            // Spin continuously across all bounces using a 2.2 power ease-out so
+            // the die never freezes early before the final book lands.
+            let spinT = min(clamped / 0.92, 1)
+            let spinEase = 1 - pow(1 - spinT, 2.2)
+
+            let rx = target.x - extraX * (1 - spinEase)
+            let ry = target.y - extraY * (1 - spinEase)
+            let rz = restZ - extraZ * (1 - spinEase)
+
+            let scale: CGFloat
+            if clamped < 0.28 {
+                scale = CGFloat(0.46 + 0.59 * (clamped / 0.28))
+            } else if clamped < 0.92 {
+                scale = 1.0 + bounceHeight * 0.06
+            } else {
+                let u = (clamped - 0.92) / 0.08
+                scale = CGFloat(1.0 + sin(u * Double.pi) * 0.06)
+            }
+
+            return Pose(
+                horizontalRemaining: horizontalRemaining,
+                bounceHeight: bounceHeight,
+                rotation: SIMD3<Double>(rx, ry, rz),
+                scale: scale
+            )
+
+        case .throwAndReveal:
+            // Fast travel into the center that settles well before the landing.
+            let travelRaw = min(clamped / 0.62, 1)
+            let horizontalRemaining = CGFloat(pow(1 - travelRaw, 2.15))
+
+            // Snappy drop + one crisp bounce, then settle.
+            let bounceHeight: CGFloat
+            if clamped < 0.46 {
+                let u = clamped / 0.46
+                bounceHeight = CGFloat(max(0, 1 - u * u))
+            } else if clamped < 0.84 {
+                let u = (clamped - 0.46) / 0.38
+                bounceHeight = CGFloat(4 * u * (1 - u) * 0.48)
+            } else {
+                bounceHeight = 0
+            }
+
+            let spinT = min(clamped / 0.84, 1)
+            let spinEase = 1 - pow(1 - spinT, 2.2)
+            let rx = target.x - extraX * (1 - spinEase)
+            let ry = target.y - extraY * (1 - spinEase)
+            let rz = restZ - extraZ * (1 - spinEase)
+
+            let scale: CGFloat
+            if clamped < 0.46 {
+                scale = CGFloat(0.46 + 0.59 * (clamped / 0.46))
+            } else if clamped < 0.84 {
+                scale = 1.0 + bounceHeight * 0.06
+            } else {
+                scale = 1.0
+            }
+
+            return Pose(
+                horizontalRemaining: horizontalRemaining,
+                bounceHeight: bounceHeight,
+                rotation: SIMD3<Double>(rx, ry, rz),
+                scale: scale
+            )
+
+        case .reelSpin:
+            // No 3D die is presented for this style; keep a clean settled pose.
+            return Pose(
+                horizontalRemaining: 0,
+                bounceHeight: 0,
+                rotation: SIMD3<Double>(target.x, target.y, restZ),
+                scale: 1.0
+            )
         }
-
-        return Pose(
-            horizontalRemaining: horizontalRemaining,
-            bounceHeight: bounceHeight,
-            rotation: SIMD3<Double>(rx, ry, rz),
-            scale: scale
-        )
     }
 
     /// Euler angles (Rx, Ry, Rz) that rotate each standard die face (opposite

@@ -208,6 +208,24 @@ struct SettingsView: View {
                     set: { value in appModel.updateDefaults { $0.hapticsEnabled = value } }
                 )
             )
+
+            menuRow(
+                icon: "die.face.5",
+                title: "Dice Roll Animation",
+                subtitle: appModel.defaults.diceRollAnimation.label
+            ) {
+                ForEach(DiceRollAnimationStyle.allCases) { style in
+                    Button {
+                        appModel.updateDefaults { $0.diceRollAnimation = style }
+                    } label: {
+                        if appModel.defaults.diceRollAnimation == style {
+                            Label(style.label, systemImage: "checkmark")
+                        } else {
+                            Text(style.label)
+                        }
+                    }
+                }
+            }
         }
     }
 
