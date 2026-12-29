@@ -908,7 +908,7 @@ struct LibraryView: View {
             // Option A: one clock. Each table impact advances the Reel cover
             // so the die physically drives the selection.
             let fractions = DicePhysics.impactFractions(for: .dieDrivesReel)
-            let rollDuration: TimeInterval = 1.15
+            let rollDuration: TimeInterval = 1.75
 
             let sequence = dieDrivesReelSequence(
                 plan: plan,
@@ -962,7 +962,7 @@ struct LibraryView: View {
             rollingBookID = nil
             activeDiceRoll = nil
             isDiceExiting = false
-            try? await Task.sleep(nanoseconds: 180_000_000)
+            try? await Task.sleep(nanoseconds: 260_000_000)
             if Task.isCancelled { return }
             presentDiceResult(target)
 
