@@ -1,0 +1,118 @@
+# Recto Product Backlog
+
+> Living roadmap and prioritization log for **Recto** (*"Your books. Just the page."*).  
+> Updated as device feedback, experiments, and releases land.  
+> Technical history and release digests live in [`IMPLEMENTATION_STATUS.md`](IMPLEMENTATION_STATUS.md).  
+> Behavioral UI notes live in [`OPEN_UI.md`](OPEN_UI.md).
+
+**Last updated:** 2026-12-29  
+**Current shipped baseline:** **v1.0.51 (52)** (`bf522f0`) — `RectoCore` 101 tests, `RectoData` 11 tests, unsigned IPA via FlareStore (`xtool` on Linux).
+
+---
+
+## Product North Star & Guardrails
+
+**Target user:** Readers who own DRM-free EPUBs, comics, manga, and manhwa and want a quiet, fast, permanent iPhone/iPad library without subscriptions, feeds, or cloud lock-in.
+
+**Core principles:**
+- **Local-first by default:** Everything works offline; network is strictly opt-in/on-demand for missing descriptions and Reading List covers.
+- **Calm, literary chrome:** Typography, covers, and artwork stay primary. Controls earn their pixels.
+- **One coherent story per interaction:** Motion clarifies cause and effect; honor Reduce Motion, E-Ink grayscale, and VoiceOver everywhere.
+- **Shippable from our build pipeline:** Features must build cleanly with `xtool` on Linux and distribute reliably via FlareStore/AltStore (unsigned IPA, user-signed via Apple ID).
+
+**Status key:** `Backlog` · `Ready` · `In Progress` · `In Review` · `Device Test` · `Shipped` · `Parked` · `Won't Do`
+
+**Priority key:** `P0` Blocking/bug · `P1` High leverage · `P2` Worthwhile polish · `P3` Exploratory bet
+
+**Effort key:** `XS` (<1h) · `S` (half-day) · `M` (1–2 days) · `L` (multi-day+)
+
+---
+
+## 1. Now — Validation & Open Decisions
+
+Items from recent releases waiting on real iPhone feedback or a quick product call.
+
+| ID | Item | Area | Priority | Effort | Status | Notes / Acceptance Criteria |
+| --- | --- | --- | --- | --- | --- | --- |
+| REC-01 | Keep **Dice Roll Animation** styles in Settings (validated) | Library | P1 | XS | Shipped | Validated on iPhone in v1.0.51 (`1.75 s` **Die Drives Reel** pacing). All 3 styles remain selectable in **Settings → Reading → Dice Roll Animation**. |
+| REC-02 | Validate **Comic white-margin trim & thumbnail strip** | Comic Reader | P1 | XS | Shipped | Validated on iPhone in v1.0.49–1.0.51. |
+| REC-03 | Validate **Reading Stats year switcher & monthly readouts** | Stats | P1 | XS | Shipped | Validated on iPhone in v1.0.49–1.0.51. |
+| REC-04 | Resolve uncommitted **`Blood/CbzShrink` + `Web/`** changes | CBZ / Web | P1 | S | Ready | 8 modified files + `tools/blood/wasm-ld.sh` sitting uncommitted. Decide: test & merge, move to a feature branch, or revert cleanly. |
+| REC-05 | Reconcile **`README.md`** with shipped features | Docs | P2 | XS | Ready | Update Privacy/Features copy: CBZ metadata/cover lookup now uses AniList/comic wikis/Wikipedia (not only Open Library), document new Comic Reader modes, margin trim, thumbnail strip, and Dice Roll styles. |
+| REC-06 | Device-test **Notes Daily Quote** & **Index row context menu** | Notes / Library | P2 | XS | Shipped | Validated on iPhone in v1.0.49–1.0.51. |
+
+---
+
+## 2. Next — High-Leverage Product Work
+
+Strong user-value improvements that fit Recto's existing architecture cleanly.
+
+| ID | Item | Area | Priority | Effort | Status | Notes / Acceptance Criteria |
+| --- | --- | --- | --- | --- | --- | --- |
+| REC-10 | **Spread cover-offset toggle** for landscape comics | Comic Reader | P1 | S | In Review | Built & verified cleanly (`offsetSpreadsByOne` toggle in `ComicSettingsSheet`, aligns double covers / frontispieces). |
+| REC-11 | **Comic page jump & progress polish** | Comic Reader | P2 | S | In Review | Built & verified cleanly (tap comic `bottomBar` readout → `"Go to Page"` alert). Chapter/section marks remain future work. |
+| REC-12 | **PDF import & reading evaluation** | Formats | P1 | L | Ready | **Evaluation complete:** `ReadiumServices.swift:21` already wires `pdfFactory: DefaultPDFDocumentFactory()`. Recommended path: native `PDFKit` reader matching our zero-WebKit comic architecture (or Readium PDF Navigator if Readium annotations are required). Needs go-ahead before coding. |
+| REC-13 | **CBR / CB7 conversion UX** (or archive support) | Formats | P2 | XS | In Review | Built & verified cleanly (actionable extract/re-zip-as-CBZ rejection copy). True unrar/7z decoding remains parked pending binary-size/license review. |
+| REC-14 | **Saved smart shelves / filter presets** | Library | P2 | M | Ready | Next sprint: persist reusable filter presets in `UserDefaults` without DB migrations. |
+| REC-15 | **Backup restore preview & integrity check** | Portability | P1 | M | In Review | Built & verified cleanly (`previewRestore(from:)` filters `isStandardBookFile`, zero writes during dry-run + `BackupRestorePreviewSheet`). |
+| REC-16 | **Reading Stats: daily-goal editing & tappable year rows** | Stats | P2 | S | In Review | Built & verified cleanly (inline Daily Goal `Menu` inside Stats + tappable `byYearCard` rows jumping directly to that year). |
+| REC-17 | **Notes: bulk actions & quote-card enhancements** | Notes | P2 | S | In Review | Built & verified cleanly (List-mode multi-select `All/None`, `Copy`, `Delete` + Share Card `"Show note"` toggle). |
+| REC-18 | **EPUB reader ergonomics pass** | EPUB Reader | P2 | M | Ready | Next sprint: estimated chapter time-remaining from measured reading speed, plus Dictionary/Look Up check. |
+| REC-19 | **Export compatibility check (StoryGraph / Readwise)** | Portability | P2 | S | In Review | `ReadwiseExporter.csv` built & unit-tested (RFC 4180, exact Readwise columns, no truncation). UI export-sheet option + StoryGraph header audit queued as follow-up. |
+
+---
+
+## 3. Later — Expansion & Bigger Bets
+
+Valuable directions to tackle once the core reading + library loop feels bulletproof.
+
+| ID | Item | Area | Priority | Effort | Status | Notes / Acceptance Criteria |
+| --- | --- | --- | --- | --- | --- | --- |
+| REC-20 | **Local Wi-Fi / browser drop import** | Ingestion | P2 | M | Backlog | Tiny on-device HTTP upload page (`http://<iphone>.local`) for dragging EPUB/CBZ files from a laptop without touching Files/iCloud. Strictly local LAN, user-started/auto-stopped. |
+| REC-21 | **iPad reading & library layout pass** | iPad | P2 | M | Backlog | Side-by-side Library + book details on wide screens, keyboard shortcuts (`←/→` pages, `Cmd+F` search, `Space` next page), and Split View polish. |
+| REC-22 | **Home Screen & Lock Screen widgets** | System | P2 | L | Backlog | `"Currently Reading"` progress, reading streak, and `"Quote of the Day"` widgets. **Risk:** WidgetKit extensions require matching entitlements and verifying `xtool` + FlareStore/AltStore multi-target signing behavior. |
+| REC-23 | **App Intents / Shortcuts & Spotlight** | System | P3 | M | Backlog | Index library titles in Spotlight and expose Shortcuts actions (`Open Current Book`, `Pick Random Unread`, `Log Reading Goal`). |
+| REC-24 | **Local OPDS catalog browser** | Ingestion | P3 | M | Backlog | Connect to a user's self-hosted **Calibre / Kavita / Komga** server over LAN to pull EPUB/CBZ directly — zero Recto accounts, keeps power users thrilled. |
+| REC-25 | **Text-to-Speech / Listen mode** | EPUB Reader | P3 | M | Backlog | `AVSpeechSynthesizer` chapter playback with background audio, speed control, and sentence highlighting for EPUBs. |
+| REC-26 | **Metadata editor polish & batch series tagging** | Library | P3 | S | Backlog | Assign/auto-number a series across multiple selected CBZ/EPUB volumes directly from Library Index bulk actions. |
+| REC-27 | **Optional folder-based sync (no accounts)** | Portability | P3 | L | Backlog | Evaluate conflict-safe backup sync via a user-chosen Files / iCloud Drive folder using existing merge semantics (must not compromise zero-account privacy or FlareStore signing). |
+| REC-28 | **Automated UI regression & screenshot harness** | Quality | P3 | M | Backlog | Only viable once a macOS simulator/runner is available. Add snapshot checks across all 4 app themes + E-Ink grayscale + Dynamic Type sizes. |
+
+---
+
+## 4. Icebox / Parked
+
+Evaluated deliberately and parked so we don't re-litigate them without a triggering change.
+
+| ID | Item | Reason Parked | Revisit Trigger |
+| --- | --- | --- | --- |
+| REC-90 | **NitroUI (`margelo/nitro-ui`) port** | Requires Apple Silicon Mac + Xcode 27 + Bun; incompatible with Linux `xtool` IPA pipeline. Full feature parity would be a ground-up rewrite of 55+ Swift files + native Readium/GRDB/CBZ modules. | Access to an Apple Silicon Mac with Xcode 27 and a decision to target Android. |
+| REC-91 | **Rewrite `RectoCore` production logic in Blood** | Blood is early pre-alpha with no demonstrated iOS/Swift bridge or audited TLS. Best kept strictly as an external verifier/CLI (`Blood/CbzShrink`). | Blood matures with stable iOS static-lib tooling and clear benchmarks beating Swift. |
+| REC-92 | **Android native port** | Single maintainer + FlareStore iOS focus; native SwiftUI/UIKit gives best iOS experience today. | Decision to build a separate cross-platform/Android track. |
+
+---
+
+## 5. Won't Do (Product Guardrails)
+
+- User accounts, cloud logins, or proprietary sync servers
+- In-app storefront, book recommendations feed, or social profiles
+- Ads, analytics, crash-reporting SDKs, or telemetry
+- DRM removal or Kindle `.azw` / `.kfx` decryption
+
+---
+
+## 6. Recent Shipped Milestones (Reference)
+
+- **v1.0.51 (52)** — Slowed **Die Drives Reel** pacing to `1.75 s` (`260 ms` settle); kept **Throw & Reveal** & **Reel Spin**.
+- **v1.0.50 (51)** — Added **Settings → Reading → Dice Roll Animation** flag with 3 single-clock styles and suppressed competing `ScrubPreviewCard`.
+- **v1.0.49 (50)** — Comic white-margin trim + RTL thumbnail strip; Reading Stats year switcher, daily-goal hairline, tappable monthly readouts; Notes **Daily** quote mode; Index row context menu; shared cover thumbnail & dice cleanup.
+- **v1.0.48 (49)** — 3D dice toss motion polish (watertight bevels, radial shadow, synchronized roll duration, `ScrubPreviewCard` crispness, result sheet stagger).
+- **v1.0.47 (48)** — Literal 3D tumbling die toss; Year in Review comma fix & contrast polish; Backup Health dot alignment.
+
+---
+
+## Backlog Maintenance Cadence
+
+1. **After each FlareStore install:** update `Device Test` items (`REC-01`–`REC-06`) to `Shipped` or spawn follow-up `P0`/`P1` bugs.
+2. **Before starting a sprint:** promote 2–4 items to `Ready` with clear acceptance criteria and keep `In Progress` small.
+3. **After each release:** move shipped items to `Recent Shipped Milestones`, record technical details in `IMPLEMENTATION_STATUS.md`, and re-rank `Next`.
