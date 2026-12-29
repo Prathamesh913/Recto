@@ -16,12 +16,22 @@
       "iconURL": "https://raw.githubusercontent.com/Prathamesh913/Recto/main/icon.png",
       "tintColor": "BC432B",
       "category": "productivity",
-      "size": 43429511,
+      "size": 43539823,
       "appPermissions": {
         "entitlements": [],
         "privacy": {}
       },
       "versions": [
+        {
+          "version": "1.0.53",
+          "buildVersion": "54",
+          "date": "2026-12-29",
+          "localizedDescription": "Smart Shelves, EPUB Reading-Pace ETA & Notes Icons: save and reuse custom Library filter/sort views as Smart Shelves inside the Filter menu; estimated chapter and book time-remaining in the EPUB footer from measured local reading pace (comics untouched); Notes List capsule icons updated to checklist/checkmark and rectangle.stack for the card feed.",
+          "downloadURL": "https://github.com/Prathamesh913/Recto/releases/download/v1.0.53-b54/Recto.ipa",
+          "size": 43539823,
+          "sha256": "943410a27bc5b10083fd9569137d2f90916b330cb3769f831fb80ee00924fa7d",
+          "minOSVersion": "17.0"
+        },
         {
           "version": "1.0.52",
           "buildVersion": "53",
