@@ -5,7 +5,7 @@ Darwin iPhoneOS 27.1 SDK.
 
 | PRD slice | Scope | Status | Verification |
 | --- | --- | --- | --- |
-| 1. Foundation & storage | SwiftPM app + `RectoCore` + `RectoData`, theme tokens, migrations, SHA-256 / partial-MD5, durable file store | Implemented | `swift test --package-path Packages/RectoCore` (115 tests), `swift test --package-path Packages/RectoData` (11 tests) |
+| 1. Foundation & storage | SwiftPM app + `RectoCore` + `RectoData`, theme tokens, migrations, SHA-256 / partial-MD5, durable file store | Implemented | `swift test --package-path Packages/RectoCore` (122 tests), `swift test --package-path Packages/RectoData` (11 tests) |
 | 2. Ingestion & library UI | Copy-mode multi-file document picker via UIKit, coordinated staging, Open In, metadata/cover extraction, fallback covers, status tabs + cover Reel + cardless Folio panel, bottom scrubber with preview and haptics, grouped Index sheet, search sheet, collections/tags, sort, FTS5 search, inline editor | Implemented | Core/Data tests for hashing, duplicate identity, filters, sort, FTS5, collections/tags; app compiles arm64 iOS 17+ with zero warnings |
 | 3. Core EPUB reader | Readium navigator wrapper, auto-hiding HUD, dual footer, chapter scrubber, jump stack / Back Pill, tap zones, brightness edge, TOC, in-book search | Implemented | App compiles arm64 iOS 17+ (debug + release) with zero warnings; gesture and WebKit behavior requires on-device check |
 | 4. Typography & CSS engine | Global/per-book overrides, 4 themes, fonts, size/leading/margins/alignment/flow, 3 CSS tiers, table CSS, image lightbox, footnote sheet | Implemented | Core tests cover inheritance, clamping, theme/ink tokens, strict CSS generation; first-paint CSS injection via `TransformingContainer`; on-device rendering requires check |
@@ -20,9 +20,32 @@ uses the FlareStore/AltStore route instead:
 
 - Toolchain upgraded to xtool 1.26.0 with slim SDK `epoch=4,darwinTools=1.1.0,oam=1.4.1`.
 - `xtool dev build -c release --ipa` passed with zero warnings and produced a
-  41.52 MB unsigned `Recto.ipa` (version 1.0.53, build 54).
-- Published **v1.0.53 (54)** to `Prathamesh913/Recto` — **Smart Shelves, EPUB
-  Reading-Pace ETA & Notes Icons**:
+  41.99 MB unsigned `Recto.ipa` (version 1.0.54, build 55).
+- Published **v1.0.54 (55)** to `Prathamesh913/Recto` — **Editorial Wash Reel
+  Reading Mode**:
+  - **Opt-in feature flag** (`Typography.swift`, `TypographyTests.swift`,
+    `SettingsView.swift`, implemented with DeepSeek V4.1 Flash 1214): added
+    `reelReadingEnabled: Bool = false` (`reel_reading_enabled`) on
+    `ReadingDefaults` and **Settings → Reading → Reel Reading Mode** toggle.
+  - **Pure EPUB beat extractor** (`ReelBeats.swift`, `ReelBeatsTests.swift`):
+    strips scripts/styles/svg/comments/tags, decodes named & numeric entities,
+    splits long paragraphs at sentence boundaries, and outputs deterministic
+    beats (`isShort`, `washVariant`, `chapterProgression`).
+  - **Native Editorial Wash vertical reader** (`ReelReaderView.swift`,
+    `ReaderView.swift`, implemented with DeepSeek V4.1 Flash 1214 and
+    reviewed): SwiftUI paging `ScrollView` with 3 archival gradients (Light /
+    Dark + E-Ink grayscale fallback), oversized `“` + reading serif, double-tap
+    highlight flash saving real GRDB annotations, Card Snap progress rail &
+    pacing stats, Highlight / Bookmark / Share (`NotesQuoteShareSheet`) thumb
+    stack, `"Next Chapter →"` CTA, empty-chapter fallback, and one-tap switch
+    between Reel and classic page view. Promoted from `prototypes/reel-reader/`
+    (deleted after review); fixed `readAsString()` deprecation to
+    `read().asString()`.
+  - Release SHA-256: `29dc8801ac36c1a93c6f50a199211a00300f5a2ec07720668c2c91e59c1071c7`;
+    FlareStore feed size (`44,028,655` bytes) and digest verified against the
+    release asset.
+- Previous release: **v1.0.53 (54)** to `Prathamesh913/Recto` — **Smart Shelves,
+  EPUB Reading-Pace ETA & Notes Icons**:
   - **Saved smart shelves (`REC-14`)** (`SmartShelf.swift`,
     `SmartShelfTests.swift`, `LibraryViewModel.swift`, `LibraryView.swift`,
     implemented with DeepSeek V4.1 Flash 1214): `UserDefaults`-backed

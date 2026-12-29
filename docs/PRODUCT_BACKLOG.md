@@ -6,7 +6,7 @@
 > Behavioral UI notes live in [`OPEN_UI.md`](OPEN_UI.md).
 
 **Last updated:** 2026-12-29  
-**Current shipped baseline:** **v1.0.53 (54)** (`2f7b4ed`) — `RectoCore` 115 tests, `RectoData` 11 tests, unsigned IPA via FlareStore (`xtool` on Linux).
+**Current shipped baseline:** **v1.0.54 (55)** (`9dcf3d6`) — `RectoCore` 122 tests, `RectoData` 11 tests, unsigned IPA via FlareStore (`xtool` on Linux).
 
 ---
 
@@ -103,6 +103,7 @@ Evaluated deliberately and parked so we don't re-litigate them without a trigger
 
 ## 6. Recent Shipped Milestones (Reference)
 
+- **v1.0.54 (55)** — Experimental **Editorial Wash Reel Reading Mode** behind opt-in **Settings → Reading → Reel Reading Mode** toggle (vertical snapping EPUB cards, double-tap highlight, Card Snap stats/rail, Highlight/Bookmark/Share stack, one-tap switch back to Page View).
 - **v1.0.53 (54)** — Saved Smart Shelves inside Library Filter menu; EPUB measured reading-pace chapter & book ETA in footer; Notes header icons fixed (`checklist`/`checkmark` and `rectangle.stack`).
 - **v1.0.52 (53)** — Comic spread offset toggle + `"Go to Page"` jump; Backup Restore dry-run preview sheet; Stats inline Daily Goal menu + tappable `By Year` rows; Notes List multi-select (`All/None`, `Copy`, `Delete`) + Share Card `"Show note"` toggle; clearer CBR/CB7 copy; `ReadwiseExporter.csv` in `RectoCore`.
 - **v1.0.51 (52)** — Slowed **Die Drives Reel** pacing to `1.75 s` (`260 ms` settle); kept **Throw & Reveal** & **Reel Spin**.
