@@ -20,9 +20,19 @@ uses the FlareStore/AltStore route instead:
 
 - Toolchain upgraded to xtool 1.26.0 with slim SDK `epoch=4,darwinTools=1.1.0,oam=1.4.1`.
 - `xtool dev build -c release --ipa` passed with zero warnings and produced a
-  40.75 MB unsigned `Recto.ipa` (version 1.0.50, build 51).
-- Published **v1.0.50 (51)** to `Prathamesh913/Recto` — **Coherent Dice Roll
-  Animation Styles**:
+  40.75 MB unsigned `Recto.ipa` (version 1.0.51, build 52).
+- Published **v1.0.51 (52)** to `Prathamesh913/Recto` — **Die Drives Reel
+  Pacing**:
+  - Slowed the default **Die Drives Reel** animation (`LibraryView.swift`) from
+    `1.15 s` to `1.75 s` with a `260 ms` post-exit settle pause before **Your
+    Next Read** so every bounce and `0.20 s` Reel glide completes cleanly.
+  - **Throw & Reveal**, **Reel Spin**, and the Settings picker remain
+    unchanged.
+  - Release SHA-256: `7e4bd4c96b59011769bb88337c8b927ccd44562f4876a03c22ddc1e913dc8a28`;
+    FlareStore feed size (`42,725,111` bytes) and digest verified against the
+    release asset.
+- Previous release: **v1.0.50 (51)** to `Prathamesh913/Recto` — **Coherent
+  Dice Roll Animation Styles**:
   - **Dice Roll Animation setting** (`Typography.swift`, `TypographyTests.swift`,
     `SettingsView.swift`, implemented with DeepSeek V4.1 Flash 1214 and
     reviewed prior to release): added `DiceRollAnimationStyle`
