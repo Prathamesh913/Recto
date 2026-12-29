@@ -246,6 +246,16 @@ struct SettingsView: View {
                     }
                 }
             }
+
+            toggleRow(
+                icon: "rectangle.stack",
+                title: "Reel Reading Mode",
+                subtitle: "Swipe EPUB chapters vertically as Editorial Wash cards.",
+                isOn: Binding(
+                    get: { appModel.defaults.reelReadingEnabled },
+                    set: { value in appModel.updateDefaults { $0.reelReadingEnabled = value } }
+                )
+            )
         }
     }
 

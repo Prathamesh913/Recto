@@ -1,0 +1,127 @@
+import Foundation
+import Testing
+@testable import RectoCore
+
+@Suite("Reel beat extraction")
+struct ReelBeatsTests {
+    @Test("Strips scripts, styles, svg, comments, and tags")
+    func stripsMarkup() {
+        let html = """
+        <!-- hidden comment -->
+        <style>.x { color: red; }</style>
+        <script>var leak = "secret";</script>
+        <svg><path d="M0 0"/><text>vector</text></svg>
+        <div class="chapter">
+          <h1>Chapter One</h1>
+          <p>First real <em>paragraph</em> here.</p>
+          <p>Second   paragraph   follows.</p>
+        </div>
+        """
+        let beats = ReelBeatExtractor.extract(fromHTML: html, chapterIndex: 2)
+        #expect(beats.map(\.text) == [
+            "Chapter One",
+            "First real paragraph here.",
+            "Second paragraph follows.",
+        ])
+        #expect(beats.map(\.id) == ["ch-2-b-0", "ch-2-b-1", "ch-2-b-2"])
+        #expect(beats.map(\.index) == [0, 1, 2])
+    }
+
+    @Test("Decodes named and numeric entities including smart quotes and em dash")
+    func decodesEntities() {
+        let html = """
+        <p>&ldquo;Wait,&rdquo; she said&mdash;then paused&hellip;</p>
+        <p>&lsquo;Tom&rsquo;s &amp; Jerry&rsquo;s &lt;tale&gt; &quot;ok&quot; &apos;fine&apos; &#39;yes&#39;.</p>
+        <p>Spaces&nbsp;stay&#33; Hex &#x2014; dash&#x201D; end.</p>
+        """
+        let beats = ReelBeatExtractor.extract(fromHTML: html)
+        #expect(beats.count == 3)
+        #expect(beats[0].text == "\u{201C}Wait,\u{201D} she said\u{2014}then paused\u{2026}")
+        #expect(beats[1].text == "\u{2018}Tom\u{2019}s & Jerry\u{2019}s <tale> \"ok\" 'fine' 'yes'.")
+        #expect(beats[2].text == "Spaces stay! Hex \u{2014} dash\u{201D} end.")
+    }
+
+    @Test("Splits long paragraphs at sentence boundaries without cutting words")
+    func splitsLongParagraphs() {
+        let first = "The first sentence is comfortably short."
+        let second = "The second sentence carries a little more detail for the reader."
+        let third = "The third sentence closes out this paragraph nicely."
+        let html = "<p>\(first) \(second) \(third)</p>"
+
+        // A limit that fits two sentences but not all three.
+        let limit = first.count + 1 + second.count
+        let beats = ReelBeatExtractor.extract(fromHTML: html, maxBeatCharacters: limit)
+        #expect(beats.map(\.text) == [
+            "\(first) \(second)",
+            third,
+        ])
+        for beat in beats {
+            #expect(beat.text.count <= limit)
+        }
+
+        // Verify none of the original words were cut.
+        let allWords = beats.flatMap { $0.text.split(separator: " ") }
+        let originalWords = "\(first) \(second) \(third)".split(separator: " ")
+        #expect(allWords == originalWords)
+    }
+
+    @Test("Handles quoted sentence endings and keeps oversized single sentences whole")
+    func quotedAndOversizedSentences() {
+        let quoted = "\"Is this split?\" Yes, it is.\u{201D} Next sentence follows here."
+        let beats = ReelBeatExtractor.extract(fromHTML: "<p>\(quoted)</p>", maxBeatCharacters: 30)
+        #expect(beats.map(\.text) == [
+            "\"Is this split?\" Yes, it is.\u{201D}",
+            "Next sentence follows here.",
+        ])
+
+        let longSentence = String(repeating: "word ", count: 30).trimmingCharacters(in: .whitespaces)
+        let oversized = ReelBeatExtractor.extract(fromHTML: "<p>\(longSentence)</p>", maxBeatCharacters: 40)
+        #expect(oversized.count == 1)
+        #expect(oversized[0].text == longSentence)
+    }
+
+    @Test("Computes short flag, wash variants, deterministic ids, and monotonic progression")
+    func metadata() {
+        let short = "Short beat."
+        let medium = "This sentence is intentionally made long enough to exceed one hundred and thirty five characters so that it is not considered short by the extractor."
+        #expect(medium.count > 135)
+        let html = "<p>\(short)</p><p>\(medium)</p><p>Third beat is here.</p>"
+
+        let beats = ReelBeatExtractor.extract(fromHTML: html, chapterTitle: "Ignored Title", chapterIndex: 7)
+        #expect(beats.count == 3)
+        #expect(beats[0].isShort)
+        #expect(!beats[1].isShort)
+        #expect(beats[2].isShort)
+        #expect(beats.map(\.washVariant) == [0, 1, 2])
+        #expect(beats.map(\.id) == ["ch-7-b-0", "ch-7-b-1", "ch-7-b-2"])
+        #expect(beats[0].chapterProgression == 0)
+        #expect(beats[2].chapterProgression == 1)
+        for pair in zip(beats, beats.dropFirst()) {
+            #expect(pair.0.chapterProgression < pair.1.chapterProgression)
+        }
+        for beat in beats {
+            #expect((0...1).contains(beat.chapterProgression))
+        }
+
+        // Deterministic for the same input.
+        let again = ReelBeatExtractor.extract(fromHTML: html, chapterTitle: "Ignored Title", chapterIndex: 7)
+        #expect(beats == again)
+
+        // Single beat has progression zero and variant zero.
+        let single = ReelBeatExtractor.extract(fromHTML: "<p>Only one beat.</p>")
+        #expect(single.count == 1)
+        #expect(single[0].chapterProgression == 0)
+        #expect(single[0].washVariant == 0)
+    }
+
+    @Test("Empty or boilerplate-only HTML returns no beats")
+    func emptyAndBoilerplate() {
+        #expect(ReelBeatExtractor.extract(fromHTML: "").isEmpty)
+        #expect(ReelBeatExtractor.extract(fromHTML: "   \n  ").isEmpty)
+        #expect(ReelBeatExtractor.extract(fromHTML: "<p> </p><div></div><br/>").isEmpty)
+        #expect(ReelBeatExtractor.extract(fromHTML: "<p>hi</p>").isEmpty)
+        #expect(ReelBeatExtractor.extract(fromHTML: "<!-- only a comment -->").isEmpty)
+        #expect(ReelBeatExtractor.extract(fromHTML: "<script>let x = 1;</script><style>p{}</style>").isEmpty)
+        #expect(ReelBeatExtractor.extract(fromHTML: "<svg><text>graphic</text></svg>").isEmpty)
+    }
+}

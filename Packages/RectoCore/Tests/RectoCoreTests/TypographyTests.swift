@@ -269,6 +269,29 @@ struct TypographyTests {
         let decoded = try JSONDecoder().decode(ReadingDefaults.self, from: legacyData)
         #expect(decoded.shrinkComicsOnImport)
     }
+
+    @Test("Reel reading defaults off, round-trips, and legacy payloads inherit false")
+    func reelReadingDefaults() throws {
+        #expect(!ReadingDefaults.standard.reelReadingEnabled)
+
+        for enabled in [true, false] {
+            var defaults = ReadingDefaults.standard
+            defaults.reelReadingEnabled = enabled
+            let encoded = try JSONEncoder().encode(defaults)
+            let decoded = try JSONDecoder().decode(ReadingDefaults.self, from: encoded)
+            #expect(decoded.reelReadingEnabled == enabled)
+            #expect(decoded == defaults)
+        }
+
+        // Simulate a payload written before the setting existed.
+        let encoded = try JSONEncoder().encode(ReadingDefaults.standard)
+        var object = try #require(JSONSerialization.jsonObject(with: encoded) as? [String: Any])
+        #expect(object["reel_reading_enabled"] as? Bool == false)
+        object.removeValue(forKey: "reel_reading_enabled")
+        let legacyData = try JSONSerialization.data(withJSONObject: object)
+        let legacy = try JSONDecoder().decode(ReadingDefaults.self, from: legacyData)
+        #expect(!legacy.reelReadingEnabled)
+    }
 }
 
 @Suite("Sorting and progress rules")

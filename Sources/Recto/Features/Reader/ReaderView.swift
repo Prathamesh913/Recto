@@ -64,6 +64,7 @@ struct ReaderContentView: View {
         case typography
         case comicSettings
         case contents
+        case reelMode
     }
 
     @State private var comicThumbnailLoader: ComicThumbnailLoader?
@@ -72,6 +73,16 @@ struct ReaderContentView: View {
     @State private var sheetOpener: HUDControl?
     @State private var showGoToPage = false
     @State private var goToPageText = ""
+    @State private var isReelModeActive = false
+    @State private var didInitReelMode = false
+
+    private var isReelActive: Bool {
+        appModel.defaults.reelReadingEnabled
+            && !model.isComic
+            && isReelModeActive
+            && model.loadError == nil
+            && model.publication != nil
+    }
 
     private var theme: ReadingThemeSpec {
         guard model.isComic else { return model.themeSpec }
@@ -84,113 +95,119 @@ struct ReaderContentView: View {
     private var overlayStyle: ReaderOverlayStyle { ReaderOverlayStyle(theme: theme) }
 
     var body: some View {
-        ZStack {
-            theme.backgroundColor.ignoresSafeArea()
+        Group {
+            if isReelActive {
+                ReelReaderView(model: model, onExitReel: { isReelModeActive = false })
+            } else {
+                ZStack {
+                    theme.backgroundColor.ignoresSafeArea()
 
-            if model.isComic, let publication = model.publication, !model.comicPages.isEmpty {
-                ComicReaderContainer(
-                    publication: publication,
-                    pages: model.comicPages,
-                    settings: model.comicSettings,
-                    effectiveRTL: model.comicIsRTL,
-                    currentPage: model.comicPageIndex,
-                    hudVisible: model.hudVisible,
-                    theme: model.themeSpec,
-                    tapZoneMode: appModel.defaults.tapZoneMode,
-                    brightnessEdgeEnabled: appModel.defaults.brightnessEdgeEnabled,
-                    onPageChange: { page in model.updateComicPage(page) },
-                    onToggleHUD: { model.toggleComicHUD() },
-                    onInteraction: { model.notifyComicInteraction() },
-                    onBrightnessFeedback: { value in model.setBrightnessFeedback(value) },
-                    onTurnHandlerReady: { handler in model.comicPageTurnHandler = handler }
-                )
-                .ignoresSafeArea()
-                .accessibilityLabel("Reading area for \(model.book?.title ?? "comic")")
-                .accessibilityFocused($readingAreaFocused)
-            } else if let navigator = model.navigator {
-                ReadiumEPUBContainer(navigator: navigator)
-                    .ignoresSafeArea()
-                    .accessibilityLabel("Reading area for \(model.book?.title ?? "book")")
-                    .accessibilityFocused($readingAreaFocused)
-            }
-
-            if model.isLoading && model.loadError == nil {
-                ProgressView()
-                    .tint(theme.bodyInkColor)
-            }
-
-            if let error = model.loadError {
-                errorView(message: error)
-            }
-
-            if model.loadError == nil, !model.hudVisible, model.footerMode != .hidden {
-                VStack(spacing: 0) {
-                    Spacer()
-                    footer
-                }
-                .transition(.opacity)
-            }
-
-            if model.hudVisible, model.loadError == nil {
-                VStack(spacing: 0) {
-                    topBar
-                    Spacer()
-                    bottomBar
-                }
-                .transition(.opacity)
-            }
-
-            if let pill = model.backPill, model.loadError == nil {
-                VStack {
-                    Spacer()
-                    HStack {
-                        JumpBackPillView(pill: pill, style: overlayStyle) {
-                            model.popJump()
-                        } onDismiss: {
-                            model.dismissBackPill()
-                        }
-                        Spacer()
+                    if model.isComic, let publication = model.publication, !model.comicPages.isEmpty {
+                        ComicReaderContainer(
+                            publication: publication,
+                            pages: model.comicPages,
+                            settings: model.comicSettings,
+                            effectiveRTL: model.comicIsRTL,
+                            currentPage: model.comicPageIndex,
+                            hudVisible: model.hudVisible,
+                            theme: model.themeSpec,
+                            tapZoneMode: appModel.defaults.tapZoneMode,
+                            brightnessEdgeEnabled: appModel.defaults.brightnessEdgeEnabled,
+                            onPageChange: { page in model.updateComicPage(page) },
+                            onToggleHUD: { model.toggleComicHUD() },
+                            onInteraction: { model.notifyComicInteraction() },
+                            onBrightnessFeedback: { value in model.setBrightnessFeedback(value) },
+                            onTurnHandlerReady: { handler in model.comicPageTurnHandler = handler }
+                        )
+                        .ignoresSafeArea()
+                        .accessibilityLabel("Reading area for \(model.book?.title ?? "comic")")
+                        .accessibilityFocused($readingAreaFocused)
+                    } else if let navigator = model.navigator {
+                        ReadiumEPUBContainer(navigator: navigator)
+                            .ignoresSafeArea()
+                            .accessibilityLabel("Reading area for \(model.book?.title ?? "book")")
+                            .accessibilityFocused($readingAreaFocused)
                     }
-                    .padding(.leading, RectoSpacing.md)
-                    .padding(.bottom, model.hudVisible ? (model.isComic && model.comicPages.count > 1 ? 196 : 132) : 64)
-                }
-                .transition(.opacity)
-            }
 
-            if let value = model.brightnessFeedback {
-                brightnessIndicator(value: value)
-                    .transition(.opacity)
-            }
+                    if model.isLoading && model.loadError == nil {
+                        ProgressView()
+                            .tint(theme.bodyInkColor)
+                    }
 
-            if let draft = model.selectionDraft {
-                GeometryReader { geometry in
-                    SelectionOverlayView(
-                        model: model,
-                        draft: draft,
-                        containerSize: geometry.size,
-                        onReturnToReading: { readingAreaFocused = true }
-                    )
-                        .frame(width: geometry.size.width, height: geometry.size.height)
+                    if let error = model.loadError {
+                        errorView(message: error)
+                    }
+
+                    if model.loadError == nil, !model.hudVisible, model.footerMode != .hidden {
+                        VStack(spacing: 0) {
+                            Spacer()
+                            footer
+                        }
+                        .transition(.opacity)
+                    }
+
+                    if model.hudVisible, model.loadError == nil {
+                        VStack(spacing: 0) {
+                            topBar
+                            Spacer()
+                            bottomBar
+                        }
+                        .transition(.opacity)
+                    }
+
+                    if let pill = model.backPill, model.loadError == nil {
+                        VStack {
+                            Spacer()
+                            HStack {
+                                JumpBackPillView(pill: pill, style: overlayStyle) {
+                                    model.popJump()
+                                } onDismiss: {
+                                    model.dismissBackPill()
+                                }
+                                Spacer()
+                            }
+                            .padding(.leading, RectoSpacing.md)
+                            .padding(.bottom, model.hudVisible ? (model.isComic && model.comicPages.count > 1 ? 196 : 132) : 64)
+                        }
+                        .transition(.opacity)
+                    }
+
+                    if let value = model.brightnessFeedback {
+                        brightnessIndicator(value: value)
+                            .transition(.opacity)
+                    }
+
+                    if let draft = model.selectionDraft {
+                        GeometryReader { geometry in
+                            SelectionOverlayView(
+                                model: model,
+                                draft: draft,
+                                containerSize: geometry.size,
+                                onReturnToReading: { readingAreaFocused = true }
+                            )
+                                .frame(width: geometry.size.width, height: geometry.size.height)
+                        }
+                        .ignoresSafeArea()
+                    } else if let annotation = model.activeHighlightAnnotation {
+                        GeometryReader { geometry in
+                            HighlightEditOverlayView(
+                                model: model,
+                                annotation: annotation,
+                                frame: model.activeHighlightFrame ?? .zero,
+                                containerSize: geometry.size,
+                                onReturnToReading: { readingAreaFocused = true }
+                            )
+                            .frame(width: geometry.size.width, height: geometry.size.height)
+                        }
+                        .ignoresSafeArea()
+                    }
                 }
-                .ignoresSafeArea()
-            } else if let annotation = model.activeHighlightAnnotation {
-                GeometryReader { geometry in
-                    HighlightEditOverlayView(
-                        model: model,
-                        annotation: annotation,
-                        frame: model.activeHighlightFrame ?? .zero,
-                        containerSize: geometry.size,
-                        onReturnToReading: { readingAreaFocused = true }
-                    )
-                    .frame(width: geometry.size.width, height: geometry.size.height)
-                }
-                .ignoresSafeArea()
             }
         }
         .background(theme.backgroundColor)
         .background(
             VolumePageTurnOverlay(
-                isEnabled: appModel.defaults.volumeButtonsPageTurn
+                isEnabled: appModel.defaults.volumeButtonsPageTurn && !isReelActive
             ) { forward in
                 model.handleVolumePageTurn(forward: forward)
             }
@@ -199,6 +216,12 @@ struct ReaderContentView: View {
         )
         .onAppear {
             syncIdleTimer()
+            if !didInitReelMode {
+                didInitReelMode = true
+                if !model.isComic && appModel.defaults.reelReadingEnabled {
+                    isReelModeActive = true
+                }
+            }
         }
         .onDisappear {
             UIApplication.shared.isIdleTimerDisabled = false
@@ -278,6 +301,11 @@ struct ReaderContentView: View {
                 hudButton("textformat.size", label: "Typography", control: .typography) {
                     sheetOpener = .typography
                     model.activeSheet = .typography
+                }
+            }
+            if !model.isComic && appModel.defaults.reelReadingEnabled {
+                hudButton("rectangle.stack", label: "Switch to Reel Reading", control: .reelMode) {
+                    isReelModeActive = true
                 }
             }
             if !model.isComic || !model.tocEntries.isEmpty || !model.bookmarks.isEmpty {

@@ -89,6 +89,7 @@ public struct ReadingDefaults: Codable, Equatable, Sendable {
     /// Whether imported CBZ comics are shrunk before they are stored.
     public var shrinkComicsOnImport: Bool
     public var diceRollAnimation: DiceRollAnimationStyle
+    public var reelReadingEnabled: Bool
 
     public init(
         typography: ResolvedTypography = .default,
@@ -105,7 +106,8 @@ public struct ReadingDefaults: Codable, Equatable, Sendable {
         dailyReadingGoal: DailyReadingGoal = .off,
         appTheme: RectoAppTheme = .terracotta,
         shrinkComicsOnImport: Bool = true,
-        diceRollAnimation: DiceRollAnimationStyle = .dieDrivesReel
+        diceRollAnimation: DiceRollAnimationStyle = .dieDrivesReel,
+        reelReadingEnabled: Bool = false
     ) {
         self.typography = typography
         self.tapZoneMode = tapZoneMode
@@ -122,6 +124,7 @@ public struct ReadingDefaults: Codable, Equatable, Sendable {
         self.appTheme = appTheme
         self.shrinkComicsOnImport = shrinkComicsOnImport
         self.diceRollAnimation = diceRollAnimation
+        self.reelReadingEnabled = reelReadingEnabled
     }
 
     public static let standard = ReadingDefaults()
@@ -142,6 +145,7 @@ public struct ReadingDefaults: Codable, Equatable, Sendable {
         case appTheme = "app_theme"
         case shrinkComicsOnImport = "shrink_comics_on_import"
         case diceRollAnimation = "dice_roll_animation"
+        case reelReadingEnabled = "reel_reading_enabled"
     }
 
     public init(from decoder: Decoder) throws {
@@ -162,6 +166,7 @@ public struct ReadingDefaults: Codable, Equatable, Sendable {
         appTheme = try container.decodeIfPresent(RectoAppTheme.self, forKey: .appTheme) ?? fallback.appTheme
         shrinkComicsOnImport = try container.decodeIfPresent(Bool.self, forKey: .shrinkComicsOnImport) ?? fallback.shrinkComicsOnImport
         diceRollAnimation = try container.decodeIfPresent(DiceRollAnimationStyle.self, forKey: .diceRollAnimation) ?? fallback.diceRollAnimation
+        reelReadingEnabled = try container.decodeIfPresent(Bool.self, forKey: .reelReadingEnabled) ?? fallback.reelReadingEnabled
     }
 
     public func resolved(overrides: BookTypographyOverrides?) -> ResolvedTypography {
