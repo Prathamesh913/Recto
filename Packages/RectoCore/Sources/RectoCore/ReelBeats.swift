@@ -23,6 +23,11 @@ public struct ReelBeat: Equatable, Identifiable, Sendable {
     public let chapterProgression: Double
     public let washVariant: Int
     public let kind: Kind
+    /// Optional wide heading banner image (e.g. a chapter header graphic)
+    /// embedded right above the text on this card instead of on its own page.
+    public let leadingBannerSrc: String?
+    public let leadingBannerAlt: String?
+    public let leadingBannerAspectRatio: Double?
 
     public var isMedia: Bool {
         if case .text = kind { return false }
@@ -36,7 +41,10 @@ public struct ReelBeat: Equatable, Identifiable, Sendable {
         isShort: Bool,
         chapterProgression: Double,
         washVariant: Int,
-        kind: Kind = .text
+        kind: Kind = .text,
+        leadingBannerSrc: String? = nil,
+        leadingBannerAlt: String? = nil,
+        leadingBannerAspectRatio: Double? = nil
     ) {
         self.id = id
         self.index = index
@@ -45,6 +53,9 @@ public struct ReelBeat: Equatable, Identifiable, Sendable {
         self.chapterProgression = chapterProgression
         self.washVariant = washVariant
         self.kind = kind
+        self.leadingBannerSrc = leadingBannerSrc
+        self.leadingBannerAlt = leadingBannerAlt
+        self.leadingBannerAspectRatio = leadingBannerAspectRatio
     }
 }
 
@@ -80,9 +91,11 @@ public enum ReelBeatExtractor {
             return "\(blockSentinel)\(tokenPrefix)\(id)\(tokenSuffix)\(blockSentinel)"
         }
 
-        // Strip comments, scripts, and styles before touching markup.
+        // Strip comments, <head> metadata, scripts, and styles before touching
+        // markup so <head><title> never leaks onto reading cards (while
+        // preserving <title> inside <svg> illustrations).
         text = regexReplace("<!--.*?-->", in: text, with: blockSentinel, options: [.dotMatchesLineSeparators])
-        for tag in ["script", "style"] {
+        for tag in ["head", "script", "style"] {
             text = regexReplace(
                 "<\(tag)\\b[^>]*>.*?</\(tag)\\s*>",
                 in: text,

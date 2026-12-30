@@ -194,6 +194,31 @@ struct ReelBeatsTests {
         #expect(beats[0].kind == .image(src: "../Images/hail_mary_ship.jpg", alt: nil))
     }
 
+    @Test("Strips head title metadata without losing SVG titles")
+    func stripsHeadMetadata() {
+        let html = """
+        <html xmlns="http://www.w3.org/1999/xhtml">
+        <head>
+          <title>Chapter 1, Project Hail Mary</title>
+          <meta charset="utf-8"/>
+          <link rel="stylesheet" href="style.css"/>
+        </head>
+        <body>
+          <p>“What’s two plus two?”</p>
+          <svg viewBox="0 0 800 1200">
+            <title>Ship Diagram</title>
+            <image xlink:href="../Images/ship.jpg"/>
+          </svg>
+        </body>
+        </html>
+        """
+        let blocks = ReelBeatExtractor.extractBlocks(fromHTML: html)
+        #expect(blocks == [
+            .text("“What’s two plus two?”"),
+            .image(src: "../Images/ship.jpg", alt: "Ship Diagram"),
+        ])
+    }
+
     @Test("Empty or boilerplate-only HTML returns no beats")
     func emptyAndBoilerplate() {
         #expect(ReelBeatExtractor.extract(fromHTML: "").isEmpty)

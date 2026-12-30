@@ -27,17 +27,18 @@ struct ReelReaderView: View {
     @State private var imageLoader: ReelImageLoader?
     @State private var lastLayoutKey = ""
     @State private var pendingRestoreProgression: Double?
-    @State private var lastTextWidth: CGFloat = 297
-    @State private var lastTextHeight: CGFloat = 560
+    @State private var lastTextWidth: CGFloat = 305
+    @State private var lastTextHeight: CGFloat = 610
     @State private var pendingNoteAnnotation: Annotation?
+    @State private var chapterImageAspectRatios: [String: Double] = [:]
 
     var body: some View {
         GeometryReader { geometry in
             let safeTop = geometry.safeAreaInsets.top
             let safeBottom = geometry.safeAreaInsets.bottom
-            let topContentInset = safeTop + 66
-            let bottomContentInset = safeBottom + 94
-            let textWidth = max(geometry.size.width - 24 - 72, 180)
+            let topContentInset = safeTop + 60
+            let bottomContentInset = safeBottom + 78
+            let textWidth = max(geometry.size.width - 24 - 64, 180)
             let textHeight = max(geometry.size.height - topContentInset - bottomContentInset, 220)
             let layoutKey = Self.makeLayoutKey(
                 size: geometry.size,
@@ -207,11 +208,11 @@ struct ReelReaderView: View {
         return "\(w)x\(h)-\(t)-\(b)-\(f)"
     }
 
-    /// Reading font size for Reel cards, softly aligned to the reader's font
-    /// setting while staying balanced on phone viewports.
+    /// Reading font size for Reel cards, matching normal reader density so
+    /// each vertical card holds roughly one book page of prose.
     private var reelBodyFontSize: CGFloat {
-        let base = 18.5 * CGFloat(model.resolved.fontSizeScale)
-        return min(max(base, 16.5), 21.5)
+        let base = 16.5 * CGFloat(model.resolved.fontSizeScale)
+        return min(max(base, 15.0), 20.5)
     }
 
     // MARK: - Palette & surfaces
@@ -715,8 +716,26 @@ struct ReelReaderView: View {
             guard generation == loadGeneration else { return }
 
             if !blocks.isEmpty || !allowSkippingEmpty || hops == 0 {
+                // Pre-inspect image dimensions for this chapter so wide, thin
+                // heading banners (like "CHAPTER 1") embed cleanly at the top
+                // of the opening text page instead of creating a blank page.
+                var ratios: [String: Double] = [:]
+                if let loader = imageLoader {
+                    for block in blocks {
+                        if case let .image(src, _) = block {
+                            let media = await loader.load(src: src, relativeTo: link)
+                            if case let .image(uiImage, _) = media,
+                               uiImage.size.height > 0 {
+                                ratios[src] = Double(uiImage.size.width / uiImage.size.height)
+                            }
+                        }
+                    }
+                }
+                guard generation == loadGeneration else { return }
+
                 chapterIndex = index
                 chapterBlocks = blocks
+                chapterImageAspectRatios = ratios
                 let paginated = paginate(
                     blocks: blocks,
                     chapterIndex: index,
@@ -783,8 +802,9 @@ struct ReelReaderView: View {
             chapterIndex: chapterIndex,
             textWidth: textWidth,
             regularTextHeight: textHeight - 10,
-            firstPageTextHeight: max(textHeight - 44, 160),
-            fontSize: reelBodyFontSize
+            firstPageTextHeight: max(textHeight - 36, 160),
+            fontSize: reelBodyFontSize,
+            imageAspectRatios: chapterImageAspectRatios
         )
     }
 
@@ -1158,38 +1178,48 @@ private struct ProgressiveBlurEdge: View {
 // MARK: - Viewport-accurate paginator
 
 private enum ReelViewportPaginator {
+    static let lineSpacing: CGFloat = 3.5
+    static let paragraphSpacing: CGFloat = 9
+    static let bannerAspectThreshold: Double = 2.4
+
     static func literataFont(size: CGFloat) -> UIFont {
         UIFont(name: "Literata", size: size)
             ?? UIFont(name: "Georgia", size: size)
             ?? UIFont.systemFont(ofSize: size)
     }
 
-    static func paragraphStyle(lineSpacing: CGFloat, paragraphSpacing: CGFloat) -> NSParagraphStyle {
+    static func paragraphStyle(lineSpacing: CGFloat) -> NSParagraphStyle {
         let style = NSMutableParagraphStyle()
         style.lineSpacing = lineSpacing
-        style.paragraphSpacing = paragraphSpacing
+        style.paragraphSpacing = 0
         style.lineBreakMode = .byWordWrapping
         return style
     }
 
     static func measuredHeight(
-        of text: String,
+        ofParagraphs paragraphs: [String],
         width: CGFloat,
-        font: UIFont,
-        lineSpacing: CGFloat,
-        paragraphSpacing: CGFloat
+        font: UIFont
     ) -> CGFloat {
+        guard !paragraphs.isEmpty else { return 0 }
         let attrs: [NSAttributedString.Key: Any] = [
             .font: font,
-            .paragraphStyle: paragraphStyle(lineSpacing: lineSpacing, paragraphSpacing: paragraphSpacing),
-            .kern: -0.15,
+            .paragraphStyle: paragraphStyle(lineSpacing: lineSpacing),
+            .kern: -0.1,
         ]
-        let rect = NSAttributedString(string: text, attributes: attrs).boundingRect(
-            with: CGSize(width: width, height: .greatestFiniteMagnitude),
-            options: [.usesLineFragmentOrigin, .usesFontLeading],
-            context: nil
-        )
-        return ceil(rect.height)
+        var total: CGFloat = 0
+        for (idx, paragraph) in paragraphs.enumerated() {
+            let rect = NSAttributedString(string: paragraph, attributes: attrs).boundingRect(
+                with: CGSize(width: width, height: .greatestFiniteMagnitude),
+                options: [.usesLineFragmentOrigin, .usesFontLeading],
+                context: nil
+            )
+            total += ceil(rect.height)
+            if idx > 0 {
+                total += paragraphSpacing
+            }
+        }
+        return total
     }
 
     static func paginate(
@@ -1198,31 +1228,48 @@ private enum ReelViewportPaginator {
         textWidth: CGFloat,
         regularTextHeight: CGFloat,
         firstPageTextHeight: CGFloat,
-        fontSize: CGFloat
+        fontSize: CGFloat,
+        imageAspectRatios: [String: Double] = [:]
     ) -> [ReelBeat] {
         let font = literataFont(size: fontSize)
-        let lineSpacing: CGFloat = 5
-        let paragraphSpacing: CGFloat = 13
+
+        struct TextPage {
+            var paragraphs: [String]
+            var bannerSrc: String?
+            var bannerAlt: String?
+            var bannerRatio: Double?
+        }
 
         enum RawPage {
-            case text(String)
+            case text(TextPage)
             case image(src: String, alt: String?)
             case svg(markup: String, alt: String?)
         }
 
         var pages: [RawPage] = []
-        var currentText = ""
+        var currentParagraphs: [String] = []
+        var pendingBanner: (src: String, alt: String?, ratio: Double)?
 
         func currentLimit() -> CGFloat {
-            pages.isEmpty ? firstPageTextHeight : regularTextHeight
+            var limit = pages.isEmpty ? firstPageTextHeight : regularTextHeight
+            if let banner = pendingBanner {
+                let estimatedHeight = min(max(textWidth / CGFloat(max(banner.ratio, 1)), 28), 110)
+                limit -= (estimatedHeight + 16)
+            }
+            return max(limit, 120)
         }
 
         func flush() {
-            let trimmed = currentText.trimmingCharacters(in: .whitespacesAndNewlines)
-            if !trimmed.isEmpty {
-                pages.append(.text(trimmed))
+            if !currentParagraphs.isEmpty {
+                pages.append(.text(TextPage(
+                    paragraphs: currentParagraphs,
+                    bannerSrc: pendingBanner?.src,
+                    bannerAlt: pendingBanner?.alt,
+                    bannerRatio: pendingBanner?.ratio
+                )))
+                currentParagraphs = []
+                pendingBanner = nil
             }
-            currentText = ""
         }
 
         func appendUnit(_ unit: String) {
@@ -1230,53 +1277,38 @@ private enum ReelViewportPaginator {
             guard !cleaned.isEmpty else { return }
 
             let limit = currentLimit()
-            if currentText.isEmpty {
-                if measuredHeight(
-                    of: cleaned,
-                    width: textWidth,
-                    font: font,
-                    lineSpacing: lineSpacing,
-                    paragraphSpacing: paragraphSpacing
-                ) <= limit {
-                    currentText = cleaned
-                } else {
-                    // Split oversized paragraph cleanly at sentence boundaries.
-                    let sentences = ReelBeatExtractor.splitSentences(cleaned)
-                    for sentence in sentences {
-                        let sLimit = currentLimit()
-                        if currentText.isEmpty {
-                            currentText = sentence
-                        } else {
-                            let candidate = currentText + " " + sentence
-                            if measuredHeight(
-                                of: candidate,
-                                width: textWidth,
-                                font: font,
-                                lineSpacing: lineSpacing,
-                                paragraphSpacing: paragraphSpacing
-                            ) <= sLimit {
-                                currentText = candidate
-                            } else {
-                                flush()
-                                currentText = sentence
-                            }
-                        }
+            var candidate = currentParagraphs
+            candidate.append(cleaned)
+            if measuredHeight(ofParagraphs: candidate, width: textWidth, font: font) <= limit {
+                currentParagraphs = candidate
+                return
+            }
+
+            if currentParagraphs.isEmpty {
+                // Single paragraph exceeds an entire page: split cleanly at sentence boundaries.
+                let sentences = ReelBeatExtractor.splitSentences(cleaned)
+                var sentenceChunk = ""
+                for sentence in sentences {
+                    let sLimit = currentLimit()
+                    let proposed = sentenceChunk.isEmpty ? sentence : (sentenceChunk + " " + sentence)
+                    if measuredHeight(ofParagraphs: [proposed], width: textWidth, font: font) <= sLimit {
+                        sentenceChunk = proposed
+                    } else if !sentenceChunk.isEmpty {
+                        currentParagraphs = [sentenceChunk]
+                        flush()
+                        sentenceChunk = sentence
+                    } else {
+                        currentParagraphs = [sentence]
+                        flush()
+                        sentenceChunk = ""
                     }
                 }
-            } else {
-                let candidate = currentText + "\n\n" + cleaned
-                if measuredHeight(
-                    of: candidate,
-                    width: textWidth,
-                    font: font,
-                    lineSpacing: lineSpacing,
-                    paragraphSpacing: paragraphSpacing
-                ) <= limit {
-                    currentText = candidate
-                } else {
-                    flush()
-                    appendUnit(cleaned)
+                if !sentenceChunk.isEmpty {
+                    currentParagraphs = [sentenceChunk]
                 }
+            } else {
+                flush()
+                appendUnit(cleaned)
             }
         }
 
@@ -1285,8 +1317,13 @@ private enum ReelViewportPaginator {
             case .sceneBreak:
                 flush()
             case let .image(src, alt):
-                flush()
-                pages.append(.image(src: src, alt: alt))
+                if let ratio = imageAspectRatios[src], ratio >= bannerAspectThreshold {
+                    flush()
+                    pendingBanner = (src: src, alt: alt, ratio: ratio)
+                } else {
+                    flush()
+                    pages.append(.image(src: src, alt: alt))
+                }
             case let .svg(markup, alt):
                 flush()
                 pages.append(.svg(markup: markup, alt: alt))
@@ -1296,20 +1333,30 @@ private enum ReelViewportPaginator {
         }
         flush()
 
+        // If a chapter ended with only a banner image and no following prose, emit it as a standalone media card.
+        if let banner = pendingBanner {
+            pages.append(.image(src: banner.src, alt: banner.alt))
+            pendingBanner = nil
+        }
+
         let total = pages.count
         return pages.enumerated().map { index, page in
             let progression = min(max(Double(index) / Double(max(total - 1, 1)), 0), 1)
             switch page {
-            case let .text(pageText):
-                let isShort = !pageText.contains("\n\n") && pageText.count <= 135
+            case let .text(textPage):
+                let joined = textPage.paragraphs.joined(separator: "\n")
+                let isShort = textPage.paragraphs.count == 1 && joined.count <= 135 && textPage.bannerSrc == nil
                 return ReelBeat(
                     id: "ch-\(chapterIndex)-p-\(index)",
                     index: index,
-                    text: pageText,
+                    text: joined,
                     isShort: isShort,
                     chapterProgression: progression,
                     washVariant: index % 3,
-                    kind: .text
+                    kind: .text,
+                    leadingBannerSrc: textPage.bannerSrc,
+                    leadingBannerAlt: textPage.bannerAlt,
+                    leadingBannerAspectRatio: textPage.bannerRatio
                 )
             case let .image(src, alt):
                 return ReelBeat(
@@ -1440,11 +1487,16 @@ private struct ReelBeatCard: View {
     let onNextChapter: () -> Void
 
     @State private var loadedMedia: ReelImageLoader.LoadedMedia?
+    @State private var loadedBanner: ReelImageLoader.LoadedMedia?
 
     private var eyebrow: String? {
-        if beat.index == 0 { return chapterLabel }
+        if beat.index == 0 && beat.leadingBannerSrc == nil { return chapterLabel }
         if isFinalBeat && hasNextChapter { return "Chapter Complete" }
         return nil
+    }
+
+    private var paragraphs: [String] {
+        beat.text.components(separatedBy: "\n").filter { !$0.isEmpty }
     }
 
     private var showsOpeningQuoteMark: Bool {
@@ -1453,7 +1505,7 @@ private struct ReelBeatCard: View {
     }
 
     private var textSize: CGFloat {
-        beat.isShort ? min(bodyFontSize + 4.5, 25) : bodyFontSize
+        beat.isShort ? min(bodyFontSize + 4.0, 23) : bodyFontSize
     }
 
     var body: some View {
@@ -1497,6 +1549,11 @@ private struct ReelBeatCard: View {
                     .tracking(0.84)
                     .textCase(.uppercase)
                     .foregroundStyle(RectoColors.accent)
+                    .padding(.bottom, 12)
+            }
+
+            if beat.leadingBannerSrc != nil {
+                bannerHeader
                     .padding(.bottom, 16)
             }
 
@@ -1508,13 +1565,17 @@ private struct ReelBeatCard: View {
                     .accessibilityHidden(true)
             }
 
-            Text(highlightedAttributedText)
-                .font(RectoType.readingSerif(textSize, weight: .regular, relativeTo: .body))
-                .lineSpacing(5)
-                .tracking(-0.15)
-                .foregroundStyle(palette.ink)
-                .multilineTextAlignment(.leading)
-                .fixedSize(horizontal: false, vertical: true)
+            VStack(alignment: .leading, spacing: ReelViewportPaginator.paragraphSpacing) {
+                ForEach(Array(paragraphs.enumerated()), id: \.offset) { _, paragraph in
+                    Text(highlightedAttributedText(for: paragraph))
+                        .font(RectoType.readingSerif(textSize, weight: .regular, relativeTo: .body))
+                        .lineSpacing(ReelViewportPaginator.lineSpacing)
+                        .tracking(-0.1)
+                        .foregroundStyle(palette.ink)
+                        .multilineTextAlignment(.leading)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
 
             if isFinalBeat && hasNextChapter {
                 Button(action: onNextChapter) {
@@ -1527,7 +1588,7 @@ private struct ReelBeatCard: View {
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(RectoTactileButtonStyle(reduceMotion: reduceMotion))
-                .padding(.top, 22)
+                .padding(.top, 20)
                 .accessibilityLabel("Next Chapter")
             }
 
@@ -1535,34 +1596,70 @@ private struct ReelBeatCard: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .padding(.leading, 24)
-        .padding(.trailing, 72)
+        .padding(.trailing, 64)
         .padding(.top, topInset)
         .padding(.bottom, bottomInset)
+        .task(id: beat.leadingBannerSrc) {
+            guard let src = beat.leadingBannerSrc, let loader = imageLoader else { return }
+            loadedBanner = await loader.load(src: src, relativeTo: chapterLink)
+        }
     }
 
-    private var highlightedAttributedText: AttributedString {
-        var attributed = AttributedString(beat.text)
+    @ViewBuilder
+    private var bannerHeader: some View {
+        switch loadedBanner {
+        case let .image(uiImage, data):
+            Button {
+                onOpenLightbox(LightboxPayload(imageData: data, svg: nil, caption: beat.leadingBannerAlt, title: beat.leadingBannerAlt))
+            } label: {
+                Image(uiImage: uiImage)
+                    .resizable()
+                    .scaledToFit()
+                    .frame(maxWidth: .infinity, maxHeight: 96, alignment: .leading)
+                    .padding(.vertical, palette.isDark ? 6 : 0)
+                    .padding(.horizontal, palette.isDark ? 8 : 0)
+                    .background {
+                        if palette.isDark {
+                            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                .fill(Color(hex: "#FAF7F2"))
+                        }
+                    }
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(beat.leadingBannerAlt ?? chapterLabel)
+        default:
+            Color.clear
+                .frame(height: 36)
+        }
+    }
+
+    private func highlightedAttributedText(for segment: String) -> AttributedString {
+        var attributed = AttributedString(segment)
         guard !matchingAnnotations.isEmpty else { return attributed }
 
-        let base = beat.text
         for annotation in matchingAnnotations {
             let quote = annotation.quoteExact.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !quote.isEmpty else { continue }
-            var searchStart = base.startIndex
-            while searchStart < base.endIndex,
-                  let found = base.range(of: quote, range: searchStart..<base.endIndex) {
-                if let attrStart = AttributedString.Index(found.lowerBound, within: attributed),
-                   let attrEnd = AttributedString.Index(found.upperBound, within: attributed) {
-                    if annotation.style == .underline {
-                        attributed[attrStart..<attrEnd].underlineStyle = Text.LineStyle(
-                            pattern: .solid,
-                            color: palette.highlightUnderline(for: annotation.colorKey)
-                        )
-                    } else {
-                        attributed[attrStart..<attrEnd].backgroundColor = palette.highlightBackground(for: annotation.colorKey)
+            let candidateQuotes = quote.contains("\n")
+                ? quote.components(separatedBy: "\n").map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
+                : [quote]
+            for piece in candidateQuotes {
+                var searchStart = segment.startIndex
+                while searchStart < segment.endIndex,
+                      let found = segment.range(of: piece, range: searchStart..<segment.endIndex) {
+                    if let attrStart = AttributedString.Index(found.lowerBound, within: attributed),
+                       let attrEnd = AttributedString.Index(found.upperBound, within: attributed) {
+                        if annotation.style == .underline {
+                            attributed[attrStart..<attrEnd].underlineStyle = Text.LineStyle(
+                                pattern: .solid,
+                                color: palette.highlightUnderline(for: annotation.colorKey)
+                            )
+                        } else {
+                            attributed[attrStart..<attrEnd].backgroundColor = palette.highlightBackground(for: annotation.colorKey)
+                        }
                     }
+                    searchStart = found.upperBound
                 }
-                searchStart = found.upperBound
             }
         }
         return attributed
@@ -1622,7 +1719,16 @@ private struct ReelBeatCard: View {
         switch beat.kind {
         case let .image(_, alt), let .svg(_, alt):
             let trimmed = alt?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-            return trimmed.isEmpty ? nil : trimmed
+            guard !trimmed.isEmpty else { return nil }
+            let lower = trimmed.lowercased()
+            // Suppress raw publisher cataloging alt strings and redundant chapter labels.
+            if lower.hasPrefix("book title,") || lower == chapterLabel.lowercased() {
+                return nil
+            }
+            if trimmed.count > 100 && trimmed.filter({ $0 == "," }).count >= 3 {
+                return nil
+            }
+            return trimmed
         case .text:
             return nil
         }
@@ -1659,7 +1765,6 @@ private struct ReelBeatCard: View {
                     Image(uiImage: uiImage)
                         .resizable()
                         .scaledToFit()
-                        .frame(maxWidth: .infinity, maxHeight: 500)
                         .padding(palette.isDark ? 10 : 0)
                         .background(
                             RoundedRectangle(cornerRadius: RectoRadius.sheet, style: .continuous)
@@ -1671,6 +1776,7 @@ private struct ReelBeatCard: View {
                                 .strokeBorder(RectoColors.hairline, lineWidth: 0.5)
                         )
                         .shadow(color: Color.black.opacity(palette.isDark ? 0.28 : 0.08), radius: 14, y: 6)
+                        .frame(maxWidth: .infinity, maxHeight: 500)
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(alt ?? "Book illustration. Tap to zoom.")
@@ -2031,9 +2137,9 @@ private struct SelectablePassageTextView: UIViewRepresentable {
         textView.tintColor = UIColor(accentColor)
 
         let paragraph = NSMutableParagraphStyle()
-        paragraph.lineSpacing = 5
-        paragraph.paragraphSpacing = 12
-        let font = ReelViewportPaginator.literataFont(size: 18)
+        paragraph.lineSpacing = ReelViewportPaginator.lineSpacing
+        paragraph.paragraphSpacing = ReelViewportPaginator.paragraphSpacing
+        let font = ReelViewportPaginator.literataFont(size: 16.5)
         let color = isDark ? UIColor(red: 0.96, green: 0.94, blue: 0.91, alpha: 1) : UIColor(red: 0.09, green: 0.09, blue: 0.08, alpha: 1)
         textView.attributedText = NSAttributedString(
             string: text,
