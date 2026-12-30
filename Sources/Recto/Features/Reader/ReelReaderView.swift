@@ -781,8 +781,17 @@ private struct ReelBeatCard: View {
         return "Beat \(beat.index + 1)"
     }
 
+    private var paragraphs: [String] {
+        beat.text.components(separatedBy: "\n\n").filter { !$0.isEmpty }
+    }
+
+    private var showsOpeningQuoteMark: Bool {
+        guard beat.isShort, let first = beat.text.first else { return false }
+        return !["“", "\"", "‘", "'"].contains(first)
+    }
+
     private var textSize: CGFloat {
-        beat.isShort ? 26 : 21.5
+        beat.isShort ? 24 : 19
     }
 
     var body: some View {
@@ -821,29 +830,35 @@ private struct ReelBeatCard: View {
                 .foregroundStyle(RectoColors.accent)
                 .padding(.bottom, 16)
 
-            Text("“")
-                .font(RectoType.serif(52, weight: .regular))
-                .foregroundStyle(palette.ink.opacity(0.24))
-                .padding(.bottom, 8)
-                .accessibilityHidden(true)
+            if showsOpeningQuoteMark {
+                Text("“")
+                    .font(RectoType.serif(52, weight: .regular))
+                    .foregroundStyle(palette.ink.opacity(0.24))
+                    .padding(.bottom, 6)
+                    .accessibilityHidden(true)
+            }
 
-            Text(beat.text)
-                .font(RectoType.readingSerif(textSize, weight: .regular, relativeTo: .body))
-                .lineSpacing(5)
-                .tracking(-0.3)
-                .foregroundStyle(palette.ink)
-                .multilineTextAlignment(.leading)
-                .fixedSize(horizontal: false, vertical: true)
-                .padding(.horizontal, isHighlighted ? 5 : 0)
-                .padding(.vertical, isHighlighted ? 2 : 0)
-                .background(
-                    RoundedRectangle(cornerRadius: 6, style: .continuous)
-                        .fill(isHighlighted ? palette.highlightFill : Color.clear)
-                )
-                .animation(
-                    reduceMotion ? nil : .easeOut(duration: 0.18),
-                    value: isHighlighted
-                )
+            VStack(alignment: .leading, spacing: 14) {
+                ForEach(Array(paragraphs.enumerated()), id: \.offset) { _, paragraph in
+                    Text(paragraph)
+                        .font(RectoType.readingSerif(textSize, weight: .regular, relativeTo: .body))
+                        .lineSpacing(beat.isShort ? 5 : 5.5)
+                        .tracking(-0.2)
+                        .foregroundStyle(palette.ink)
+                        .multilineTextAlignment(.leading)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            .padding(.horizontal, isHighlighted ? 8 : 0)
+            .padding(.vertical, isHighlighted ? 6 : 0)
+            .background(
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .fill(isHighlighted ? palette.highlightFill : Color.clear)
+            )
+            .animation(
+                reduceMotion ? nil : .easeOut(duration: 0.18),
+                value: isHighlighted
+            )
 
             if isFinalBeat && hasNextChapter {
                 Button(action: onNextChapter) {
@@ -861,9 +876,9 @@ private struct ReelBeatCard: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.leading, 26)
+        .padding(.leading, 24)
         .padding(.trailing, 48)
-        .padding(.top, 96)
-        .padding(.bottom, 136)
+        .padding(.top, 88)
+        .padding(.bottom, 132)
     }
 }

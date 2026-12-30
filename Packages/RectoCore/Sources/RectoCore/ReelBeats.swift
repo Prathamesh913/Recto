@@ -30,15 +30,97 @@ public struct ReelBeat: Equatable, Identifiable, Sendable {
 /// deterministic reading cards for Reel Reading Mode.
 public enum ReelBeatExtractor {
     private static let blockSentinel = "\u{0001}"
+    private static let sceneBreakSentinel = "\u{0002}"
+
+    /// Counts readable words inside an EPUB chapter XHTML document using the
+    /// same markup stripping and entity decoding as beat extraction.
+    public static func wordCount(inHTML html: String) -> Int {
+        let plain = extractPlainFragments(fromHTML: html)
+        return plain.reduce(0) { total, fragment in
+            guard fragment != sceneBreakSentinel else { return total }
+            return total + fragment.split(whereSeparator: { $0.isWhitespace }).count
+        }
+    }
 
     public static func extract(
         fromHTML html: String,
         chapterTitle: String = "",
         chapterIndex: Int = 0,
-        maxBeatCharacters: Int = 360
+        maxBeatCharacters: Int = 620,
+        packParagraphs: Bool = true
     ) -> [ReelBeat] {
         _ = chapterTitle
 
+        let limit = max(maxBeatCharacters, 1)
+        let fragments = extractPlainFragments(fromHTML: html)
+
+        // First normalize each fragment into <= limit pieces, preserving scene
+        // break sentinels as hard boundaries.
+        var pieces: [String] = []
+        for fragment in fragments {
+            if fragment == sceneBreakSentinel {
+                pieces.append(sceneBreakSentinel)
+                continue
+            }
+            if isVisualSceneBreak(fragment) {
+                pieces.append(sceneBreakSentinel)
+                continue
+            }
+            guard fragment.count >= 4 else { continue }
+            if fragment.count <= limit {
+                pieces.append(fragment)
+            } else {
+                let sentences = splitSentences(fragment)
+                pieces.append(contentsOf: chunkSentences(sentences, maxBeatCharacters: limit))
+            }
+        }
+
+        var rawBeats: [String] = []
+        if packParagraphs {
+            var current = ""
+            func flush() {
+                let trimmed = current.trimmingCharacters(in: .whitespacesAndNewlines)
+                if !trimmed.isEmpty {
+                    rawBeats.append(trimmed)
+                }
+                current = ""
+            }
+
+            for piece in pieces {
+                if piece == sceneBreakSentinel {
+                    flush()
+                    continue
+                }
+                if current.isEmpty {
+                    current = piece
+                } else if current.count + 2 + piece.count <= limit {
+                    current += "\n\n" + piece
+                } else {
+                    flush()
+                    current = piece
+                }
+            }
+            flush()
+        } else {
+            rawBeats = pieces.filter { $0 != sceneBreakSentinel }
+        }
+
+        let total = rawBeats.count
+        return rawBeats.enumerated().map { index, beatText in
+            let progression = min(max(Double(index) / Double(max(total - 1, 1)), 0), 1)
+            let isShort = !beatText.contains("\n\n") && beatText.count <= 135
+            return ReelBeat(
+                id: "ch-\(chapterIndex)-b-\(index)",
+                index: index,
+                text: beatText,
+                isShort: isShort,
+                chapterProgression: progression,
+                washVariant: index % 3
+            )
+        }
+    }
+
+    private static func extractPlainFragments(fromHTML html: String) -> [String] {
         var text = html
 
         // Strip comments and non-content elements before touching markup.
@@ -51,6 +133,9 @@ public enum ReelBeatExtractor {
                 options: [.caseInsensitive, .dotMatchesLineSeparators]
             )
         }
+
+        // Convert horizontal rules into explicit scene-break boundaries.
+        text = regexReplace("<hr\\b[^>]*>", in: text, with: blockSentinel + sceneBreakSentinel + blockSentinel, options: [.caseInsensitive])
 
         // Convert block boundaries into paragraph separators.
         let blockPatterns = [
@@ -74,31 +159,17 @@ public enum ReelBeatExtractor {
         // sentinel.
         text = regexReplace("\\s+", in: text, with: " ", options: [])
 
-        let limit = max(maxBeatCharacters, 1)
-        var rawBeats: [String] = []
-        for fragment in text.components(separatedBy: blockSentinel) {
-            let paragraph = fragment.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard paragraph.count >= 4 else { continue }
-            if paragraph.count <= limit {
-                rawBeats.append(paragraph)
-            } else {
-                let sentences = splitSentences(paragraph)
-                rawBeats.append(contentsOf: chunkSentences(sentences, maxBeatCharacters: limit))
-            }
+        return text.components(separatedBy: blockSentinel).compactMap { raw in
+            let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+            return trimmed.isEmpty ? nil : trimmed
         }
+    }
 
-        let total = rawBeats.count
-        return rawBeats.enumerated().map { index, beatText in
-            let progression = min(max(Double(index) / Double(max(total - 1, 1)), 0), 1)
-            return ReelBeat(
-                id: "ch-\(chapterIndex)-b-\(index)",
-                index: index,
-                text: beatText,
-                isShort: beatText.count <= 135,
-                chapterProgression: progression,
-                washVariant: index % 3
-            )
-        }
+    private static func isVisualSceneBreak(_ text: String) -> Bool {
+        let stripped = text.filter { !$0.isWhitespace }
+        guard !stripped.isEmpty, stripped.count <= 9 else { return false }
+        let markers = CharacterSet(charactersIn: "*•·—–-_=~#~§†‡")
+        return stripped.unicodeScalars.allSatisfy { markers.contains($0) }
     }
 
     // MARK: - Sentence splitting

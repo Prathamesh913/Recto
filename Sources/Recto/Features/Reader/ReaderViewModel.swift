@@ -60,6 +60,10 @@ final class ReaderViewModel {
     var bookPositionCount: Int = 1
     var footerMode: FooterMode = .chapterAndBook
     var measuredWordsPerMinute: Double = ReadingPaceCalculator.defaultWordsPerMinute
+    var currentChapterWordCount: Int?
+
+    @ObservationIgnored private var chapterWordCountsByHref: [String: Int] = [:]
+    @ObservationIgnored private var chapterWordCountTask: Task<Void, Never>?
 
     var hudVisible = false
     var selectionDraft: SelectionDraft?
@@ -619,6 +623,37 @@ final class ReaderViewModel {
         }
         activityTracker.activity(progression: totalProgression, at: Date())
         configurePageTurnScrollViews()
+        if !isComic {
+            refreshChapterWordCountIfNeeded(for: href)
+        }
+    }
+
+    private func refreshChapterWordCountIfNeeded(for href: String) {
+        let baseHref = href.split(separator: "#").first.map(String.init) ?? href
+        if let cached = chapterWordCountsByHref[baseHref] {
+            if currentChapterWordCount != cached {
+                currentChapterWordCount = cached
+            }
+            return
+        }
+        currentChapterWordCount = nil
+        chapterWordCountTask?.cancel()
+        guard let publication,
+              let link = publication.readingOrder.first(where: {
+                  let candidate = $0.url().string.split(separator: "#").first.map(String.init) ?? $0.url().string
+                  return candidate == baseHref || candidate.removingPercentEncoding == baseHref.removingPercentEncoding
+              })
+        else { return }
+        chapterWordCountTask = Task { @MainActor [weak self] in
+            guard let resource = publication.get(link),
+                  case let .success(html) = await resource.read().asString(),
+                  !Task.isCancelled
+            else { return }
+            let words = ReelBeatExtractor.wordCount(inHTML: html)
+            guard let self, !Task.isCancelled else { return }
+            self.chapterWordCountsByHref[baseHref] = words
+            self.currentChapterWordCount = words
+        }
     }
 
     private func nearestPosition(to progression: Double) -> Locator? {
@@ -722,6 +757,7 @@ final class ReaderViewModel {
         await finishActivity()
         await saveCurrentProgress()
         pillHideTask?.cancel()
+        chapterWordCountTask?.cancel()
         appModel.closeReader()
     }
 
@@ -762,14 +798,14 @@ final class ReaderViewModel {
 
     var estimatedChapterTimeRemaining: String? {
         guard !isComic,
-              let minutes = ReadingPaceCalculator.estimatedChapterMinutesRemaining(
-                wordCount: book?.wordCount,
-                chapterPageCount: chapterPageCount,
-                bookPositionCount: bookPositionCount,
-                chapterProgression: chapterProgression,
-                wordsPerMinute: measuredWordsPerMinute
-              )
+              let words = currentChapterWordCount,
+              words > 0,
+              measuredWordsPerMinute > 0
         else { return nil }
+        let clampedProg = min(max(chapterProgression, 0), 1)
+        guard clampedProg < 1 else { return nil }
+        let remainingWords = Double(words) * (1 - clampedProg)
+        let minutes = Int((remainingWords / measuredWordsPerMinute).rounded())
         return ReadingPaceCalculator.formatTimeRemaining(minutes: minutes)
     }
 
