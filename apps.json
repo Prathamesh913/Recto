@@ -16,12 +16,22 @@
       "iconURL": "https://raw.githubusercontent.com/Prathamesh913/Recto/main/icon.png",
       "tintColor": "BC432B",
       "category": "productivity",
-      "size": 44700223,
+      "size": 44791095,
       "appPermissions": {
         "entitlements": [],
         "privacy": {}
       },
       "versions": [
+        {
+          "version": "1.0.57",
+          "buildVersion": "58",
+          "date": "2026-12-30",
+          "localizedDescription": "Reel Pagination & Metadata Fix: strips HTML <head>/<title> so phantom cards like 'Cover' and 'Chapter 1, Project Hail Mary' never appear (while keeping SVG titles); fixes double-counted paragraph breaks and matches normal reader font density (16.5 pt Literata, single newline, 9 pt paragraph gap); embeds wide chapter-heading banners right above opening prose instead of stretching an empty white card; hugs standalone illustration frames tightly to their image aspect ratio; suppresses noisy publisher cataloging alt captions.",
+          "downloadURL": "https://github.com/Prathamesh913/Recto/releases/download/v1.0.57-b58/Recto.ipa",
+          "size": 44791095,
+          "sha256": "92950eb4b50c990eff501d4646eec0d80d202038f66745e8ca73caabbc6fc379",
+          "minOSVersion": "17.0"
+        },
         {
           "version": "1.0.56",
           "buildVersion": "57",
