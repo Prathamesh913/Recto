@@ -16,12 +16,22 @@
       "iconURL": "https://raw.githubusercontent.com/Prathamesh913/Recto/main/icon.png",
       "tintColor": "BC432B",
       "category": "productivity",
-      "size": 45113751,
+      "size": 45132975,
       "appPermissions": {
         "entitlements": [],
         "privacy": {}
       },
       "versions": [
+        {
+          "version": "1.0.60",
+          "buildVersion": "61",
+          "date": "2026-12-30",
+          "localizedDescription": "Reel Reliability & Highlight Fix: waits for saved progress before Reel bootstrap (no more always-start-at-cover), ignores hidden Readium navigator overwrites while Reel is active, restores exact cards via locator position, packs more text per card to match normal reader density, limits haptics to chapter-boundary transitions only, and fixes the highlighter pen collapsing the page (no UITextView scroll-to-visible jump).",
+          "downloadURL": "https://github.com/Prathamesh913/Recto/releases/download/v1.0.60-b61/Recto.ipa",
+          "size": 45132975,
+          "sha256": "924d4c28b7d5adea91200e770749b01a39fe86d8fc47e06417189527668f46f2",
+          "minOSVersion": "17.0"
+        },
         {
           "version": "1.0.59",
           "buildVersion": "60",
