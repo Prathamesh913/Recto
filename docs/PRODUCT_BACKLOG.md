@@ -6,7 +6,7 @@
 > Behavioral UI notes live in [`OPEN_UI.md`](OPEN_UI.md).
 
 **Last updated:** 2026-12-30  
-**Current shipped baseline:** **v1.0.59 (60)** (`cc297f2`) — `RectoCore` 126 tests, `RectoData` 11 tests, unsigned IPA via FlareStore (`xtool` on Linux).
+**Current shipped baseline:** **v1.0.60 (61)** (`aa3a923`) — `RectoCore` 126 tests, `RectoData` 11 tests, unsigned IPA via FlareStore (`xtool` on Linux).
 
 ---
 
@@ -103,6 +103,7 @@ Evaluated deliberately and parked so we don't re-litigate them without a trigger
 
 ## 6. Recent Shipped Milestones (Reference)
 
+- **v1.0.60 (61)** — **Reel Reliability & Highlight Fix**: waits for saved progress before Reel bootstrap; ignores hidden Readium navigator overwrites while Reel is active; restores exact cards via locator `position`; denser viewport pagination matching normal reader; haptics only on chapter-boundary transitions; fixes highlighter pen collapsing the page (UITextView scroll-to-visible jump).
 - **v1.0.59 (60)** — **Reel Position Persistence & Theme Picker**: saves and restores exact Reel chapter/page across closes/reopens (fixing stale hidden-navigator overwrites) and syncs back to normal page view; lets `Match App Theme` follow iOS System Light/Dark mode live; adds compact Reel top-bar theme picker with `Match App Theme` plus `Paper`, `Sepia`, `Slate`, `OLED`, and `E-Ink` swatches.
 - **v1.0.58 (59)** — **Reel Theme, Inline Highlight Bar & Chapter Swipe**: matches Reel backgrounds/ink tokens to the selected app theme (same as Notes cards) with frosted stats pill; replaces the highlight bottom sheet with in-place selectable text + normal-mode floating pill; removes redundant top eyebrow callouts; adds continuous vertical overscroll navigation across chapter boundaries (pull up → next chapter start, pull down → previous chapter end).
 - **v1.0.57 (58)** — **Reel Pagination & Metadata Fix**: strips HTML `<head>/<title>` (preserving SVG titles), fixes double-counted paragraph breaks to match normal reader page density (`16.5 pt` Literata, single `\n`, `9 pt` gap), embeds wide chapter banners above opening prose, hugs standalone illustrations tightly to aspect ratio, and filters noisy publisher `alt` captions.

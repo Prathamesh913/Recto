@@ -20,8 +20,26 @@ uses the FlareStore/AltStore route instead:
 
 - Toolchain upgraded to xtool 1.26.0 with slim SDK `epoch=4,darwinTools=1.1.0,oam=1.4.1`.
 - `xtool dev build -c release --ipa` passed with zero warnings and produced a
-  43.02 MB unsigned `Recto.ipa` (version 1.0.59, build 60).
-- Published **v1.0.59 (60)** to `Prathamesh913/Recto` — **Reel Position
+  43.04 MB unsigned `Recto.ipa` (version 1.0.60, build 61).
+- Published **v1.0.60 (61)** to `Prathamesh913/Recto` — **Reel Reliability &
+  Highlight Fix**:
+  - **Position restore race & navigator clobber** (`ReaderView.swift`,
+    `ReaderViewModel.swift`, `ReelReaderView.swift`): Reel waits until
+    `!isLoading` before bootstrap; `locationDidChange` is ignored while
+    `isReelModeActive`; saved locators store Reel card index in
+    `locations.position` for exact page restore (progression fallback for older
+    saves).
+  - **Denser paging & haptics** (`ReelReaderView.swift`): tightens chrome
+    insets and uses full measured text height per card; removes per-page swipe
+    haptics (chapter-boundary overscroll only).
+  - **Inline highlighter layout** (`ReelReaderView.swift`): blocks
+    `scrollRectToVisible`, drops auto–first responder on mount, and sizes the
+    selectable `UITextView` with `GeometryReader` + `sizeThatFits` so the pen
+    button no longer collapses the card to a blank white slab.
+  - Release SHA-256: `924d4c28b7d5adea91200e770749b01a39fe86d8fc47e06417189527668f46f2`;
+    FlareStore feed size (`45,132,975` bytes) and digest verified against the
+    release asset.
+- Previous release: **v1.0.59 (60)** to `Prathamesh913/Recto` — **Reel Position
   Persistence & Theme Picker**:
   - **Reel position persistence & restore** (`ReaderViewModel.swift`,
     `ReaderView.swift`, `ReelReaderView.swift`): added `isReelModeActive` and
