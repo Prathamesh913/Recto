@@ -16,12 +16,22 @@
       "iconURL": "https://raw.githubusercontent.com/Prathamesh913/Recto/main/icon.png",
       "tintColor": "BC432B",
       "category": "productivity",
-      "size": 44062503,
+      "size": 44700223,
       "appPermissions": {
         "entitlements": [],
         "privacy": {}
       },
       "versions": [
+        {
+          "version": "1.0.56",
+          "buildVersion": "57",
+          "date": "2026-12-30",
+          "localizedDescription": "Reel Reader Polish: adds progressive blur & wash fades behind top and bottom chrome so text never clashes; removes beat counts ('Beat N' / '1/56'); adds CoreText/UIKit viewport-accurate one-page-per-card pagination matching normal reader density; renders EPUB images, SVG-wrapped diagrams (like Project Hail Mary ship schematics), and inline SVGs with tap-to-zoom lightbox; upgrades the highlighter button to open the normal-mode color/style/note selector with a pre-selected native text view for precise line selection and inline colored highlights.",
+          "downloadURL": "https://github.com/Prathamesh913/Recto/releases/download/v1.0.56-b57/Recto.ipa",
+          "size": 44700223,
+          "sha256": "69dee4300bb03a883a14c35eb59d2921bcad6e8fa5f96a4d6e8aed606bd940c1",
+          "minOSVersion": "17.0"
+        },
         {
           "version": "1.0.55",
           "buildVersion": "56",
