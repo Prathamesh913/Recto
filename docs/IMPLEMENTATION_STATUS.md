@@ -5,7 +5,7 @@ Darwin iPhoneOS 27.1 SDK.
 
 | PRD slice | Scope | Status | Verification |
 | --- | --- | --- | --- |
-| 1. Foundation & storage | SwiftPM app + `RectoCore` + `RectoData`, theme tokens, migrations, SHA-256 / partial-MD5, durable file store | Implemented | `swift test --package-path Packages/RectoCore` (125 tests), `swift test --package-path Packages/RectoData` (11 tests) |
+| 1. Foundation & storage | SwiftPM app + `RectoCore` + `RectoData`, theme tokens, migrations, SHA-256 / partial-MD5, durable file store | Implemented | `swift test --package-path Packages/RectoCore` (126 tests), `swift test --package-path Packages/RectoData` (11 tests) |
 | 2. Ingestion & library UI | Copy-mode multi-file document picker via UIKit, coordinated staging, Open In, metadata/cover extraction, fallback covers, status tabs + cover Reel + cardless Folio panel, bottom scrubber with preview and haptics, grouped Index sheet, search sheet, collections/tags, sort, FTS5 search, inline editor | Implemented | Core/Data tests for hashing, duplicate identity, filters, sort, FTS5, collections/tags; app compiles arm64 iOS 17+ with zero warnings |
 | 3. Core EPUB reader | Readium navigator wrapper, auto-hiding HUD, dual footer, chapter scrubber, jump stack / Back Pill, tap zones, brightness edge, TOC, in-book search | Implemented | App compiles arm64 iOS 17+ (debug + release) with zero warnings; gesture and WebKit behavior requires on-device check |
 | 4. Typography & CSS engine | Global/per-book overrides, 4 themes, fonts, size/leading/margins/alignment/flow, 3 CSS tiers, table CSS, image lightbox, footnote sheet | Implemented | Core tests cover inheritance, clamping, theme/ink tokens, strict CSS generation; first-paint CSS injection via `TransformingContainer`; on-device rendering requires check |
@@ -20,8 +20,28 @@ uses the FlareStore/AltStore route instead:
 
 - Toolchain upgraded to xtool 1.26.0 with slim SDK `epoch=4,darwinTools=1.1.0,oam=1.4.1`.
 - `xtool dev build -c release --ipa` passed with zero warnings and produced a
-  42.63 MB unsigned `Recto.ipa` (version 1.0.56, build 57).
-- Published **v1.0.56 (57)** to `Prathamesh913/Recto` — **Reel Reader Polish**:
+  42.72 MB unsigned `Recto.ipa` (version 1.0.57, build 58).
+- Published **v1.0.57 (58)** to `Prathamesh913/Recto` — **Reel Pagination &
+  Metadata Fix**:
+  - **Strip HTML `<head>/<title>`** (`ReelBeats.swift`, `ReelBeatsTests.swift`):
+    strips `<head>...</head>` before extraction so phantom title cards (e.g.,
+    `"Cover"`, `"Title Page, Project Hail Mary"`, `"Chapter 1, Project Hail
+    Mary"`) no longer appear while `<svg><title>` stays preserved.
+  - **Match normal reader pagination density** (`ReelReaderView.swift`): joins
+    paragraphs with single `"\n"`, renders via a `VStack` with `9 pt` spacing
+    and `3.5 pt` line spacing, measures each paragraph individually in
+    `ReelViewportPaginator`, uses `16.5 pt` base `Literata`, and sets
+    `trailing: 64` so cards hold a full page of prose.
+  - **Inline wide chapter banners & tight media frames**
+    (`ReelReaderView.swift`): pre-inspects chapter image aspect ratios so wide
+    banners (`>= 2.4`) embed right above opening prose (`leadingBannerSrc`);
+    standalone illustrations hug their natural aspect ratio instead of
+    stretching a blank card slab; filters noisy publisher cataloging `alt`
+    captions.
+  - Release SHA-256: `92950eb4b50c990eff501d4646eec0d80d202038f66745e8ca73caabbc6fc379`;
+    FlareStore feed size (`44,791,095` bytes) and digest verified against the
+    release asset.
+- Previous release: **v1.0.56 (57)** to `Prathamesh913/Recto` — **Reel Reader Polish**:
   - **Progressive blur & safe margins** (`ReelReaderView.swift`): added
     `ProgressiveBlurEdge` (masked `.ultraThinMaterial` + wash-color veil) behind
     top and bottom floating chrome, with measured safe-area padding and

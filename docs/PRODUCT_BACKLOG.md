@@ -6,7 +6,7 @@
 > Behavioral UI notes live in [`OPEN_UI.md`](OPEN_UI.md).
 
 **Last updated:** 2026-12-30  
-**Current shipped baseline:** **v1.0.56 (57)** (`d55351d`) — `RectoCore` 125 tests, `RectoData` 11 tests, unsigned IPA via FlareStore (`xtool` on Linux).
+**Current shipped baseline:** **v1.0.57 (58)** (`47b8416`) — `RectoCore` 126 tests, `RectoData` 11 tests, unsigned IPA via FlareStore (`xtool` on Linux).
 
 ---
 
@@ -103,6 +103,7 @@ Evaluated deliberately and parked so we don't re-litigate them without a trigger
 
 ## 6. Recent Shipped Milestones (Reference)
 
+- **v1.0.57 (58)** — **Reel Pagination & Metadata Fix**: strips HTML `<head>/<title>` (preserving SVG titles), fixes double-counted paragraph breaks to match normal reader page density (`16.5 pt` Literata, single `\n`, `9 pt` gap), embeds wide chapter banners above opening prose, hugs standalone illustrations tightly to aspect ratio, and filters noisy publisher `alt` captions.
 - **v1.0.56 (57)** — **Reel Reader Polish**: progressive blur behind top/bottom chrome, removed beat counts, CoreText/UIKit viewport-accurate one-page-per-card pagination, EPUB images/SVG-wrapped diagrams/inline SVGs with tap-to-zoom lightbox, and normal-mode highlight selector sheet with pre-selected native `UITextView` for precise line highlights and inline colored rendering.
 - **v1.0.55 (56)** — **Reel Beat Packing & Accurate Chapter ETA**: packs consecutive short dialogue/paragraphs into balanced Editorial Wash cards (~620 chars with `\n\n` and scene-break preservation), hides decorative opening quotes on multi-paragraph/already-quoted beats, and computes classic EPUB chapter ETA from cached XHTML word counts to match Reel mode.
 - **v1.0.54 (55)** — Experimental **Editorial Wash Reel Reading Mode** behind opt-in **Settings → Reading → Reel Reading Mode** toggle (vertical snapping EPUB cards, double-tap highlight, Card Snap stats/rail, Highlight/Bookmark/Share stack, one-tap switch back to Page View).
