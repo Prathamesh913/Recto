@@ -1,4 +1,6 @@
 import SwiftUI
+import UIKit
+import WebKit
 import ReadiumShared
 import RectoCore
 
@@ -11,6 +13,7 @@ struct ReelReaderView: View {
     @Environment(\.accessibilityReduceMotion) private var accessibilityReduceMotion
 
     @State private var chapterIndex = 0
+    @State private var chapterBlocks: [ReelContentBlock] = []
     @State private var beats: [ReelBeat] = []
     @State private var currentBeatIndex: Int? = 0
     @State private var isLoadingChapter = true
@@ -19,69 +22,196 @@ struct ReelReaderView: View {
     @State private var flashedBeatID: String?
     @State private var flashToken: UUID?
     @State private var shareItem: AnnotationWithBook?
+    @State private var highlightTarget: ReelHighlightTarget?
     @State private var pendingHighlightQuotes: Set<String> = []
+    @State private var imageLoader: ReelImageLoader?
+    @State private var lastLayoutKey = ""
+    @State private var pendingRestoreProgression: Double?
+    @State private var lastTextWidth: CGFloat = 297
+    @State private var lastTextHeight: CGFloat = 560
+    @State private var pendingNoteAnnotation: Annotation?
 
     var body: some View {
-        ZStack {
-            washGradient(for: currentBeat?.washVariant ?? 0)
-                .ignoresSafeArea()
+        GeometryReader { geometry in
+            let safeTop = geometry.safeAreaInsets.top
+            let safeBottom = geometry.safeAreaInsets.bottom
+            let topContentInset = safeTop + 66
+            let bottomContentInset = safeBottom + 94
+            let textWidth = max(geometry.size.width - 24 - 72, 180)
+            let textHeight = max(geometry.size.height - topContentInset - bottomContentInset, 220)
+            let layoutKey = Self.makeLayoutKey(
+                size: geometry.size,
+                safeTop: safeTop,
+                safeBottom: safeBottom,
+                fontSize: reelBodyFontSize
+            )
 
-            if isLoadingChapter && beats.isEmpty {
-                loadingView
-            } else if beats.isEmpty {
-                emptyChapterView
-            } else {
-                pagingFeed
-                if isLoadingChapter {
-                    loadingIndicator
+            ZStack {
+                washGradient(for: currentBeat?.washVariant ?? 0)
+                    .ignoresSafeArea()
+
+                if isLoadingChapter && beats.isEmpty {
+                    loadingView
+                } else if beats.isEmpty {
+                    emptyChapterView
+                } else {
+                    pagingFeed(
+                        topContentInset: topContentInset,
+                        bottomContentInset: bottomContentInset
+                    )
+                    if isLoadingChapter {
+                        loadingIndicator
+                    }
                 }
             }
-        }
-        .overlay(alignment: .top) {
-            topBar
-                .padding(.horizontal, 16)
-                .padding(.top, 4)
-        }
-        .overlay(alignment: .trailing) {
-            if !beats.isEmpty {
-                progressRail
-                    .padding(.trailing, 12)
+            .overlay(alignment: .top) {
+                ProgressiveBlurEdge(
+                    edge: .top,
+                    height: safeTop + 82,
+                    tintColor: edgeTintColor(for: currentBeat?.washVariant ?? 0)
+                )
+                .ignoresSafeArea(edges: .top)
+            }
+            .overlay(alignment: .bottom) {
+                ProgressiveBlurEdge(
+                    edge: .bottom,
+                    height: safeBottom + 102,
+                    tintColor: edgeTintColor(for: currentBeat?.washVariant ?? 0)
+                )
+                .ignoresSafeArea(edges: .bottom)
+            }
+            .overlay(alignment: .top) {
+                topBar
+                    .padding(.horizontal, 16)
+                    .padding(.top, 4)
+            }
+            .overlay(alignment: .trailing) {
+                if !beats.isEmpty {
+                    progressRail
+                        .padding(.trailing, 12)
+                }
+            }
+            .overlay(alignment: .bottomLeading) {
+                if !beats.isEmpty {
+                    bottomStats
+                        .padding(.leading, 24)
+                        .padding(.trailing, 78)
+                        .padding(.bottom, 22)
+                }
+            }
+            .overlay(alignment: .bottomTrailing) {
+                if !beats.isEmpty {
+                    thumbStack
+                        .padding(.trailing, 16)
+                        .padding(.bottom, 18)
+                }
+            }
+            .task {
+                guard !didBootstrap else { return }
+                didBootstrap = true
+                lastLayoutKey = layoutKey
+                lastTextWidth = textWidth
+                lastTextHeight = textHeight
+                syncImageLoader()
+                await loadInitialChapter(textWidth: textWidth, textHeight: textHeight)
+            }
+            .onChange(of: layoutKey) { _, newKey in
+                lastTextWidth = textWidth
+                lastTextHeight = textHeight
+                guard didBootstrap, newKey != lastLayoutKey else { return }
+                lastLayoutKey = newKey
+                if !chapterBlocks.isEmpty {
+                    let currentProg = currentBeat?.chapterProgression ?? 0
+                    pendingRestoreProgression = currentProg
+                    repaginateCurrentChapter(textWidth: textWidth, textHeight: textHeight)
+                }
+            }
+            .onChange(of: currentBeatIndex) { oldValue, newValue in
+                guard oldValue != newValue, newValue != nil else { return }
+                RectoHaptics.selection(enabled: appModel.defaults.hapticsEnabled)
+            }
+            .sheet(item: $shareItem) { item in
+                let book = model.book
+                NotesQuoteShareSheet(
+                    item: item,
+                    book: book,
+                    coverURL: book.flatMap { appModel.container.fileStore.coverURL(for: $0) },
+                    grayscale: appModel.defaults.einkGrayscaleEnabled
+                )
+                .rectoAppGrayscale()
+            }
+            .sheet(item: $highlightTarget, onDismiss: {
+                if let pending = pendingNoteAnnotation {
+                    pendingNoteAnnotation = nil
+                    model.editNote(for: pending)
+                }
+            }) { target in
+                ReelHighlightSheet(
+                    model: model,
+                    beatText: target.beatText,
+                    existingAnnotation: target.existingAnnotation,
+                    chapterLabel: chapterLabel,
+                    theme: highlightThemeID,
+                    isDark: isDark,
+                    isGrayscale: isGrayscale,
+                    hapticsEnabled: appModel.defaults.hapticsEnabled,
+                    onCommit: { selectedText, color, style, existing in
+                        await commitReelHighlight(
+                            for: target.beat,
+                            selectedText: selectedText,
+                            color: color,
+                            style: style,
+                            replacing: existing
+                        )
+                    },
+                    onAddNote: { selectedText, color, style, existing in
+                        if let existing {
+                            pendingNoteAnnotation = existing
+                            highlightTarget = nil
+                            return
+                        }
+                        let saved = await commitReelHighlight(
+                            for: target.beat,
+                            selectedText: selectedText,
+                            color: color,
+                            style: style,
+                            replacing: nil
+                        )
+                        pendingNoteAnnotation = saved
+                        highlightTarget = nil
+                    },
+                    onDelete: { annotation in
+                        model.deleteAnnotation(id: annotation.id)
+                        appModel.bumpDataRevision()
+                        highlightTarget = nil
+                    }
+                )
+                .rectoAppGrayscale()
             }
         }
-        .overlay(alignment: .bottomLeading) {
-            if !beats.isEmpty {
-                bottomStats
-                    .padding(.leading, 24)
-                    .padding(.trailing, 78)
-                    .padding(.bottom, 30)
-            }
-        }
-        .overlay(alignment: .bottomTrailing) {
-            if !beats.isEmpty {
-                thumbStack
-                    .padding(.trailing, 16)
-                    .padding(.bottom, 24)
-            }
-        }
-        .task {
-            guard !didBootstrap else { return }
-            didBootstrap = true
-            await loadInitialChapter()
-        }
-        .onChange(of: currentBeatIndex) { oldValue, newValue in
-            guard oldValue != newValue, newValue != nil else { return }
-            RectoHaptics.selection(enabled: appModel.defaults.hapticsEnabled)
-        }
-        .sheet(item: $shareItem) { item in
-            let book = model.book
-            NotesQuoteShareSheet(
-                item: item,
-                book: book,
-                coverURL: book.flatMap { appModel.container.fileStore.coverURL(for: $0) },
-                grayscale: appModel.defaults.einkGrayscaleEnabled
-            )
-            .rectoAppGrayscale()
-        }
+    }
+
+    // MARK: - Sizing & layout helpers
+
+    private static func makeLayoutKey(
+        size: CGSize,
+        safeTop: CGFloat,
+        safeBottom: CGFloat,
+        fontSize: CGFloat
+    ) -> String {
+        let w = Int((size.width / 2).rounded())
+        let h = Int((size.height / 2).rounded())
+        let t = Int(safeTop.rounded())
+        let b = Int(safeBottom.rounded())
+        let f = Int((fontSize * 2).rounded())
+        return "\(w)x\(h)-\(t)-\(b)-\(f)"
+    }
+
+    /// Reading font size for Reel cards, softly aligned to the reader's font
+    /// setting while staying balanced on phone viewports.
+    private var reelBodyFontSize: CGFloat {
+        let base = 18.5 * CGFloat(model.resolved.fontSizeScale)
+        return min(max(base, 16.5), 21.5)
     }
 
     // MARK: - Palette & surfaces
@@ -89,6 +219,11 @@ struct ReelReaderView: View {
     private var isDark: Bool { colorScheme == .dark }
 
     private var isGrayscale: Bool { appModel.defaults.einkGrayscaleEnabled }
+
+    private var highlightThemeID: ReadingThemeID {
+        if isGrayscale { return .eink }
+        return isDark ? (model.resolved.themeId.isDark ? model.resolved.themeId : .slate) : .paper
+    }
 
     private var palette: EditorialWashPalette {
         EditorialWashPalette(
@@ -99,8 +234,23 @@ struct ReelReaderView: View {
                 ? RectoColors.textSecondary
                 : Color(hex: isDark ? "#A9A49B" : "#636059"),
             isDark: isDark,
-            isGrayscale: isGrayscale
+            isGrayscale: isGrayscale,
+            themeID: highlightThemeID
         )
+    }
+
+    private func edgeTintColor(for variant: Int) -> Color {
+        if isGrayscale {
+            return RectoColors.bgElevated
+        }
+        switch variant % 3 {
+        case 0:
+            return Color(hex: isDark ? "#1B1816" : "#FBF8F3")
+        case 1:
+            return Color(hex: isDark ? "#181817" : "#FAF7F2")
+        default:
+            return Color(hex: isDark ? "#1E1916" : "#FCF8F3")
+        }
     }
 
     private func washGradient(for variant: Int) -> LinearGradient {
@@ -167,21 +317,33 @@ struct ReelReaderView: View {
 
     // MARK: - Paging feed
 
-    private var pagingFeed: some View {
-        ScrollView(.vertical, showsIndicators: false) {
+    private func pagingFeed(
+        topContentInset: CGFloat,
+        bottomContentInset: CGFloat
+    ) -> some View {
+        let chapterLink = currentChapterLink
+        return ScrollView(.vertical, showsIndicators: false) {
             LazyVStack(spacing: 0) {
                 ForEach(Array(beats.enumerated()), id: \.offset) { index, beat in
                     ReelBeatCard(
                         beat: beat,
                         chapterLabel: chapterLabel,
-                        isHighlighted: isHighlighted(beat),
+                        chapterLink: chapterLink,
+                        imageLoader: imageLoader,
+                        matchingAnnotations: matchingAnnotations(for: beat),
                         isFlashing: flashedBeatID == beat.id,
                         isFinalBeat: index == beats.count - 1,
                         hasNextChapter: hasNextChapter,
+                        bodyFontSize: reelBodyFontSize,
+                        topInset: topContentInset,
+                        bottomInset: bottomContentInset,
                         gradient: washGradient(for: beat.washVariant),
                         palette: palette,
                         reduceMotion: accessibilityReduceMotion,
                         onDoubleTap: { handleDoubleTap(on: beat) },
+                        onOpenLightbox: { payload in
+                            model.lightbox = payload
+                        },
                         onNextChapter: { advanceToNextChapter() }
                     )
                     .containerRelativeFrame([.horizontal, .vertical])
@@ -252,11 +414,11 @@ struct ReelReaderView: View {
 
     private var bottomStats: some View {
         VStack(alignment: .leading, spacing: 3) {
-            Text("\(safeBeatIndex + 1) / \(max(beats.count, 1)) · \(percent)%")
+            Text("\(percent)% · \(chapterETA)")
                 .font(.system(size: 12.5, weight: .semibold))
                 .monospacedDigit()
                 .foregroundStyle(palette.ink)
-            Text("Read reel · \(Int(model.measuredWordsPerMinute.rounded())) WPM · \(chapterETA)")
+            Text("\(Int(model.measuredWordsPerMinute.rounded())) WPM")
                 .font(.system(size: 11, weight: .medium))
                 .monospacedDigit()
                 .foregroundStyle(palette.muted)
@@ -268,13 +430,15 @@ struct ReelReaderView: View {
 
     private var thumbStack: some View {
         VStack(spacing: 10) {
-            circularGlassButton(
-                systemName: "highlighter",
-                label: currentBeatIsHighlighted ? "Remove highlight" : "Highlight",
-                active: currentBeatIsHighlighted
-            ) {
-                guard let beat = currentBeat else { return }
-                toggleHighlight(for: beat)
+            if let beat = currentBeat, !beat.isMedia {
+                let hasHighlight = !matchingAnnotations(for: beat).isEmpty
+                circularGlassButton(
+                    systemName: "highlighter",
+                    label: hasHighlight ? "Edit highlight" : "Highlight passage",
+                    active: hasHighlight
+                ) {
+                    presentHighlightSelector(for: beat)
+                }
             }
 
             circularGlassButton(
@@ -284,11 +448,13 @@ struct ReelReaderView: View {
                 Task { @MainActor in await model.toggleBookmark() }
             }
 
-            circularGlassButton(
-                systemName: "square.and.arrow.up",
-                label: "Share quote"
-            ) {
-                presentShareSheet()
+            if let beat = currentBeat, !beat.isMedia {
+                circularGlassButton(
+                    systemName: "square.and.arrow.up",
+                    label: "Share quote"
+                ) {
+                    presentShareSheet(for: beat)
+                }
             }
         }
     }
@@ -337,7 +503,7 @@ struct ReelReaderView: View {
             .progressViewStyle(.circular)
             .tint(palette.ink)
             .scaleEffect(0.9)
-            .accessibilityLabel("Extracting chapter")
+            .accessibilityLabel("Loading chapter")
     }
 
     private var loadingIndicator: some View {
@@ -352,7 +518,7 @@ struct ReelReaderView: View {
 
     private var emptyChapterView: some View {
         VStack(spacing: 16) {
-            Text("No readable text in this chapter.")
+            Text("No readable content in this chapter.")
                 .font(.system(size: 16, weight: .medium))
                 .foregroundStyle(palette.ink)
                 .multilineTextAlignment(.center)
@@ -387,8 +553,13 @@ struct ReelReaderView: View {
         return beats[safeBeatIndex]
     }
 
-    private var currentBeatIsHighlighted: Bool {
-        currentBeat.map { isHighlighted($0) } ?? false
+    private var currentChapterLink: ReadiumShared.Link? {
+        guard let publication = model.publication,
+              chapterIndex >= 0,
+              chapterIndex < publication.readingOrder.count else {
+            return nil
+        }
+        return publication.readingOrder[chapterIndex]
     }
 
     private var progressFraction: Double {
@@ -419,8 +590,10 @@ struct ReelReaderView: View {
         let remaining = beats.dropFirst(safeBeatIndex + 1)
         guard !remaining.isEmpty else { return "End of chapter" }
         let remainingWords = remaining.reduce(0) { total, beat in
-            total + beat.text.split(whereSeparator: { $0.isWhitespace }).count
+            guard !beat.isMedia else { return total }
+            return total + beat.text.split(whereSeparator: { $0.isWhitespace }).count
         }
+        guard remainingWords > 0 else { return "End of chapter" }
         let wordsPerMinute = max(model.measuredWordsPerMinute, 1)
         let seconds = max(Int((Double(remainingWords) / wordsPerMinute * 60).rounded()), 1)
         if seconds < 60 {
@@ -429,10 +602,22 @@ struct ReelReaderView: View {
         return "\(Int((Double(seconds) / 60).rounded(.up)))m left"
     }
 
-    // MARK: - Chapter loading
+    // MARK: - Chapter loading & pagination
 
-    private func loadInitialChapter() async {
+    private func syncImageLoader() {
+        guard let publication = model.publication else {
+            imageLoader = nil
+            return
+        }
+        if imageLoader?.matches(publication: publication) == true {
+            return
+        }
+        imageLoader = ReelImageLoader(publication: publication)
+    }
+
+    private func loadInitialChapter(textWidth: CGFloat, textHeight: CGFloat) async {
         guard let publication = model.publication, !publication.readingOrder.isEmpty else {
+            chapterBlocks = []
             beats = []
             currentBeatIndex = nil
             isLoadingChapter = false
@@ -441,7 +626,13 @@ struct ReelReaderView: View {
         let start = resolveInitialChapterIndex(in: publication)
         chapterIndex = start
         currentBeatIndex = 0
-        await loadChapter(startingAt: start, allowSkippingEmpty: true, hopsRemaining: 3)
+        await loadChapter(
+            startingAt: start,
+            allowSkippingEmpty: true,
+            hopsRemaining: 3,
+            textWidth: textWidth,
+            textHeight: textHeight
+        )
     }
 
     private func resolveInitialChapterIndex(in publication: Publication) -> Int {
@@ -483,9 +674,12 @@ struct ReelReaderView: View {
     private func loadChapter(
         startingAt start: Int,
         allowSkippingEmpty: Bool,
-        hopsRemaining: Int
+        hopsRemaining: Int,
+        textWidth: CGFloat,
+        textHeight: CGFloat
     ) async {
         guard let publication = model.publication else {
+            chapterBlocks = []
             beats = []
             currentBeatIndex = nil
             isLoadingChapter = false
@@ -493,6 +687,7 @@ struct ReelReaderView: View {
         }
         let order = publication.readingOrder
         guard !order.isEmpty else {
+            chapterBlocks = []
             beats = []
             currentBeatIndex = nil
             isLoadingChapter = false
@@ -502,6 +697,7 @@ struct ReelReaderView: View {
         loadGeneration += 1
         let generation = loadGeneration
         isLoadingChapter = true
+        chapterBlocks = []
         beats = []
         currentBeatIndex = 0
 
@@ -510,23 +706,25 @@ struct ReelReaderView: View {
 
         while index < order.count {
             let link = order[index]
-            let title = chapterTitle(for: index, publication: publication)
-            var extracted: [ReelBeat] = []
+            var blocks: [ReelContentBlock] = []
             if let resource = publication.get(link),
                case let .success(html) = await resource.read().asString() {
-                extracted = ReelBeatExtractor.extract(
-                    fromHTML: html,
-                    chapterTitle: title,
-                    chapterIndex: index
-                )
+                blocks = ReelBeatExtractor.extractBlocks(fromHTML: html)
             }
 
             guard generation == loadGeneration else { return }
 
-            if !extracted.isEmpty || !allowSkippingEmpty || hops == 0 {
+            if !blocks.isEmpty || !allowSkippingEmpty || hops == 0 {
                 chapterIndex = index
-                beats = extracted
-                currentBeatIndex = extracted.isEmpty ? nil : 0
+                chapterBlocks = blocks
+                let paginated = paginate(
+                    blocks: blocks,
+                    chapterIndex: index,
+                    textWidth: textWidth,
+                    textHeight: textHeight
+                )
+                beats = paginated
+                currentBeatIndex = paginated.isEmpty ? nil : 0
                 isLoadingChapter = false
                 return
             }
@@ -534,6 +732,7 @@ struct ReelReaderView: View {
             let nextIndex = index + 1
             guard nextIndex < order.count else {
                 chapterIndex = index
+                chapterBlocks = []
                 beats = []
                 currentBeatIndex = nil
                 isLoadingChapter = false
@@ -544,16 +743,57 @@ struct ReelReaderView: View {
         }
 
         if generation == loadGeneration {
+            chapterBlocks = []
             beats = []
             currentBeatIndex = nil
             isLoadingChapter = false
         }
     }
 
+    private func repaginateCurrentChapter(textWidth: CGFloat, textHeight: CGFloat) {
+        let targetProg = pendingRestoreProgression ?? currentBeat?.chapterProgression ?? 0
+        pendingRestoreProgression = nil
+        let paginated = paginate(
+            blocks: chapterBlocks,
+            chapterIndex: chapterIndex,
+            textWidth: textWidth,
+            textHeight: textHeight
+        )
+        beats = paginated
+        guard !paginated.isEmpty else {
+            currentBeatIndex = nil
+            return
+        }
+        let nearestIndex = paginated.enumerated().min { lhs, rhs in
+            abs(lhs.element.chapterProgression - targetProg) < abs(rhs.element.chapterProgression - targetProg)
+        }?.offset ?? 0
+        currentBeatIndex = nearestIndex
+    }
+
+    private func paginate(
+        blocks: [ReelContentBlock],
+        chapterIndex: Int,
+        textWidth: CGFloat,
+        textHeight: CGFloat
+    ) -> [ReelBeat] {
+        // Reserve modest vertical allowance for first-page chapter eyebrow and
+        // final-page "Next Chapter" button so zero text ever clips.
+        ReelViewportPaginator.paginate(
+            blocks: blocks,
+            chapterIndex: chapterIndex,
+            textWidth: textWidth,
+            regularTextHeight: textHeight - 10,
+            firstPageTextHeight: max(textHeight - 44, 160),
+            fontSize: reelBodyFontSize
+        )
+    }
+
     private func advanceToNextChapter() {
         guard let publication = model.publication, !isLoadingChapter else { return }
         let nextIndex = chapterIndex + 1
         guard nextIndex < publication.readingOrder.count else { return }
+        let width = lastTextWidth
+        let height = lastTextHeight
         chapterIndex = nextIndex
         currentBeatIndex = 0
         flashedBeatID = nil
@@ -561,7 +801,9 @@ struct ReelReaderView: View {
             await loadChapter(
                 startingAt: nextIndex,
                 allowSkippingEmpty: true,
-                hopsRemaining: 3
+                hopsRemaining: 3,
+                textWidth: width,
+                textHeight: height
             )
         }
     }
@@ -572,67 +814,131 @@ struct ReelReaderView: View {
         text.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
-    private func matchingAnnotation(for beat: ReelBeat) -> Annotation? {
-        let quote = trimmedQuote(beat.text)
-        return model.annotations.first { trimmedQuote($0.quoteExact) == quote }
+    private func matchingAnnotations(for beat: ReelBeat) -> [Annotation] {
+        guard !beat.isMedia else { return [] }
+        let pageText = trimmedQuote(beat.text)
+        guard !pageText.isEmpty else { return [] }
+        let pendingMatch = pendingHighlightQuotes.contains(pageText)
+        var results = model.annotations.filter { ann in
+            let q = trimmedQuote(ann.quoteExact)
+            guard !q.isEmpty else { return false }
+            return pageText.contains(q)
+        }
+        if pendingMatch && !results.contains(where: { trimmedQuote($0.quoteExact) == pageText }) {
+            results.append(makeTransientAnnotation(for: beat, quote: pageText, color: model.lastUsedColor, style: model.selectedStyle))
+        }
+        return results
     }
 
-    private func isHighlighted(_ beat: ReelBeat) -> Bool {
-        let quote = trimmedQuote(beat.text)
-        if pendingHighlightQuotes.contains(quote) { return true }
-        return model.annotations.contains { trimmedQuote($0.quoteExact) == quote }
+    private func exactAnnotation(for beat: ReelBeat, quote: String) -> Annotation? {
+        let target = trimmedQuote(quote)
+        return model.annotations.first { trimmedQuote($0.quoteExact) == target }
+    }
+
+    private func presentHighlightSelector(for beat: ReelBeat) {
+        let existing = matchingAnnotations(for: beat).first {
+            !pendingHighlightQuotes.contains(trimmedQuote($0.quoteExact))
+        }
+        highlightTarget = ReelHighlightTarget(
+            beat: beat,
+            beatText: beat.text,
+            existingAnnotation: existing
+        )
     }
 
     private func handleDoubleTap(on beat: ReelBeat) {
+        guard !beat.isMedia else { return }
         triggerFlash(for: beat)
-        guard !isHighlighted(beat) else { return }
+        let pageQuote = trimmedQuote(beat.text)
+        guard exactAnnotation(for: beat, quote: pageQuote) == nil,
+              !pendingHighlightQuotes.contains(pageQuote) else {
+            return
+        }
         RectoHaptics.impact(.light, enabled: appModel.defaults.hapticsEnabled)
-        addHighlight(for: beat)
-    }
-
-    private func toggleHighlight(for beat: ReelBeat) {
-        if matchingAnnotation(for: beat) != nil {
-            removeHighlight(for: beat)
-            RectoHaptics.selection(enabled: appModel.defaults.hapticsEnabled)
-            return
-        }
-        let quote = trimmedQuote(beat.text)
-        guard !pendingHighlightQuotes.contains(quote) else { return }
-        addHighlight(for: beat)
-        triggerFlash(for: beat)
-        RectoHaptics.selection(enabled: appModel.defaults.hapticsEnabled)
-    }
-
-    private func addHighlight(for beat: ReelBeat) {
-        let quote = trimmedQuote(beat.text)
-        guard !pendingHighlightQuotes.contains(quote),
-              matchingAnnotation(for: beat) == nil,
-              let annotation = makeAnnotation(for: beat) else {
-            return
-        }
-        pendingHighlightQuotes.insert(quote)
         Task { @MainActor in
-            defer { pendingHighlightQuotes.remove(quote) }
-            do {
-                try await appModel.container.annotationRepo.save(annotation)
-                model.annotations.append(annotation)
-                appModel.bumpDataRevision()
-            } catch {
-                // On failure, the pending state clears and the beat stays unhighlighted.
-            }
+            _ = await commitReelHighlight(
+                for: beat,
+                selectedText: beat.text,
+                color: model.lastUsedColor,
+                style: model.selectedStyle,
+                replacing: nil
+            )
         }
     }
 
-    private func removeHighlight(for beat: ReelBeat) {
-        guard let existing = matchingAnnotation(for: beat) else { return }
-        model.deleteAnnotation(id: existing.id)
-        appModel.bumpDataRevision()
+    @discardableResult
+    private func commitReelHighlight(
+        for beat: ReelBeat,
+        selectedText: String,
+        color: HighlightColorKey,
+        style: AnnotationStyle,
+        replacing existing: Annotation?
+    ) async -> Annotation? {
+        let quote = trimmedQuote(selectedText)
+        guard !quote.isEmpty else { return nil }
+
+        model.lastUsedColor = color
+        model.selectedStyle = style
+
+        // If editing an existing annotation whose exact text still matches, update it in place.
+        if let existing, trimmedQuote(existing.quoteExact) == quote,
+           let idx = model.annotations.firstIndex(where: { $0.id == existing.id }) {
+            model.annotations[idx].colorKey = color
+            model.annotations[idx].style = style
+            model.annotations[idx].updatedAtMs = nowMs()
+            let updated = model.annotations[idx]
+            RectoHaptics.selection(enabled: appModel.defaults.hapticsEnabled)
+            try? await appModel.container.annotationRepo.save(updated)
+            appModel.bumpDataRevision()
+            return updated
+        }
+
+        // If another annotation already matches this exact quote, update its color/style.
+        if let dup = exactAnnotation(for: beat, quote: quote),
+           let idx = model.annotations.firstIndex(where: { $0.id == dup.id }) {
+            model.annotations[idx].colorKey = color
+            model.annotations[idx].style = style
+            model.annotations[idx].updatedAtMs = nowMs()
+            let updated = model.annotations[idx]
+            RectoHaptics.selection(enabled: appModel.defaults.hapticsEnabled)
+            try? await appModel.container.annotationRepo.save(updated)
+            appModel.bumpDataRevision()
+            return updated
+        }
+
+        // Otherwise create a brand-new annotation for the selected text.
+        guard let annotation = makeAnnotation(for: beat, quote: quote, color: color, style: style) else {
+            return nil
+        }
+
+        pendingHighlightQuotes.insert(quote)
+        defer { pendingHighlightQuotes.remove(quote) }
+
+        do {
+            try await appModel.container.annotationRepo.save(annotation)
+            // If the user explicitly narrowed an existing whole-page highlight, replace it cleanly.
+            if let existing, trimmedQuote(existing.quoteExact) != quote {
+                model.deleteAnnotation(id: existing.id)
+            }
+            model.annotations.append(annotation)
+            appModel.bumpDataRevision()
+            RectoHaptics.selection(enabled: appModel.defaults.hapticsEnabled)
+            triggerFlash(for: beat)
+            return annotation
+        } catch {
+            return nil
+        }
     }
 
-    private func makeAnnotation(for beat: ReelBeat) -> Annotation? {
+    private func makeAnnotation(
+        for beat: ReelBeat,
+        quote: String,
+        color: HighlightColorKey,
+        style: AnnotationStyle
+    ) -> Annotation? {
         guard let book = model.book,
               let publication = model.publication,
-              let locator = makeLocator(for: beat, publication: publication) else {
+              let locator = makeLocator(for: beat, quote: quote, publication: publication) else {
             return nil
         }
         let now = nowMs()
@@ -641,19 +947,19 @@ struct ReelReaderView: View {
             locatorJson: LocatorCodec.encode(locator),
             totalProgression: overallProgression(for: beat, publication: publication),
             chapterTitle: chapterLabel,
-            quoteExact: beat.text,
+            quoteExact: quote,
             quotePrefix: nil,
             quoteSuffix: nil,
             noteBody: nil,
-            colorKey: .ochre,
-            style: .highlight,
+            colorKey: color,
+            style: style,
             deviceId: appModel.container.deviceID,
             createdAtMs: now,
             updatedAtMs: now
         )
     }
 
-    private func makeLocator(for beat: ReelBeat, publication: Publication) -> Locator? {
+    private func makeLocator(for beat: ReelBeat, quote: String, publication: Publication) -> Locator? {
         let order = publication.readingOrder
         guard chapterIndex >= 0, chapterIndex < order.count else { return nil }
         let link = order[chapterIndex]
@@ -666,7 +972,7 @@ struct ReelReaderView: View {
                 progression: beat.chapterProgression,
                 totalProgression: overallProgression(for: beat, publication: publication)
             ),
-            text: Locator.Text(highlight: beat.text)
+            text: Locator.Text(highlight: quote)
         )
     }
 
@@ -702,9 +1008,14 @@ struct ReelReaderView: View {
 
     // MARK: - Sharing
 
-    private func presentShareSheet() {
-        guard let beat = currentBeat else { return }
-        let annotation = matchingAnnotation(for: beat) ?? makeTransientAnnotation(for: beat)
+    private func presentShareSheet(for beat: ReelBeat) {
+        let existing = matchingAnnotations(for: beat).first
+        let annotation = existing ?? makeTransientAnnotation(
+            for: beat,
+            quote: beat.text,
+            color: model.lastUsedColor,
+            style: model.selectedStyle
+        )
         let bookTitle = model.book?.title ?? "Unknown"
         let bookAuthors = model.book?.authors ?? ""
         shareItem = AnnotationWithBook(
@@ -714,9 +1025,14 @@ struct ReelReaderView: View {
         )
     }
 
-    private func makeTransientAnnotation(for beat: ReelBeat) -> Annotation {
+    private func makeTransientAnnotation(
+        for beat: ReelBeat,
+        quote: String,
+        color: HighlightColorKey,
+        style: AnnotationStyle
+    ) -> Annotation {
         let now = nowMs()
-        let locator = model.publication.flatMap { makeLocator(for: beat, publication: $0) }
+        let locator = model.publication.flatMap { makeLocator(for: beat, quote: quote, publication: $0) }
         let progression = model.publication.map {
             overallProgression(for: beat, publication: $0)
         } ?? 0
@@ -725,17 +1041,26 @@ struct ReelReaderView: View {
             locatorJson: locator.map(LocatorCodec.encode) ?? "{}",
             totalProgression: progression,
             chapterTitle: chapterLabel,
-            quoteExact: beat.text,
+            quoteExact: quote,
             quotePrefix: nil,
             quoteSuffix: nil,
             noteBody: nil,
-            colorKey: .ochre,
-            style: .highlight,
+            colorKey: color,
+            style: style,
             deviceId: appModel.container.deviceID,
             createdAtMs: now,
             updatedAtMs: now
         )
     }
+}
+
+// MARK: - Highlight target
+
+private struct ReelHighlightTarget: Identifiable {
+    let id = UUID()
+    let beat: ReelBeat
+    let beatText: String
+    let existingAnnotation: Annotation?
 }
 
 // MARK: - Palette
@@ -745,59 +1070,400 @@ private struct EditorialWashPalette {
     let muted: Color
     let isDark: Bool
     let isGrayscale: Bool
-
-    var highlightFill: Color {
-        if isGrayscale {
-            return RectoColors.textPrimary.opacity(isDark ? 0.22 : 0.14)
-        }
-        return isDark
-            ? Color(hex: "#FFE096", alpha: 0.26)
-            : Color(hex: "#D9A53A", alpha: 0.32)
-    }
+    let themeID: ReadingThemeID
 
     var flashFill: Color {
         Color(hex: "#FFF0D2", alpha: 0.24)
     }
+
+    func highlightBackground(for key: HighlightColorKey) -> Color {
+        if isGrayscale {
+            return RectoColors.textPrimary.opacity(isDark ? 0.22 : 0.14)
+        }
+        return RectoHighlightSpecs.spec(for: key).fillColor(for: themeID)
+    }
+
+    func highlightUnderline(for key: HighlightColorKey) -> Color {
+        if isGrayscale {
+            return RectoColors.textPrimary
+        }
+        return RectoHighlightSpecs.spec(for: key).baseColor(for: themeID)
+    }
 }
 
-// MARK: - Single Editorial Wash beat card
+// MARK: - Progressive blur edge
+
+/// Smooth progressive blur + wash-color veil separating floating chrome from
+/// scrolling card typography on both the top and bottom edges.
+private struct ProgressiveBlurEdge: View {
+    enum Edge {
+        case top
+        case bottom
+    }
+
+    let edge: Edge
+    let height: CGFloat
+    let tintColor: Color
+
+    var body: some View {
+        let startPoint: UnitPoint = edge == .top ? .top : .bottom
+        let endPoint: UnitPoint = edge == .top ? .bottom : .top
+
+        ZStack {
+            Rectangle()
+                .fill(.ultraThinMaterial)
+                .mask(
+                    LinearGradient(
+                        stops: [
+                            .init(color: .white.opacity(0.95), location: 0.0),
+                            .init(color: .white.opacity(0.55), location: 0.45),
+                            .init(color: .clear, location: 1.0),
+                        ],
+                        startPoint: startPoint,
+                        endPoint: endPoint
+                    )
+                )
+
+            Rectangle()
+                .fill(.ultraThinMaterial)
+                .mask(
+                    LinearGradient(
+                        stops: [
+                            .init(color: .white, location: 0.0),
+                            .init(color: .white.opacity(0.65), location: 0.52),
+                            .init(color: .clear, location: 0.78),
+                        ],
+                        startPoint: startPoint,
+                        endPoint: endPoint
+                    )
+                )
+
+            LinearGradient(
+                stops: [
+                    .init(color: tintColor.opacity(0.84), location: 0.0),
+                    .init(color: tintColor.opacity(0.46), location: 0.52),
+                    .init(color: tintColor.opacity(0.0), location: 1.0),
+                ],
+                startPoint: startPoint,
+                endPoint: endPoint
+            )
+        }
+        .frame(height: height)
+        .frame(maxWidth: .infinity)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+}
+
+// MARK: - Viewport-accurate paginator
+
+private enum ReelViewportPaginator {
+    static func literataFont(size: CGFloat) -> UIFont {
+        UIFont(name: "Literata", size: size)
+            ?? UIFont(name: "Georgia", size: size)
+            ?? UIFont.systemFont(ofSize: size)
+    }
+
+    static func paragraphStyle(lineSpacing: CGFloat, paragraphSpacing: CGFloat) -> NSParagraphStyle {
+        let style = NSMutableParagraphStyle()
+        style.lineSpacing = lineSpacing
+        style.paragraphSpacing = paragraphSpacing
+        style.lineBreakMode = .byWordWrapping
+        return style
+    }
+
+    static func measuredHeight(
+        of text: String,
+        width: CGFloat,
+        font: UIFont,
+        lineSpacing: CGFloat,
+        paragraphSpacing: CGFloat
+    ) -> CGFloat {
+        let attrs: [NSAttributedString.Key: Any] = [
+            .font: font,
+            .paragraphStyle: paragraphStyle(lineSpacing: lineSpacing, paragraphSpacing: paragraphSpacing),
+            .kern: -0.15,
+        ]
+        let rect = NSAttributedString(string: text, attributes: attrs).boundingRect(
+            with: CGSize(width: width, height: .greatestFiniteMagnitude),
+            options: [.usesLineFragmentOrigin, .usesFontLeading],
+            context: nil
+        )
+        return ceil(rect.height)
+    }
+
+    static func paginate(
+        blocks: [ReelContentBlock],
+        chapterIndex: Int,
+        textWidth: CGFloat,
+        regularTextHeight: CGFloat,
+        firstPageTextHeight: CGFloat,
+        fontSize: CGFloat
+    ) -> [ReelBeat] {
+        let font = literataFont(size: fontSize)
+        let lineSpacing: CGFloat = 5
+        let paragraphSpacing: CGFloat = 13
+
+        enum RawPage {
+            case text(String)
+            case image(src: String, alt: String?)
+            case svg(markup: String, alt: String?)
+        }
+
+        var pages: [RawPage] = []
+        var currentText = ""
+
+        func currentLimit() -> CGFloat {
+            pages.isEmpty ? firstPageTextHeight : regularTextHeight
+        }
+
+        func flush() {
+            let trimmed = currentText.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !trimmed.isEmpty {
+                pages.append(.text(trimmed))
+            }
+            currentText = ""
+        }
+
+        func appendUnit(_ unit: String) {
+            let cleaned = unit.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !cleaned.isEmpty else { return }
+
+            let limit = currentLimit()
+            if currentText.isEmpty {
+                if measuredHeight(
+                    of: cleaned,
+                    width: textWidth,
+                    font: font,
+                    lineSpacing: lineSpacing,
+                    paragraphSpacing: paragraphSpacing
+                ) <= limit {
+                    currentText = cleaned
+                } else {
+                    // Split oversized paragraph cleanly at sentence boundaries.
+                    let sentences = ReelBeatExtractor.splitSentences(cleaned)
+                    for sentence in sentences {
+                        let sLimit = currentLimit()
+                        if currentText.isEmpty {
+                            currentText = sentence
+                        } else {
+                            let candidate = currentText + " " + sentence
+                            if measuredHeight(
+                                of: candidate,
+                                width: textWidth,
+                                font: font,
+                                lineSpacing: lineSpacing,
+                                paragraphSpacing: paragraphSpacing
+                            ) <= sLimit {
+                                currentText = candidate
+                            } else {
+                                flush()
+                                currentText = sentence
+                            }
+                        }
+                    }
+                }
+            } else {
+                let candidate = currentText + "\n\n" + cleaned
+                if measuredHeight(
+                    of: candidate,
+                    width: textWidth,
+                    font: font,
+                    lineSpacing: lineSpacing,
+                    paragraphSpacing: paragraphSpacing
+                ) <= limit {
+                    currentText = candidate
+                } else {
+                    flush()
+                    appendUnit(cleaned)
+                }
+            }
+        }
+
+        for block in blocks {
+            switch block {
+            case .sceneBreak:
+                flush()
+            case let .image(src, alt):
+                flush()
+                pages.append(.image(src: src, alt: alt))
+            case let .svg(markup, alt):
+                flush()
+                pages.append(.svg(markup: markup, alt: alt))
+            case let .text(paragraph):
+                appendUnit(paragraph)
+            }
+        }
+        flush()
+
+        let total = pages.count
+        return pages.enumerated().map { index, page in
+            let progression = min(max(Double(index) / Double(max(total - 1, 1)), 0), 1)
+            switch page {
+            case let .text(pageText):
+                let isShort = !pageText.contains("\n\n") && pageText.count <= 135
+                return ReelBeat(
+                    id: "ch-\(chapterIndex)-p-\(index)",
+                    index: index,
+                    text: pageText,
+                    isShort: isShort,
+                    chapterProgression: progression,
+                    washVariant: index % 3,
+                    kind: .text
+                )
+            case let .image(src, alt):
+                return ReelBeat(
+                    id: "ch-\(chapterIndex)-img-\(index)",
+                    index: index,
+                    text: alt ?? "",
+                    isShort: false,
+                    chapterProgression: progression,
+                    washVariant: index % 3,
+                    kind: .image(src: src, alt: alt)
+                )
+            case let .svg(markup, alt):
+                return ReelBeat(
+                    id: "ch-\(chapterIndex)-svg-\(index)",
+                    index: index,
+                    text: alt ?? "",
+                    isShort: false,
+                    chapterProgression: progression,
+                    washVariant: index % 3,
+                    kind: .svg(markup: markup, alt: alt)
+                )
+            }
+        }
+    }
+}
+
+// MARK: - Media loader & cache
+
+@MainActor
+private final class ReelImageLoader {
+    enum LoadedMedia {
+        case image(UIImage, Data)
+        case svg(String)
+        case failed
+    }
+
+    private let publication: Publication
+    private var cache: [String: LoadedMedia] = [:]
+
+    init(publication: Publication) {
+        self.publication = publication
+    }
+
+    func matches(publication: Publication) -> Bool {
+        ObjectIdentifier(self.publication) == ObjectIdentifier(publication)
+    }
+
+    func load(src: String, relativeTo chapterLink: ReadiumShared.Link?) async -> LoadedMedia {
+        let cacheKey = "\(chapterLink?.url().string ?? "")::\(src)"
+        if let cached = cache[cacheKey] {
+            return cached
+        }
+
+        let resource = resolveResource(src: src, relativeTo: chapterLink)
+        guard let resource, case let .success(data) = await resource.read() else {
+            cache[cacheKey] = .failed
+            return .failed
+        }
+
+        let lowerSrc = src.lowercased()
+        let looksLikeSVG = lowerSrc.hasSuffix(".svg")
+            || String(data: data.prefix(256), encoding: .utf8)?.lowercased().contains("<svg") == true
+        if looksLikeSVG, let svgString = String(data: data, encoding: .utf8) {
+            let loaded: LoadedMedia = .svg(svgString)
+            cache[cacheKey] = loaded
+            return loaded
+        }
+
+        if let image = UIImage(data: data) {
+            let loaded: LoadedMedia = .image(image, data)
+            cache[cacheKey] = loaded
+            return loaded
+        }
+
+        cache[cacheKey] = .failed
+        return .failed
+    }
+
+    private func resolveResource(src: String, relativeTo chapterLink: ReadiumShared.Link?) -> Resource? {
+        let trimmed = src.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+
+        // 1. Standard Readium relative resolution against the chapter document URL.
+        if let chapterURL = chapterLink?.url().relativeURL,
+           let relativeImg = RelativeURL(string: trimmed) ?? RelativeURL(path: trimmed),
+           let resolved = chapterURL.resolve(relativeImg),
+           let resource = publication.get(resolved) {
+            return resource
+        }
+
+        // 2. Fallback: direct path lookup (handles EPUBs with leading slashes or root-relative paths).
+        let stripped = trimmed.hasPrefix("/") ? String(trimmed.dropFirst()) : trimmed
+        if let direct = RelativeURL(string: stripped) ?? RelativeURL(path: stripped),
+           let resource = publication.get(direct) {
+            return resource
+        }
+
+        // 3. Fallback: percent-decoded direct lookup.
+        if let decoded = stripped.removingPercentEncoding,
+           let rel = RelativeURL(path: decoded),
+           let resource = publication.get(rel) {
+            return resource
+        }
+
+        return nil
+    }
+}
+
+// MARK: - Single Editorial Wash card (text or media)
 
 private struct ReelBeatCard: View {
     let beat: ReelBeat
     let chapterLabel: String
-    let isHighlighted: Bool
+    let chapterLink: ReadiumShared.Link?
+    let imageLoader: ReelImageLoader?
+    let matchingAnnotations: [Annotation]
     let isFlashing: Bool
     let isFinalBeat: Bool
     let hasNextChapter: Bool
+    let bodyFontSize: CGFloat
+    let topInset: CGFloat
+    let bottomInset: CGFloat
     let gradient: LinearGradient
     let palette: EditorialWashPalette
     let reduceMotion: Bool
     let onDoubleTap: () -> Void
+    let onOpenLightbox: (LightboxPayload) -> Void
     let onNextChapter: () -> Void
 
-    private var eyebrow: String {
+    @State private var loadedMedia: ReelImageLoader.LoadedMedia?
+
+    private var eyebrow: String? {
         if beat.index == 0 { return chapterLabel }
         if isFinalBeat && hasNextChapter { return "Chapter Complete" }
-        return "Beat \(beat.index + 1)"
-    }
-
-    private var paragraphs: [String] {
-        beat.text.components(separatedBy: "\n\n").filter { !$0.isEmpty }
+        return nil
     }
 
     private var showsOpeningQuoteMark: Bool {
-        guard beat.isShort, let first = beat.text.first else { return false }
+        guard !beat.isMedia, beat.isShort, let first = beat.text.first else { return false }
         return !["“", "\"", "‘", "'"].contains(first)
     }
 
     private var textSize: CGFloat {
-        beat.isShort ? 24 : 19
+        beat.isShort ? min(bodyFontSize + 4.5, 25) : bodyFontSize
     }
 
     var body: some View {
         ZStack {
             gradient
-            cardContent
+            if beat.isMedia {
+                mediaContent
+            } else {
+                cardContent
+            }
             if isFlashing {
                 palette.flashFill
                     .transition(reduceMotion ? .identity : .opacity)
@@ -811,6 +1477,8 @@ private struct ReelBeatCard: View {
         }
     }
 
+    // MARK: Text page
+
     private var cardContent: some View {
         ViewThatFits(in: .vertical) {
             contentColumn
@@ -823,42 +1491,30 @@ private struct ReelBeatCard: View {
 
     private var contentColumn: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text(eyebrow)
-                .font(.system(size: 10.5, weight: .bold))
-                .tracking(0.84)
-                .textCase(.uppercase)
-                .foregroundStyle(RectoColors.accent)
-                .padding(.bottom, 16)
+            if let eyebrow {
+                Text(eyebrow)
+                    .font(.system(size: 10.5, weight: .bold))
+                    .tracking(0.84)
+                    .textCase(.uppercase)
+                    .foregroundStyle(RectoColors.accent)
+                    .padding(.bottom, 16)
+            }
 
             if showsOpeningQuoteMark {
                 Text("“")
-                    .font(RectoType.serif(52, weight: .regular))
+                    .font(RectoType.serif(48, weight: .regular))
                     .foregroundStyle(palette.ink.opacity(0.24))
                     .padding(.bottom, 6)
                     .accessibilityHidden(true)
             }
 
-            VStack(alignment: .leading, spacing: 14) {
-                ForEach(Array(paragraphs.enumerated()), id: \.offset) { _, paragraph in
-                    Text(paragraph)
-                        .font(RectoType.readingSerif(textSize, weight: .regular, relativeTo: .body))
-                        .lineSpacing(beat.isShort ? 5 : 5.5)
-                        .tracking(-0.2)
-                        .foregroundStyle(palette.ink)
-                        .multilineTextAlignment(.leading)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-            }
-            .padding(.horizontal, isHighlighted ? 8 : 0)
-            .padding(.vertical, isHighlighted ? 6 : 0)
-            .background(
-                RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    .fill(isHighlighted ? palette.highlightFill : Color.clear)
-            )
-            .animation(
-                reduceMotion ? nil : .easeOut(duration: 0.18),
-                value: isHighlighted
-            )
+            Text(highlightedAttributedText)
+                .font(RectoType.readingSerif(textSize, weight: .regular, relativeTo: .body))
+                .lineSpacing(5)
+                .tracking(-0.15)
+                .foregroundStyle(palette.ink)
+                .multilineTextAlignment(.leading)
+                .fixedSize(horizontal: false, vertical: true)
 
             if isFinalBeat && hasNextChapter {
                 Button(action: onNextChapter) {
@@ -874,11 +1530,557 @@ private struct ReelBeatCard: View {
                 .padding(.top, 22)
                 .accessibilityLabel("Next Chapter")
             }
+
+            Spacer(minLength: 0)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .padding(.leading, 24)
-        .padding(.trailing, 48)
-        .padding(.top, 88)
-        .padding(.bottom, 132)
+        .padding(.trailing, 72)
+        .padding(.top, topInset)
+        .padding(.bottom, bottomInset)
+    }
+
+    private var highlightedAttributedText: AttributedString {
+        var attributed = AttributedString(beat.text)
+        guard !matchingAnnotations.isEmpty else { return attributed }
+
+        let base = beat.text
+        for annotation in matchingAnnotations {
+            let quote = annotation.quoteExact.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !quote.isEmpty else { continue }
+            var searchStart = base.startIndex
+            while searchStart < base.endIndex,
+                  let found = base.range(of: quote, range: searchStart..<base.endIndex) {
+                if let attrStart = AttributedString.Index(found.lowerBound, within: attributed),
+                   let attrEnd = AttributedString.Index(found.upperBound, within: attributed) {
+                    if annotation.style == .underline {
+                        attributed[attrStart..<attrEnd].underlineStyle = Text.LineStyle(
+                            pattern: .solid,
+                            color: palette.highlightUnderline(for: annotation.colorKey)
+                        )
+                    } else {
+                        attributed[attrStart..<attrEnd].backgroundColor = palette.highlightBackground(for: annotation.colorKey)
+                    }
+                }
+                searchStart = found.upperBound
+            }
+        }
+        return attributed
+    }
+
+    // MARK: Media page (images & SVGs)
+
+    private var mediaContent: some View {
+        VStack(spacing: 16) {
+            if let eyebrow {
+                Text(eyebrow)
+                    .font(.system(size: 10.5, weight: .bold))
+                    .tracking(0.84)
+                    .textCase(.uppercase)
+                    .foregroundStyle(RectoColors.accent)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+
+            Spacer(minLength: 0)
+
+            mediaFrame
+
+            if let caption = mediaCaption {
+                Text(caption)
+                    .font(.footnote)
+                    .foregroundStyle(palette.muted)
+                    .multilineTextAlignment(.center)
+                    .lineLimit(3)
+                    .padding(.horizontal, 8)
+            }
+
+            if isFinalBeat && hasNextChapter {
+                Button(action: onNextChapter) {
+                    Text("Next Chapter →")
+                        .font(.system(size: 12.5, weight: .semibold))
+                        .foregroundStyle(RectoColors.onAccent)
+                        .padding(.horizontal, 15)
+                        .frame(height: 44)
+                        .background(RectoColors.accent, in: Capsule(style: .continuous))
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(RectoTactileButtonStyle(reduceMotion: reduceMotion))
+                .accessibilityLabel("Next Chapter")
+            }
+
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 24)
+        .padding(.top, topInset)
+        .padding(.bottom, bottomInset)
+        .task(id: beat.id) {
+            await loadMediaIfNeeded()
+        }
+    }
+
+    private var mediaCaption: String? {
+        switch beat.kind {
+        case let .image(_, alt), let .svg(_, alt):
+            let trimmed = alt?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            return trimmed.isEmpty ? nil : trimmed
+        case .text:
+            return nil
+        }
+    }
+
+    @ViewBuilder
+    private var mediaFrame: some View {
+        switch beat.kind {
+        case let .svg(markup, alt):
+            Button {
+                onOpenLightbox(LightboxPayload(imageData: nil, svg: markup, caption: alt, title: alt))
+            } label: {
+                SVGInlineCardView(svg: markup, isDark: palette.isDark)
+                    .frame(maxWidth: .infinity, maxHeight: 460)
+                    .background(
+                        RoundedRectangle(cornerRadius: RectoRadius.sheet, style: .continuous)
+                            .fill(palette.isDark ? Color(hex: "#FAF7F2") : Color.white.opacity(0.92))
+                    )
+                    .clipShape(RoundedRectangle(cornerRadius: RectoRadius.sheet, style: .continuous))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: RectoRadius.sheet, style: .continuous)
+                            .strokeBorder(RectoColors.hairline, lineWidth: 0.5)
+                    )
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(alt ?? "Illustration. Tap to zoom.")
+
+        case let .image(_, alt):
+            switch loadedMedia {
+            case let .image(uiImage, data):
+                Button {
+                    onOpenLightbox(LightboxPayload(imageData: data, svg: nil, caption: alt, title: alt))
+                } label: {
+                    Image(uiImage: uiImage)
+                        .resizable()
+                        .scaledToFit()
+                        .frame(maxWidth: .infinity, maxHeight: 500)
+                        .padding(palette.isDark ? 10 : 0)
+                        .background(
+                            RoundedRectangle(cornerRadius: RectoRadius.sheet, style: .continuous)
+                                .fill(palette.isDark ? Color(hex: "#FAF7F2") : Color.white.opacity(0.55))
+                        )
+                        .clipShape(RoundedRectangle(cornerRadius: RectoRadius.sheet, style: .continuous))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: RectoRadius.sheet, style: .continuous)
+                                .strokeBorder(RectoColors.hairline, lineWidth: 0.5)
+                        )
+                        .shadow(color: Color.black.opacity(palette.isDark ? 0.28 : 0.08), radius: 14, y: 6)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(alt ?? "Book illustration. Tap to zoom.")
+
+            case let .svg(svgMarkup):
+                Button {
+                    onOpenLightbox(LightboxPayload(imageData: nil, svg: svgMarkup, caption: alt, title: alt))
+                } label: {
+                    SVGInlineCardView(svg: svgMarkup, isDark: palette.isDark)
+                        .frame(maxWidth: .infinity, maxHeight: 460)
+                        .background(
+                            RoundedRectangle(cornerRadius: RectoRadius.sheet, style: .continuous)
+                                .fill(palette.isDark ? Color(hex: "#FAF7F2") : Color.white.opacity(0.92))
+                        )
+                        .clipShape(RoundedRectangle(cornerRadius: RectoRadius.sheet, style: .continuous))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: RectoRadius.sheet, style: .continuous)
+                                .strokeBorder(RectoColors.hairline, lineWidth: 0.5)
+                        )
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(alt ?? "Book illustration. Tap to zoom.")
+
+            case .failed:
+                VStack(spacing: 8) {
+                    Image(systemName: "photo")
+                        .font(.system(size: 24))
+                        .foregroundStyle(palette.muted)
+                    Text("Illustration unavailable")
+                        .font(.footnote)
+                        .foregroundStyle(palette.muted)
+                }
+                .frame(maxWidth: .infinity, minHeight: 160)
+
+            case nil:
+                ProgressView()
+                    .tint(palette.ink)
+                    .frame(maxWidth: .infinity, minHeight: 200)
+            }
+
+        case .text:
+            EmptyView()
+        }
+    }
+
+    private func loadMediaIfNeeded() async {
+        guard case let .image(src, _) = beat.kind, let loader = imageLoader else { return }
+        loadedMedia = await loader.load(src: src, relativeTo: chapterLink)
+    }
+}
+
+// MARK: - Inline SVG preview card
+
+private struct SVGInlineCardView: UIViewRepresentable {
+    let svg: String
+    let isDark: Bool
+
+    private var cleanedSVG: String {
+        svg
+            .replacingOccurrences(of: #"<\?xml[^>]*\?>"#, with: "", options: .regularExpression)
+            .replacingOccurrences(of: #"<!DOCTYPE[^>]*>"#, with: "", options: .regularExpression)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    func makeUIView(context: Context) -> WKWebView {
+        let webView = WKWebView(frame: .zero, configuration: WKWebViewConfiguration())
+        webView.isOpaque = false
+        webView.backgroundColor = .clear
+        webView.scrollView.isScrollEnabled = false
+        webView.isUserInteractionEnabled = false
+        let bg = isDark ? "#FAF7F2" : "transparent"
+        let html = """
+        <!doctype html>
+        <html>
+        <head>
+        <meta name="viewport" content="width=device-width, initial-scale=1.0">
+        <style>
+          html, body { margin: 0; padding: 0; background: \(bg); width: 100%; height: 100%; overflow: hidden; }
+          body { display: flex; align-items: center; justify-content: center; box-sizing: border-box; padding: 12px; }
+          svg { max-width: 100%; max-height: 100%; width: auto; height: auto; }
+        </style>
+        </head>
+        <body>\(cleanedSVG)</body>
+        </html>
+        """
+        webView.loadHTMLString(html, baseURL: nil)
+        return webView
+    }
+
+    func updateUIView(_ uiView: WKWebView, context: Context) {}
+}
+
+// MARK: - Highlight selector sheet (normal-mode palette + precise line selection)
+
+private struct ReelHighlightSheet: View {
+    let model: ReaderViewModel
+    let beatText: String
+    let existingAnnotation: Annotation?
+    let chapterLabel: String
+    let theme: ReadingThemeID
+    let isDark: Bool
+    let isGrayscale: Bool
+    let hapticsEnabled: Bool
+    let onCommit: (String, HighlightColorKey, AnnotationStyle, Annotation?) async -> Annotation?
+    let onAddNote: (String, HighlightColorKey, AnnotationStyle, Annotation?) async -> Void
+    let onDelete: (Annotation) -> Void
+
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    @State private var selectedText: String
+    @State private var selectedStyle: AnnotationStyle
+    @State private var selectAllTrigger = 0
+    @State private var isSaving = false
+
+    init(
+        model: ReaderViewModel,
+        beatText: String,
+        existingAnnotation: Annotation?,
+        chapterLabel: String,
+        theme: ReadingThemeID,
+        isDark: Bool,
+        isGrayscale: Bool,
+        hapticsEnabled: Bool,
+        onCommit: @escaping (String, HighlightColorKey, AnnotationStyle, Annotation?) async -> Annotation?,
+        onAddNote: @escaping (String, HighlightColorKey, AnnotationStyle, Annotation?) async -> Void,
+        onDelete: @escaping (Annotation) -> Void
+    ) {
+        self.model = model
+        self.beatText = beatText
+        self.existingAnnotation = existingAnnotation
+        self.chapterLabel = chapterLabel
+        self.theme = theme
+        self.isDark = isDark
+        self.isGrayscale = isGrayscale
+        self.hapticsEnabled = hapticsEnabled
+        self.onCommit = onCommit
+        self.onAddNote = onAddNote
+        self.onDelete = onDelete
+        let initial = existingAnnotation?.quoteExact.trimmingCharacters(in: .whitespacesAndNewlines)
+        let resolvedInitial = (initial?.isEmpty == false && beatText.contains(initial!)) ? initial! : beatText
+        _selectedText = State(initialValue: resolvedInitial)
+        _selectedStyle = State(initialValue: existingAnnotation?.style ?? model.selectedStyle)
+    }
+
+    private var style: ReaderOverlayStyle {
+        ReaderOverlayStyle(theme: model.themeSpec)
+    }
+
+    private var isWholePageSelected: Bool {
+        selectedText.trimmingCharacters(in: .whitespacesAndNewlines)
+            == beatText.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private var selectedWordCount: Int {
+        selectedText.split(whereSeparator: { $0.isWhitespace }).count
+    }
+
+    var body: some View {
+        NavigationStack {
+            VStack(spacing: 14) {
+                // Normal-mode highlight toolbar: 4 color swatches, underline toggle, note, copy, delete
+                highlightToolbar
+                    .padding(.horizontal, 16)
+                    .padding(.top, 4)
+
+                HStack {
+                    Text(isWholePageSelected ? "Whole page selected" : "\(selectedWordCount) words selected")
+                        .font(.caption.weight(.medium))
+                        .monospacedDigit()
+                        .foregroundStyle(style.secondary)
+
+                    Spacer()
+
+                    if !isWholePageSelected {
+                        Button("Select whole page") {
+                            selectedText = beatText
+                            selectAllTrigger += 1
+                        }
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(style.accent)
+                        .frame(minHeight: 32)
+                    }
+                }
+                .padding(.horizontal, 20)
+
+                // Native selectable passage view pre-selected to the full page (or existing quote).
+                SelectablePassageTextView(
+                    text: beatText,
+                    initialSelection: selectedText,
+                    selectAllTrigger: selectAllTrigger,
+                    isDark: isDark,
+                    accentColor: isGrayscale ? RectoColors.textPrimary : RectoColors.accent,
+                    onSelectionChange: { updated in
+                        let trimmed = updated.trimmingCharacters(in: .whitespacesAndNewlines)
+                        if !trimmed.isEmpty {
+                            selectedText = updated
+                        }
+                    }
+                )
+                .padding(.horizontal, 16)
+                .padding(.vertical, 12)
+                .background(
+                    RoundedRectangle(cornerRadius: RectoRadius.sheet, style: .continuous)
+                        .fill(isDark ? Color(hex: "#1B1816") : Color(hex: "#FBF8F3"))
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: RectoRadius.sheet, style: .continuous)
+                        .strokeBorder(style.hairline, lineWidth: 0.5)
+                )
+                .padding(.horizontal, 16)
+                .padding(.bottom, 12)
+            }
+            .background(style.surface.ignoresSafeArea())
+            .navigationTitle("Highlight")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") { dismiss() }
+                }
+            }
+        }
+        .presentationDetents([.fraction(0.76), .large])
+        .presentationDragIndicator(.visible)
+    }
+
+    private var highlightToolbar: some View {
+        HStack(spacing: 0) {
+            ForEach(HighlightColorKey.allCases) { key in
+                let spec = RectoHighlightSpecs.spec(for: key)
+                let isSelected = existingAnnotation?.colorKey == key
+                Button {
+                    guard !isSaving else { return }
+                    isSaving = true
+                    Task { @MainActor in
+                        _ = await onCommit(selectedText, key, selectedStyle, existingAnnotation)
+                        isSaving = false
+                        dismiss()
+                    }
+                } label: {
+                    Circle()
+                        .fill(spec.swatchColor)
+                        .frame(width: 24, height: 24)
+                        .overlay(
+                            Circle()
+                                .stroke(isSelected ? style.ink : Color.black.opacity(0.15), lineWidth: isSelected ? 2 : 0.5)
+                        )
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(RectoTactileButtonStyle(reduceMotion: reduceMotion))
+                .accessibilityLabel("Highlight \(spec.label)")
+                .accessibilityAddTraits(isSelected ? .isSelected : [])
+            }
+
+            Rectangle()
+                .fill(style.hairline)
+                .frame(width: 1, height: 24)
+                .padding(.horizontal, 2)
+
+            Button {
+                selectedStyle = selectedStyle == .underline ? .highlight : .underline
+            } label: {
+                Image(systemName: "underline")
+                    .font(.system(size: 16, weight: .regular))
+                    .foregroundStyle(selectedStyle == .underline ? style.accent : style.ink)
+                    .frame(maxWidth: .infinity, minHeight: 44)
+                    .background(
+                        selectedStyle == .underline ? style.accent.opacity(0.15) : Color.clear,
+                        in: RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    )
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(RectoTactileButtonStyle(reduceMotion: reduceMotion))
+            .accessibilityLabel("Underline style")
+            .accessibilityAddTraits(selectedStyle == .underline ? .isSelected : [])
+
+            Button {
+                guard !isSaving else { return }
+                isSaving = true
+                Task { @MainActor in
+                    await onAddNote(selectedText, existingAnnotation?.colorKey ?? model.lastUsedColor, selectedStyle, existingAnnotation)
+                    isSaving = false
+                }
+            } label: {
+                Image(systemName: "square.and.pencil")
+                    .font(.system(size: 16, weight: .regular))
+                    .foregroundStyle(style.ink)
+                    .frame(maxWidth: .infinity, minHeight: 44)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(RectoTactileButtonStyle(reduceMotion: reduceMotion))
+            .accessibilityLabel(existingAnnotation?.hasNote == true ? "Edit note" : "Add note")
+
+            Button {
+                UIPasteboard.general.string = selectedText
+                RectoHaptics.selection(enabled: hapticsEnabled)
+                dismiss()
+            } label: {
+                Image(systemName: "doc.on.doc")
+                    .font(.system(size: 16, weight: .regular))
+                    .foregroundStyle(style.ink)
+                    .frame(maxWidth: .infinity, minHeight: 44)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(RectoTactileButtonStyle(reduceMotion: reduceMotion))
+            .accessibilityLabel("Copy passage")
+
+            if let existingAnnotation {
+                Button {
+                    onDelete(existingAnnotation)
+                    dismiss()
+                } label: {
+                    Image(systemName: "trash")
+                        .font(.system(size: 16, weight: .regular))
+                        .foregroundStyle(style.destructive)
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(RectoTactileButtonStyle(reduceMotion: reduceMotion))
+                .accessibilityLabel("Delete highlight")
+            }
+        }
+        .padding(.horizontal, 4)
+        .frame(maxWidth: .infinity)
+        .frame(height: 52)
+        .background(style.surface)
+        .clipShape(RoundedRectangle(cornerRadius: RectoRadius.sheet, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: RectoRadius.sheet, style: .continuous)
+                .strokeBorder(style.hairline, lineWidth: 0.5)
+        )
+        .shadow(color: style.shadow, radius: 10, y: 3)
+    }
+}
+
+private struct SelectablePassageTextView: UIViewRepresentable {
+    let text: String
+    let initialSelection: String
+    let selectAllTrigger: Int
+    let isDark: Bool
+    let accentColor: Color
+    let onSelectionChange: (String) -> Void
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator(onSelectionChange: onSelectionChange)
+    }
+
+    func makeUIView(context: Context) -> UITextView {
+        let textView = UITextView()
+        textView.delegate = context.coordinator
+        textView.isEditable = false
+        textView.isSelectable = true
+        textView.backgroundColor = .clear
+        textView.showsVerticalScrollIndicator = true
+        textView.textContainerInset = UIEdgeInsets(top: 6, left: 4, bottom: 6, right: 4)
+        textView.textContainer.lineFragmentPadding = 0
+        textView.tintColor = UIColor(accentColor)
+
+        let paragraph = NSMutableParagraphStyle()
+        paragraph.lineSpacing = 5
+        paragraph.paragraphSpacing = 12
+        let font = ReelViewportPaginator.literataFont(size: 18)
+        let color = isDark ? UIColor(red: 0.96, green: 0.94, blue: 0.91, alpha: 1) : UIColor(red: 0.09, green: 0.09, blue: 0.08, alpha: 1)
+        textView.attributedText = NSAttributedString(
+            string: text,
+            attributes: [
+                .font: font,
+                .foregroundColor: color,
+                .paragraphStyle: paragraph,
+            ]
+        )
+
+        context.coordinator.lastTrigger = selectAllTrigger
+        DispatchQueue.main.async {
+            textView.becomeFirstResponder()
+            if let range = text.range(of: initialSelection) {
+                textView.selectedRange = NSRange(range, in: text)
+            } else {
+                textView.selectedRange = NSRange(location: 0, length: (text as NSString).length)
+            }
+        }
+        return textView
+    }
+
+    func updateUIView(_ uiView: UITextView, context: Context) {
+        if context.coordinator.lastTrigger != selectAllTrigger {
+            context.coordinator.lastTrigger = selectAllTrigger
+            uiView.becomeFirstResponder()
+            uiView.selectedRange = NSRange(location: 0, length: (text as NSString).length)
+            onSelectionChange(text)
+        }
+    }
+
+    final class Coordinator: NSObject, UITextViewDelegate {
+        let onSelectionChange: (String) -> Void
+        var lastTrigger = 0
+
+        init(onSelectionChange: @escaping (String) -> Void) {
+            self.onSelectionChange = onSelectionChange
+        }
+
+        func textViewDidChangeSelection(_ textView: UITextView) {
+            let range = textView.selectedRange
+            guard range.length > 0,
+                  let text = textView.text,
+                  let swiftRange = Range(range, in: text) else {
+                return
+            }
+            onSelectionChange(String(text[swiftRange]))
+        }
     }
 }

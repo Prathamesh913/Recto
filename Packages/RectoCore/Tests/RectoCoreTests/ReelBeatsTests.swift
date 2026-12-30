@@ -151,6 +151,49 @@ struct ReelBeatsTests {
         #expect(single[0].washVariant == 0)
     }
 
+    @Test("Extracts img tags, SVG-wrapped images, and substantial inline SVGs in order")
+    func extractsMediaBlocks() {
+        let html = """
+        <p>Before the diagram.</p>
+        <figure>
+          <img src="../Images/ship_diagram.png?v=1&amp;x=2" alt="Hail Mary Deck Plan" />
+        </figure>
+        <svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 800 1200">
+          <title>Cover Art</title>
+          <image width="800" height="1200" xlink:href="images/cover.jpg"/>
+        </svg>
+        <svg width="24" height="24"><path d="M0 0 L10 10"/></svg>
+        <svg width="300" height="200" aria-label="Orbit sketch"><circle cx="100" cy="100" r="80"/></svg>
+        <p>After the diagrams.</p>
+        """
+
+        let blocks = ReelBeatExtractor.extractBlocks(fromHTML: html)
+        #expect(blocks.count == 5)
+        #expect(blocks[0] == .text("Before the diagram."))
+        #expect(blocks[1] == .image(src: "../Images/ship_diagram.png?v=1&x=2", alt: "Hail Mary Deck Plan"))
+        #expect(blocks[2] == .image(src: "images/cover.jpg", alt: "Cover Art"))
+        if case let .svg(markup, alt) = blocks[3] {
+            #expect(markup.contains("<circle"))
+            #expect(alt == "Orbit sketch")
+        } else {
+            Issue.record("Expected inline SVG block at index 3, got \(blocks[3])")
+        }
+        #expect(blocks[4] == .text("After the diagrams."))
+
+        // Image-only chapter must not be empty.
+        let imageOnly = """
+        <html><body>
+          <svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+            <image xlink:href="../Images/hail_mary_ship.jpg"/>
+          </svg>
+        </body></html>
+        """
+        let beats = ReelBeatExtractor.extract(fromHTML: imageOnly, chapterIndex: 1)
+        #expect(beats.count == 1)
+        #expect(beats[0].isMedia)
+        #expect(beats[0].kind == .image(src: "../Images/hail_mary_ship.jpg", alt: nil))
+    }
+
     @Test("Empty or boilerplate-only HTML returns no beats")
     func emptyAndBoilerplate() {
         #expect(ReelBeatExtractor.extract(fromHTML: "").isEmpty)
