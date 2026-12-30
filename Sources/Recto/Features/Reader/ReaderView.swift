@@ -5,6 +5,7 @@ import RectoCore
 struct ReaderView: View {
     @Environment(AppModel.self) private var appModel
     @Environment(\.scenePhase) private var scenePhase
+    @AppStorage(ReelBackgroundStyle.storageKey) private var reelBackgroundRaw = ReelBackgroundStyle.theme.rawValue
     let session: ReaderSession
     @State private var model: ReaderViewModel?
 
@@ -39,14 +40,18 @@ struct ReaderView: View {
         .preferredColorScheme(preferredScheme)
     }
 
-    private var preferredScheme: ColorScheme {
-        guard let model else { return .light }
+    private var preferredScheme: ColorScheme? {
+        guard let model else { return nil }
         if model.isComic {
             switch model.comicSettings.background {
             case .black: return .dark
             case .white: return .light
             case .theme: return model.resolved.themeId.isDark ? .dark : .light
             }
+        }
+        if appModel.defaults.reelReadingEnabled && model.isReelModeActive {
+            let style = ReelBackgroundStyle(rawValue: reelBackgroundRaw) ?? .theme
+            return style.preferredColorScheme
         }
         return model.resolved.themeId.isDark ? .dark : .light
     }
@@ -73,13 +78,12 @@ struct ReaderContentView: View {
     @State private var sheetOpener: HUDControl?
     @State private var showGoToPage = false
     @State private var goToPageText = ""
-    @State private var isReelModeActive = false
     @State private var didInitReelMode = false
 
     private var isReelActive: Bool {
         appModel.defaults.reelReadingEnabled
             && !model.isComic
-            && isReelModeActive
+            && model.isReelModeActive
             && model.loadError == nil
             && model.publication != nil
     }
@@ -97,7 +101,15 @@ struct ReaderContentView: View {
     var body: some View {
         Group {
             if isReelActive {
-                ReelReaderView(model: model, onExitReel: { isReelModeActive = false })
+                ReelReaderView(model: model, onExitReel: {
+                    let targetLocator = model.currentLocation
+                    model.isReelModeActive = false
+                    if let targetLocator {
+                        Task { @MainActor in
+                            await model.navigator?.go(to: targetLocator)
+                        }
+                    }
+                })
             } else {
                 ZStack {
                     theme.backgroundColor.ignoresSafeArea()
@@ -219,7 +231,7 @@ struct ReaderContentView: View {
             if !didInitReelMode {
                 didInitReelMode = true
                 if !model.isComic && appModel.defaults.reelReadingEnabled {
-                    isReelModeActive = true
+                    model.isReelModeActive = true
                 }
             }
         }
@@ -305,7 +317,7 @@ struct ReaderContentView: View {
             }
             if !model.isComic && appModel.defaults.reelReadingEnabled {
                 hudButton("rectangle.stack", label: "Switch to Reel Reading", control: .reelMode) {
-                    isReelModeActive = true
+                    model.isReelModeActive = true
                 }
             }
             if !model.isComic || !model.tocEntries.isEmpty || !model.bookmarks.isEmpty {

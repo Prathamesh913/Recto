@@ -51,6 +51,7 @@ final class ReaderViewModel {
     var tocTitleByHref: [String: String] = [:]
 
     var currentLocation: Locator?
+    var isReelModeActive = false
     var chapterTitle: String = ""
     var totalProgression: Double = 0
     var chapterProgression: Double = 0
@@ -681,9 +682,29 @@ final class ReaderViewModel {
         }
     }
 
+    func updateReelPosition(
+        locator: Locator,
+        totalProgression: Double,
+        chapterProgression: Double,
+        chapterTitle: String
+    ) {
+        currentLocation = locator
+        lastKnownLocation = locator
+        self.totalProgression = min(max(totalProgression, 0), 1)
+        self.chapterProgression = min(max(chapterProgression, 0), 1)
+        if !chapterTitle.isEmpty {
+            self.chapterTitle = chapterTitle
+        }
+        activityTracker.activity(progression: self.totalProgression, at: Date())
+        scheduleProgressSave()
+    }
+
     private func saveCurrentProgress() async {
         guard let book else { return }
-        guard let locator = navigator?.currentLocation ?? currentLocation else { return }
+        let locator = isReelModeActive
+            ? (currentLocation ?? navigator?.currentLocation)
+            : (navigator?.currentLocation ?? currentLocation)
+        guard let locator else { return }
         let progress = ReadingProgress(
             bookId: book.id,
             locatorJson: LocatorCodec.encode(locator),

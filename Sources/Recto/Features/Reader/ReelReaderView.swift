@@ -11,6 +11,7 @@ struct ReelReaderView: View {
     @Environment(AppModel.self) private var appModel
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var accessibilityReduceMotion
+    @AppStorage(ReelBackgroundStyle.storageKey) private var backgroundStyleRaw = ReelBackgroundStyle.theme.rawValue
 
     @State private var chapterIndex = 0
     @State private var chapterBlocks: [ReelContentBlock] = []
@@ -31,8 +32,9 @@ struct ReelReaderView: View {
     @State private var lastTextHeight: CGFloat = 610
     @State private var chapterImageAspectRatios: [String: Double] = [:]
     @State private var lastChapterTransitionAt = Date.distantPast
-    @State private var pendingLandAtEnd = false
+    @State private var pendingSnapBeatIndex: Int?
     @State private var boundaryArmed = true
+    @State private var showThemePicker = false
 
     var body: some View {
         GeometryReader { geometry in
@@ -50,7 +52,7 @@ struct ReelReaderView: View {
             )
 
             ZStack {
-                cardTokens.gradient
+                surfaceBackground
                     .ignoresSafeArea()
 
                 if isLoadingChapter && beats.isEmpty {
@@ -141,6 +143,20 @@ struct ReelReaderView: View {
                 guard oldValue != newValue, newValue != nil else { return }
                 inlineSelection = nil
                 RectoHaptics.selection(enabled: appModel.defaults.hapticsEnabled)
+                reportCurrentPosition()
+            }
+            .onDisappear {
+                reportCurrentPosition()
+                model.persistProgressNow()
+            }
+            .sheet(isPresented: $showThemePicker) {
+                ReelThemePickerSheet(
+                    selectionRaw: $backgroundStyleRaw,
+                    appTheme: appModel.defaults.appTheme,
+                    systemIsDark: colorScheme == .dark,
+                    grayscale: isGrayscale
+                )
+                .rectoAppGrayscale()
             }
             .sheet(item: $shareItem) { item in
                 let book = model.book
@@ -181,12 +197,24 @@ struct ReelReaderView: View {
 
     // MARK: - Palette & surfaces
 
-    private var isDark: Bool { colorScheme == .dark }
+    private var backgroundStyle: ReelBackgroundStyle {
+        ReelBackgroundStyle(rawValue: backgroundStyleRaw) ?? .theme
+    }
+
+    private var isDark: Bool {
+        if let readingTheme = backgroundStyle.readingThemeID {
+            return readingTheme.isDark
+        }
+        return colorScheme == .dark
+    }
 
     private var isGrayscale: Bool { appModel.defaults.einkGrayscaleEnabled }
 
     private var highlightThemeID: ReadingThemeID {
         if isGrayscale { return .eink }
+        if let readingTheme = backgroundStyle.readingThemeID {
+            return readingTheme
+        }
         return isDark ? (model.resolved.themeId.isDark ? model.resolved.themeId : .slate) : .paper
     }
 
@@ -198,8 +226,26 @@ struct ReelReaderView: View {
         )
     }
 
+    private var surfaceBackground: LinearGradient {
+        if let readingTheme = backgroundStyle.readingThemeID {
+            let color = RectoThemeSpecs.spec(for: readingTheme).backgroundColor
+            return LinearGradient(colors: [color, color], startPoint: .top, endPoint: .bottom)
+        }
+        return cardTokens.gradient
+    }
+
     private var palette: EditorialWashPalette {
-        EditorialWashPalette(
+        if let readingTheme = backgroundStyle.readingThemeID {
+            let spec = RectoThemeSpecs.spec(for: readingTheme)
+            return EditorialWashPalette(
+                ink: spec.bodyInkColor,
+                muted: spec.mutedInkColor,
+                isDark: readingTheme.isDark,
+                isGrayscale: readingTheme == .eink || isGrayscale,
+                themeID: readingTheme
+            )
+        }
+        return EditorialWashPalette(
             ink: cardTokens.cardInk,
             muted: cardTokens.cardMuted,
             isDark: isDark,
@@ -209,11 +255,31 @@ struct ReelReaderView: View {
     }
 
     private var topEdgeTintColor: Color {
-        cardTokens.gradientStops.first?.color ?? RectoColors.bgElevated
+        if let readingTheme = backgroundStyle.readingThemeID {
+            return RectoThemeSpecs.spec(for: readingTheme).backgroundColor
+        }
+        return cardTokens.gradientStops.first?.color ?? RectoColors.bgElevated
     }
 
     private var bottomEdgeTintColor: Color {
-        cardTokens.gradientStops.last?.color ?? RectoColors.bgPrimary
+        if let readingTheme = backgroundStyle.readingThemeID {
+            return RectoThemeSpecs.spec(for: readingTheme).backgroundColor
+        }
+        return cardTokens.gradientStops.last?.color ?? RectoColors.bgPrimary
+    }
+
+    private var statsPillBackground: Color {
+        if let readingTheme = backgroundStyle.readingThemeID {
+            return RectoThemeSpecs.spec(for: readingTheme).backgroundColor.opacity(0.86)
+        }
+        return cardTokens.tagBg
+    }
+
+    private var statsPillBorder: Color {
+        if let readingTheme = backgroundStyle.readingThemeID {
+            return RectoThemeSpecs.spec(for: readingTheme).hairlineColor
+        }
+        return cardTokens.tagBorder
     }
 
     // MARK: - Paging feed
@@ -245,7 +311,7 @@ struct ReelReaderView: View {
                             bodyFontSize: reelBodyFontSize,
                             topInset: topContentInset,
                             bottomInset: bottomContentInset,
-                            gradient: cardTokens.gradient,
+                            gradient: surfaceBackground,
                             palette: palette,
                             reduceMotion: accessibilityReduceMotion,
                             onSelectionChange: { updated in
@@ -296,10 +362,9 @@ struct ReelReaderView: View {
             .onPreferenceChange(ReelBoundaryOffsetPreferenceKey.self) { offsets in
                 handleBoundaryOverscroll(offsets)
             }
-            .task(id: "\(chapterIndex)-\(beats.count)-\(pendingLandAtEnd)") {
-                guard pendingLandAtEnd, !beats.isEmpty else { return }
-                let target = beats.count - 1
-                pendingLandAtEnd = false
+            .task(id: "\(chapterIndex)-\(beats.count)-\(pendingSnapBeatIndex ?? -1)") {
+                guard let target = pendingSnapBeatIndex, beats.indices.contains(target) else { return }
+                pendingSnapBeatIndex = nil
                 var transaction = Transaction()
                 transaction.disablesAnimations = true
                 withTransaction(transaction) {
@@ -369,6 +434,13 @@ struct ReelReaderView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
 
             circularGlassButton(
+                systemName: "circle.lefthalf.filled",
+                label: "Background theme"
+            ) {
+                showThemePicker = true
+            }
+
+            circularGlassButton(
                 systemName: "book.pages",
                 label: "Switch to page view"
             ) {
@@ -411,10 +483,10 @@ struct ReelReaderView: View {
         .minimumScaleFactor(0.78)
         .padding(.horizontal, 12)
         .padding(.vertical, 7)
-        .background(cardTokens.tagBg, in: Capsule(style: .continuous))
+        .background(statsPillBackground, in: Capsule(style: .continuous))
         .overlay(
             Capsule(style: .continuous)
-                .strokeBorder(cardTokens.tagBorder, lineWidth: 0.5)
+                .strokeBorder(statsPillBorder, lineWidth: 0.5)
         )
         .allowsHitTesting(false)
     }
@@ -619,6 +691,7 @@ struct ReelReaderView: View {
             return
         }
         let start = resolveInitialChapterIndex(in: publication)
+        let savedProgression = model.currentLocation?.locations.progression
         chapterIndex = start
         currentBeatIndex = 0
         await loadChapter(
@@ -626,7 +699,25 @@ struct ReelReaderView: View {
             allowSkippingEmpty: true,
             hopsRemaining: 3,
             textWidth: textWidth,
-            textHeight: textHeight
+            textHeight: textHeight,
+            restoreProgression: savedProgression
+        )
+    }
+
+    private func reportCurrentPosition() {
+        guard !isLoadingChapter,
+              !beats.isEmpty,
+              let publication = model.publication,
+              let beat = currentBeat,
+              let locator = makeLocator(for: beat, quote: "", publication: publication) else {
+            return
+        }
+        let overall = overallProgression(for: beat, publication: publication)
+        model.updateReelPosition(
+            locator: locator,
+            totalProgression: overall,
+            chapterProgression: beat.chapterProgression,
+            chapterTitle: chapterLabel
         )
     }
 
@@ -655,7 +746,8 @@ struct ReelReaderView: View {
         guard index >= 0, index < order.count else { return "Chapter \(index + 1)" }
         let link = order[index]
         let href = link.url().string
-        if let title = model.tocTitleByHref[href]?.trimmingCharacters(in: .whitespacesAndNewlines),
+        let stripped = strippedFragment(href)
+        if let title = (model.tocTitleByHref[href] ?? model.tocTitleByHref[stripped])?.trimmingCharacters(in: .whitespacesAndNewlines),
            !title.isEmpty {
             return title
         }
@@ -673,7 +765,8 @@ struct ReelReaderView: View {
         textWidth: CGFloat,
         textHeight: CGFloat,
         direction: Int = 1,
-        startAtEnd: Bool = false
+        startAtEnd: Bool = false,
+        restoreProgression: Double? = nil
     ) async {
         guard let publication = model.publication else {
             chapterBlocks = []
@@ -736,14 +829,24 @@ struct ReelReaderView: View {
                     textWidth: textWidth,
                     textHeight: textHeight
                 )
-                let targetIndex = startAtEnd ? max(paginated.count - 1, 0) : 0
-                pendingLandAtEnd = startAtEnd && !paginated.isEmpty
+                let targetIndex: Int
+                if startAtEnd {
+                    targetIndex = max(paginated.count - 1, 0)
+                } else if let restoreProgression, !paginated.isEmpty {
+                    targetIndex = paginated.enumerated().min { lhs, rhs in
+                        abs(lhs.element.chapterProgression - restoreProgression) < abs(rhs.element.chapterProgression - restoreProgression)
+                    }?.offset ?? 0
+                } else {
+                    targetIndex = 0
+                }
+                pendingSnapBeatIndex = (targetIndex > 0 && !paginated.isEmpty) ? targetIndex : nil
                 chapterIndex = index
                 chapterBlocks = blocks
                 chapterImageAspectRatios = ratios
                 beats = paginated
                 currentBeatIndex = paginated.isEmpty ? nil : targetIndex
                 isLoadingChapter = false
+                reportCurrentPosition()
                 return
             }
 
@@ -814,7 +917,7 @@ struct ReelReaderView: View {
         let width = lastTextWidth
         let height = lastTextHeight
         inlineSelection = nil
-        pendingLandAtEnd = false
+        pendingSnapBeatIndex = nil
         flashedBeatID = nil
         Task { @MainActor in
             await loadChapter(
@@ -1283,6 +1386,157 @@ struct ReelReaderView: View {
             createdAtMs: now,
             updatedAtMs: now
         )
+    }
+}
+
+// MARK: - Reel background style & theme picker
+
+enum ReelBackgroundStyle: String, CaseIterable, Identifiable {
+    case theme
+    case paper
+    case sepia
+    case slate
+    case oled
+    case eink
+
+    static let storageKey = "recto.reelBackground.v1"
+
+    var id: String { rawValue }
+
+    var readingThemeID: ReadingThemeID? {
+        switch self {
+        case .theme: return nil
+        case .paper: return .paper
+        case .sepia: return .sepia
+        case .slate: return .slate
+        case .oled: return .oled
+        case .eink: return .eink
+        }
+    }
+
+    var preferredColorScheme: ColorScheme? {
+        guard let readingThemeID else { return nil }
+        return readingThemeID.isDark ? .dark : .light
+    }
+}
+
+private struct ReelThemePickerSheet: View {
+    @Binding var selectionRaw: String
+    let appTheme: RectoAppTheme
+    let systemIsDark: Bool
+    let grayscale: Bool
+
+    @Environment(\.dismiss) private var dismiss
+
+    private var selected: ReelBackgroundStyle {
+        ReelBackgroundStyle(rawValue: selectionRaw) ?? .theme
+    }
+
+    var body: some View {
+        let appThemeTokens = NotesBleedPalette.cardTokens(
+            theme: appTheme,
+            isDark: systemIsDark,
+            grayscale: grayscale
+        )
+
+        VStack(alignment: .leading, spacing: 14) {
+            HStack {
+                Text("Theme")
+                    .font(.headline)
+                    .foregroundStyle(RectoColors.textPrimary)
+                Spacer()
+                Button("Done") { dismiss() }
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(RectoColors.accent)
+                    .frame(minWidth: 44, minHeight: 44)
+            }
+
+            // Match app theme (Notes gradient, follows system Light/Dark)
+            Button {
+                selectionRaw = ReelBackgroundStyle.theme.rawValue
+            } label: {
+                HStack(spacing: 10) {
+                    RoundedRectangle(cornerRadius: 6, style: .continuous)
+                        .fill(appThemeTokens.gradient)
+                        .frame(width: 34, height: 24)
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                .strokeBorder(Color.primary.opacity(0.15), lineWidth: 0.5)
+                        )
+                    Text("Match App Theme")
+                        .font(.subheadline.weight(selected == .theme ? .semibold : .regular))
+                        .foregroundStyle(selected == .theme ? RectoColors.accent : RectoColors.textPrimary)
+                    Spacer()
+                    if selected == .theme {
+                        Image(systemName: "checkmark")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(RectoColors.accent)
+                    }
+                }
+                .padding(.horizontal, 12)
+                .frame(height: 44)
+                .background(
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .fill(RectoColors.bgElevated)
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .strokeBorder(selected == .theme ? RectoColors.accent : RectoColors.hairline, lineWidth: selected == .theme ? 1.5 : 0.5)
+                )
+            }
+            .buttonStyle(.plain)
+            .accessibilityAddTraits(selected == .theme ? .isSelected : [])
+
+            // Classic reading themes (Paper, Sepia, Slate, OLED, E-Ink)
+            HStack(spacing: 8) {
+                ForEach(ReadingThemeID.allCases) { themeID in
+                    let spec = RectoThemeSpecs.spec(for: themeID)
+                    let isSelected = selected.readingThemeID == themeID
+                    Button {
+                        selectionRaw = themeID.rawValue
+                    } label: {
+                        VStack(spacing: 6) {
+                            RoundedRectangle(cornerRadius: 4, style: .continuous)
+                                .fill(spec.backgroundColor)
+                                .frame(height: 30)
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 4, style: .continuous)
+                                        .strokeBorder(Color.primary.opacity(0.15), lineWidth: 0.5)
+                                )
+                                .overlay(alignment: .leading) {
+                                    Capsule()
+                                        .fill(spec.bodyInkColor)
+                                        .frame(width: 18, height: 3)
+                                        .padding(.leading, 7)
+                                }
+                            Text(themeID.label)
+                                .font(.caption.weight(isSelected ? .semibold : .regular))
+                                .foregroundStyle(isSelected ? RectoColors.accent : RectoColors.textSecondary)
+                        }
+                        .padding(6)
+                        .frame(maxWidth: .infinity)
+                        .background(
+                            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                .fill(RectoColors.bgElevated)
+                        )
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                .strokeBorder(isSelected ? RectoColors.accent : Color.clear, lineWidth: 1.5)
+                        )
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("\(themeID.label) theme")
+                    .accessibilityAddTraits(isSelected ? .isSelected : [])
+                }
+            }
+
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 16)
+        .padding(.top, 12)
+        .background(RectoColors.bgPrimary.ignoresSafeArea())
+        .presentationDetents([.height(216)])
+        .presentationDragIndicator(.visible)
     }
 }
 
