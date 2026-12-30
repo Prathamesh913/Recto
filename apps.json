@@ -16,12 +16,22 @@
       "iconURL": "https://raw.githubusercontent.com/Prathamesh913/Recto/main/icon.png",
       "tintColor": "BC432B",
       "category": "productivity",
-      "size": 44791095,
+      "size": 44922415,
       "appPermissions": {
         "entitlements": [],
         "privacy": {}
       },
       "versions": [
+        {
+          "version": "1.0.58",
+          "buildVersion": "59",
+          "date": "2026-12-30",
+          "localizedDescription": "Reel Reader Polish: matches Reel backgrounds and ink tokens to the selected app theme (same as Notes cards) with a frosted stats pill for legibility; replaces the highlight bottom sheet with an in-place selectable text view and normal-mode floating pill toolbar; removes redundant top eyebrow callouts ('COVER', 'CHAPTER COMPLETE'); adds continuous vertical overscroll navigation across chapter boundaries (pull up at end for next chapter, pull down at start for end of previous chapter).",
+          "downloadURL": "https://github.com/Prathamesh913/Recto/releases/download/v1.0.58-b59/Recto.ipa",
+          "size": 44922415,
+          "sha256": "e89172488c06c4c9d00e233e1b4855c67ec29f37ec220eeb3a9551d9f69444d6",
+          "minOSVersion": "17.0"
+        },
         {
           "version": "1.0.57",
           "buildVersion": "58",
