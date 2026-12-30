@@ -5,7 +5,7 @@ Darwin iPhoneOS 27.1 SDK.
 
 | PRD slice | Scope | Status | Verification |
 | --- | --- | --- | --- |
-| 1. Foundation & storage | SwiftPM app + `RectoCore` + `RectoData`, theme tokens, migrations, SHA-256 / partial-MD5, durable file store | Implemented | `swift test --package-path Packages/RectoCore` (122 tests), `swift test --package-path Packages/RectoData` (11 tests) |
+| 1. Foundation & storage | SwiftPM app + `RectoCore` + `RectoData`, theme tokens, migrations, SHA-256 / partial-MD5, durable file store | Implemented | `swift test --package-path Packages/RectoCore` (124 tests), `swift test --package-path Packages/RectoData` (11 tests) |
 | 2. Ingestion & library UI | Copy-mode multi-file document picker via UIKit, coordinated staging, Open In, metadata/cover extraction, fallback covers, status tabs + cover Reel + cardless Folio panel, bottom scrubber with preview and haptics, grouped Index sheet, search sheet, collections/tags, sort, FTS5 search, inline editor | Implemented | Core/Data tests for hashing, duplicate identity, filters, sort, FTS5, collections/tags; app compiles arm64 iOS 17+ with zero warnings |
 | 3. Core EPUB reader | Readium navigator wrapper, auto-hiding HUD, dual footer, chapter scrubber, jump stack / Back Pill, tap zones, brightness edge, TOC, in-book search | Implemented | App compiles arm64 iOS 17+ (debug + release) with zero warnings; gesture and WebKit behavior requires on-device check |
 | 4. Typography & CSS engine | Global/per-book overrides, 4 themes, fonts, size/leading/margins/alignment/flow, 3 CSS tiers, table CSS, image lightbox, footnote sheet | Implemented | Core tests cover inheritance, clamping, theme/ink tokens, strict CSS generation; first-paint CSS injection via `TransformingContainer`; on-device rendering requires check |
@@ -20,8 +20,26 @@ uses the FlareStore/AltStore route instead:
 
 - Toolchain upgraded to xtool 1.26.0 with slim SDK `epoch=4,darwinTools=1.1.0,oam=1.4.1`.
 - `xtool dev build -c release --ipa` passed with zero warnings and produced a
-  41.99 MB unsigned `Recto.ipa` (version 1.0.54, build 55).
-- Published **v1.0.54 (55)** to `Prathamesh913/Recto` — **Editorial Wash Reel
+  42.02 MB unsigned `Recto.ipa` (version 1.0.55, build 56).
+- Published **v1.0.55 (56)** to `Prathamesh913/Recto` — **Reel Beat Packing &
+  Accurate Chapter ETA**:
+  - **Logical Reel beat packing** (`ReelBeats.swift`, `ReelBeatsTests.swift`,
+    `ReelReaderView.swift`): added `packParagraphs: Bool = true` and raised
+    default `maxBeatCharacters` from `360` to `620`; packs consecutive short
+    dialogue and paragraphs with `"\n\n"` breaks while respecting `<hr/>` and
+    visual scene breaks (`* * *`, `***`, `---`, `• • •`). Hides decorative
+    oversized `“` on multi-paragraph or already-quoted beats, tunes typography
+    (`24 pt` short / `19 pt` packed), and splits paragraphs into a spaced
+    vertical stack.
+  - **Accurate EPUB chapter ETA** (`ReelBeats.swift`, `ReaderViewModel.swift`):
+    added `ReelBeatExtractor.wordCount(inHTML:)` and cached per-chapter XHTML
+    word counts (keyed by base href, cancelled in `close()`), replacing the
+    zip-size-inflated estimate in `estimatedChapterTimeRemaining` so classic
+    EPUB mode matches Reel mode.
+  - Release SHA-256: `10d5420e1e894eaa2aca548c6b424999be6e7ce4e8132bd3d4309a589581b193`;
+    FlareStore feed size (`44,062,503` bytes) and digest verified against the
+    release asset.
+- Previous release: **v1.0.54 (55)** to `Prathamesh913/Recto` — **Editorial Wash Reel
   Reading Mode**:
   - **Opt-in feature flag** (`Typography.swift`, `TypographyTests.swift`,
     `SettingsView.swift`, implemented with DeepSeek V4.1 Flash 1214): added
