@@ -16,12 +16,22 @@
       "iconURL": "https://raw.githubusercontent.com/Prathamesh913/Recto/main/icon.png",
       "tintColor": "BC432B",
       "category": "productivity",
-      "size": 44922415,
+      "size": 45113751,
       "appPermissions": {
         "entitlements": [],
         "privacy": {}
       },
       "versions": [
+        {
+          "version": "1.0.59",
+          "buildVersion": "60",
+          "date": "2026-12-30",
+          "localizedDescription": "Reel Position Persistence & Theme Picker: saves and restores exact Reel reading chapter and page across closes/reopens (fixing stale hidden-navigator overwrites) and syncs back when switching to normal page view; lets Match App Theme follow iOS System Light/Dark mode live for dark Notes-style backgrounds; adds a compact Theme picker button in the Reel top bar with Match App Theme plus Paper, Sepia, Slate, OLED, and E-Ink swatches.",
+          "downloadURL": "https://github.com/Prathamesh913/Recto/releases/download/v1.0.59-b60/Recto.ipa",
+          "size": 45113751,
+          "sha256": "b59216abda4abc9843bccfa5a2aabb5854b10baca9237e59d39401cb6c303dd9",
+          "minOSVersion": "17.0"
+        },
         {
           "version": "1.0.58",
           "buildVersion": "59",
