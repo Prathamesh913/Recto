@@ -20,8 +20,34 @@ uses the FlareStore/AltStore route instead:
 
 - Toolchain upgraded to xtool 1.26.0 with slim SDK `epoch=4,darwinTools=1.1.0,oam=1.4.1`.
 - `xtool dev build -c release --ipa` passed with zero warnings and produced a
-  42.72 MB unsigned `Recto.ipa` (version 1.0.57, build 58).
-- Published **v1.0.57 (58)** to `Prathamesh913/Recto` — **Reel Pagination &
+  42.84 MB unsigned `Recto.ipa` (version 1.0.58, build 59).
+- Published **v1.0.58 (59)** to `Prathamesh913/Recto` — **Reel Theme, Inline
+  Highlight Bar & Chapter Swipe**:
+  - **Theme-matched backgrounds** (`ReelReaderView.swift`): reuses
+    `NotesBleedPalette.cardTokens(theme: appModel.defaults.appTheme, isDark:
+    isDark, grayscale: isGrayscale)` so Reel matches Notes quote cards across
+    all 4 themes in Light/Dark/E-Ink modes, binds progressive blur edge tints
+    to gradient stops, and wraps `bottomStats` in a subtle frosted `tagBg`
+    capsule for legibility.
+  - **Inline floating highlight bar** (`ReelReaderView.swift`): removed
+    `ReelHighlightSheet` bottom sheet; tapping the pen button makes the card's
+    own text selectable in place (locking paging scroll and suppressing Apple's
+    duplicate Edit Menu) with the normal-mode floating pill (`Ochre`, `Sage`,
+    `Cobalt`, `Terracotta`, underline toggle, add/edit note, copy, delete,
+    cancel) and `"Whole page selected"` / `"Select whole page"` chip.
+  - **Removed redundant eyebrows** (`ReelReaderView.swift`): deleted uppercase
+    `"COVER"` / `"CHAPTER COMPLETE"` callouts on text and media cards,
+    reclaiming vertical space on page 1.
+  - **Continuous vertical chapter navigation** (`ReelReaderView.swift`):
+    overscrolling `72 pt` past the last page pulls into the start of the next
+    chapter, and overscrolling `72 pt` past the first page pulls into the end
+    of the previous chapter (skipping empty chapters backward, snapping via
+    `ScrollViewReader`, `.scrollBounceBehavior(.always)` for 1-page chapters,
+    light haptic, and `0.65 s` cooldown).
+  - Release SHA-256: `e89172488c06c4c9d00e233e1b4855c67ec29f37ec220eeb3a9551d9f69444d6`;
+    FlareStore feed size (`44,922,415` bytes) and digest verified against the
+    release asset.
+- Previous release: **v1.0.57 (58)** to `Prathamesh913/Recto` — **Reel Pagination &
   Metadata Fix**:
   - **Strip HTML `<head>/<title>`** (`ReelBeats.swift`, `ReelBeatsTests.swift`):
     strips `<head>...</head>` before extraction so phantom title cards (e.g.,
