@@ -20,8 +20,25 @@ uses the FlareStore/AltStore route instead:
 
 - Toolchain upgraded to xtool 1.26.0 with slim SDK `epoch=4,darwinTools=1.1.0,oam=1.4.1`.
 - `xtool dev build -c release --ipa` passed with zero warnings and produced a
-  42.84 MB unsigned `Recto.ipa` (version 1.0.58, build 59).
-- Published **v1.0.58 (59)** to `Prathamesh913/Recto` — **Reel Theme, Inline
+  43.02 MB unsigned `Recto.ipa` (version 1.0.59, build 60).
+- Published **v1.0.59 (60)** to `Prathamesh913/Recto` — **Reel Position
+  Persistence & Theme Picker**:
+  - **Reel position persistence & restore** (`ReaderViewModel.swift`,
+    `ReaderView.swift`, `ReelReaderView.swift`): added `isReelModeActive` and
+    `updateReelPosition(...)`; `saveCurrentProgress()` prefers
+    `currentLocation` over the stale hidden `navigator` while Reel is active;
+    reopening restores both chapter and exact page via `ScrollViewReader`, and
+    exiting back to normal page view syncs the navigator to the Reel location.
+  - **Dark Mode & Reel theme picker** (`ReaderView.swift`,
+    `ReelReaderView.swift`): `ReaderView.preferredScheme` returns `nil` when
+    Reel uses `Match App Theme` so iOS Light/Dark mode switches Notes-matched
+    gradients live; added a compact `circle.lefthalf.filled` top-bar picker
+    with **Match App Theme** plus **Paper**, **Sepia**, **Slate**, **OLED**,
+    and **E-Ink** swatches persisted via `@AppStorage("recto.reelBackground.v1")`.
+  - Release SHA-256: `b59216abda4abc9843bccfa5a2aabb5854b10baca9237e59d39401cb6c303dd9`;
+    FlareStore feed size (`45,113,751` bytes) and digest verified against the
+    release asset.
+- Previous release: **v1.0.58 (59)** to `Prathamesh913/Recto` — **Reel Theme, Inline
   Highlight Bar & Chapter Swipe**:
   - **Theme-matched backgrounds** (`ReelReaderView.swift`): reuses
     `NotesBleedPalette.cardTokens(theme: appModel.defaults.appTheme, isDark:
