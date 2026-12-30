@@ -86,6 +86,7 @@ struct ReaderContentView: View {
             && model.isReelModeActive
             && model.loadError == nil
             && model.publication != nil
+            && !model.isLoading
     }
 
     private var theme: ReadingThemeSpec {

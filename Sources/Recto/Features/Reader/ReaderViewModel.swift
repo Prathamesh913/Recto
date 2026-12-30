@@ -1523,6 +1523,7 @@ extension ReaderViewModel: EPUBNavigatorDelegate {
     }
 
     func navigator(_ navigator: Navigator, locationDidChange locator: Locator) {
+        guard !isReelModeActive else { return }
         updatePosition(from: locator)
         scheduleProgressSave()
     }

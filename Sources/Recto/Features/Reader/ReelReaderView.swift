@@ -40,9 +40,17 @@ struct ReelReaderView: View {
         GeometryReader { geometry in
             let safeTop = geometry.safeAreaInsets.top
             let safeBottom = geometry.safeAreaInsets.bottom
-            let topContentInset = safeTop + 60
-            let bottomContentInset = safeBottom + 78
-            let textWidth = max(geometry.size.width - 24 - 64, 180)
+            let safeLeading = geometry.safeAreaInsets.leading
+            let safeTrailing = geometry.safeAreaInsets.trailing
+            // Match normal reader content inset: minimal reserve for floating chrome (text scrolls under blur).
+            let topContentInset = safeTop + 52
+            let bottomContentInset = safeBottom + 58
+            let horizontalPadding: CGFloat = 24
+            let progressRailClearance: CGFloat = 44
+            let textWidth = max(
+                geometry.size.width - safeLeading - safeTrailing - horizontalPadding * 2 - progressRailClearance,
+                180
+            )
             let textHeight = max(geometry.size.height - topContentInset - bottomContentInset, 220)
             let layoutKey = Self.makeLayoutKey(
                 size: geometry.size,
@@ -142,7 +150,6 @@ struct ReelReaderView: View {
             .onChange(of: currentBeatIndex) { oldValue, newValue in
                 guard oldValue != newValue, newValue != nil else { return }
                 inlineSelection = nil
-                RectoHaptics.selection(enabled: appModel.defaults.hapticsEnabled)
                 reportCurrentPosition()
             }
             .onDisappear {
@@ -691,7 +698,7 @@ struct ReelReaderView: View {
             return
         }
         let start = resolveInitialChapterIndex(in: publication)
-        let savedProgression = model.currentLocation?.locations.progression
+        let savedLocator = model.currentLocation
         chapterIndex = start
         currentBeatIndex = 0
         await loadChapter(
@@ -700,7 +707,8 @@ struct ReelReaderView: View {
             hopsRemaining: 3,
             textWidth: textWidth,
             textHeight: textHeight,
-            restoreProgression: savedProgression
+            restoreProgression: savedLocator?.locations.progression,
+            restorePageIndex: reelPageIndex(from: savedLocator)
         )
     }
 
@@ -725,15 +733,35 @@ struct ReelReaderView: View {
         let order = publication.readingOrder
         guard !order.isEmpty else { return 0 }
         guard let currentHref = model.currentLocation?.href.string else { return 0 }
-        let target = strippedFragment(currentHref)
-        if let match = order.firstIndex(where: { link in
-            let linkHref = strippedFragment(link.url().string)
-            return linkHref == target
-                || linkHref.removingPercentEncoding == target.removingPercentEncoding
-        }) {
-            return match
+        return readingOrderIndex(forHref: currentHref, in: order) ?? 0
+    }
+
+    private func readingOrderIndex(forHref href: String, in order: [ReadiumShared.Link]) -> Int? {
+        let target = strippedFragment(href)
+        return order.firstIndex(where: { link in
+            hrefMatches(link.url().string, target: target)
+        })
+    }
+
+    private func hrefMatches(_ linkHref: String, target: String) -> Bool {
+        let stripped = strippedFragment(linkHref)
+        if stripped == target { return true }
+        if stripped.removingPercentEncoding == target.removingPercentEncoding { return true }
+        if let decodedTarget = target.removingPercentEncoding, stripped == decodedTarget { return true }
+        let baseLink = stripped.split(separator: "?", maxSplits: 1).first.map(String.init) ?? stripped
+        let baseTarget = target.split(separator: "?", maxSplits: 1).first.map(String.init) ?? target
+        return baseLink == baseTarget
+            || baseLink.removingPercentEncoding == baseTarget.removingPercentEncoding
+    }
+
+    /// Reel cards encode their index in `locations.position` when saving progress.
+    private func reelPageIndex(from locator: Locator?) -> Int? {
+        guard let locator,
+              let page = locator.locations.position,
+              page >= 1 else {
+            return nil
         }
-        return 0
+        return page - 1
     }
 
     private func strippedFragment(_ value: String) -> String {
@@ -766,7 +794,8 @@ struct ReelReaderView: View {
         textHeight: CGFloat,
         direction: Int = 1,
         startAtEnd: Bool = false,
-        restoreProgression: Double? = nil
+        restoreProgression: Double? = nil,
+        restorePageIndex: Int? = nil
     ) async {
         guard let publication = model.publication else {
             chapterBlocks = []
@@ -832,6 +861,11 @@ struct ReelReaderView: View {
                 let targetIndex: Int
                 if startAtEnd {
                     targetIndex = max(paginated.count - 1, 0)
+                } else if let savedHref = model.currentLocation?.href.string,
+                          readingOrderIndex(forHref: savedHref, in: order) == index,
+                          let restorePageIndex,
+                          paginated.indices.contains(restorePageIndex) {
+                    targetIndex = restorePageIndex
                 } else if let restoreProgression, !paginated.isEmpty {
                     targetIndex = paginated.enumerated().min { lhs, rhs in
                         abs(lhs.element.chapterProgression - restoreProgression) < abs(rhs.element.chapterProgression - restoreProgression)
@@ -903,8 +937,8 @@ struct ReelReaderView: View {
             blocks: blocks,
             chapterIndex: chapterIndex,
             textWidth: textWidth,
-            regularTextHeight: textHeight - 10,
-            firstPageTextHeight: textHeight - 10,
+            regularTextHeight: textHeight,
+            firstPageTextHeight: textHeight,
             fontSize: reelBodyFontSize,
             imageAspectRatios: chapterImageAspectRatios
         )
@@ -996,7 +1030,6 @@ struct ReelReaderView: View {
             selectedText: resolvedInitial,
             selectedStyle: existing?.style ?? model.selectedStyle
         )
-        RectoHaptics.selection(enabled: appModel.defaults.hapticsEnabled)
     }
 
     // MARK: - Inline floating highlight toolbar (matches normal reader mode)
@@ -1128,7 +1161,6 @@ struct ReelReaderView: View {
 
                 Button {
                     UIPasteboard.general.string = selection.selectedText
-                    RectoHaptics.selection(enabled: appModel.defaults.hapticsEnabled)
                     inlineSelection = nil
                 } label: {
                     Image(systemName: "doc.on.doc")
@@ -1189,7 +1221,6 @@ struct ReelReaderView: View {
               !pendingHighlightQuotes.contains(pageQuote) else {
             return
         }
-        RectoHaptics.impact(.light, enabled: appModel.defaults.hapticsEnabled)
         Task { @MainActor in
             _ = await commitReelHighlight(
                 for: beat,
@@ -1222,7 +1253,6 @@ struct ReelReaderView: View {
             model.annotations[idx].style = style
             model.annotations[idx].updatedAtMs = nowMs()
             let updated = model.annotations[idx]
-            RectoHaptics.selection(enabled: appModel.defaults.hapticsEnabled)
             try? await appModel.container.annotationRepo.save(updated)
             appModel.bumpDataRevision()
             return updated
@@ -1235,7 +1265,6 @@ struct ReelReaderView: View {
             model.annotations[idx].style = style
             model.annotations[idx].updatedAtMs = nowMs()
             let updated = model.annotations[idx]
-            RectoHaptics.selection(enabled: appModel.defaults.hapticsEnabled)
             try? await appModel.container.annotationRepo.save(updated)
             appModel.bumpDataRevision()
             return updated
@@ -1257,7 +1286,6 @@ struct ReelReaderView: View {
             }
             model.annotations.append(annotation)
             appModel.bumpDataRevision()
-            RectoHaptics.selection(enabled: appModel.defaults.hapticsEnabled)
             triggerFlash(for: beat)
             return annotation
         } catch {
@@ -1305,7 +1333,8 @@ struct ReelReaderView: View {
             title: chapterLabel,
             locations: Locator.Locations(
                 progression: beat.chapterProgression,
-                totalProgression: overallProgression(for: beat, publication: publication)
+                totalProgression: overallProgression(for: beat, publication: publication),
+                position: beat.index + 1
             ),
             text: Locator.Text(highlight: quote)
         )
@@ -2020,12 +2049,22 @@ private struct ReelBeatCard: View {
     // MARK: Text page
 
     private var cardContent: some View {
-        ViewThatFits(in: .vertical) {
-            contentColumn
-            ScrollView(.vertical, showsIndicators: false) {
+        GeometryReader { proxy in
+            let size = proxy.size
+            if isSelecting {
                 contentColumn
+                    .frame(width: size.width, height: size.height, alignment: .topLeading)
+            } else {
+                ViewThatFits(in: .vertical) {
+                    contentColumn
+                        .frame(width: size.width, height: size.height, alignment: .topLeading)
+                    ScrollView(.vertical, showsIndicators: false) {
+                        contentColumn
+                            .frame(width: size.width, alignment: .topLeading)
+                    }
+                    .scrollBounceBehavior(.basedOnSize)
+                }
             }
-            .scrollBounceBehavior(.basedOnSize)
         }
     }
 
@@ -2054,7 +2093,8 @@ private struct ReelBeatCard: View {
                     accentColor: palette.isGrayscale ? RectoColors.textPrimary : RectoColors.accent,
                     onSelectionChange: onSelectionChange
                 )
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                .frame(maxWidth: .infinity, alignment: .topLeading)
+                .layoutPriority(1)
             } else {
                 VStack(alignment: .leading, spacing: ReelViewportPaginator.paragraphSpacing) {
                     ForEach(Array(paragraphs.enumerated()), id: \.offset) { _, paragraph in
@@ -2069,7 +2109,7 @@ private struct ReelBeatCard: View {
                 }
             }
 
-            if isFinalBeat && hasNextChapter {
+            if isFinalBeat && hasNextChapter && !isSelecting {
                 Button(action: onNextChapter) {
                     Text("Next Chapter →")
                         .font(.system(size: 12.5, weight: .semibold))
@@ -2084,11 +2124,13 @@ private struct ReelBeatCard: View {
                 .accessibilityLabel("Next Chapter")
             }
 
-            Spacer(minLength: 0)
+            if !isSelecting {
+                Spacer(minLength: 0)
+            }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .padding(.leading, 24)
-        .padding(.trailing, 64)
+        .padding(.trailing, 44)
         .padding(.top, topInset)
         .padding(.bottom, bottomInset)
         .task(id: beat.leadingBannerSrc) {
@@ -2393,24 +2435,29 @@ private struct SelectablePassageTextView: UIViewRepresentable {
         )
 
         context.coordinator.lastTrigger = selectAllTrigger
-        DispatchQueue.main.async {
-            textView.becomeFirstResponder()
-            if let range = text.range(of: initialSelection) {
-                textView.selectedRange = NSRange(range, in: text)
-            } else {
-                textView.selectedRange = NSRange(location: 0, length: (text as NSString).length)
-            }
-        }
+        context.coordinator.applySelection(on: textView, text: text, selection: initialSelection)
         return textView
     }
 
     func updateUIView(_ uiView: QuietSelectableTextView, context: Context) {
+        uiView.syncTextContainerWidth()
         if context.coordinator.lastTrigger != selectAllTrigger {
             context.coordinator.lastTrigger = selectAllTrigger
-            uiView.becomeFirstResponder()
-            uiView.selectedRange = NSRange(location: 0, length: (text as NSString).length)
+            context.coordinator.applySelection(on: uiView, text: text, selection: text)
             onSelectionChange(text)
         }
+    }
+
+    func sizeThatFits(_ proposal: ProposedViewSize, uiView: QuietSelectableTextView, context: Context) -> CGSize? {
+        let width = proposal.width ?? uiView.bounds.width
+        guard width > 0 else { return nil }
+        uiView.bounds.size.width = width
+        uiView.syncTextContainerWidth()
+        let fitted = uiView.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude))
+        if let maxHeight = proposal.height, maxHeight > 0 {
+            return CGSize(width: width, height: min(fitted.height, maxHeight))
+        }
+        return CGSize(width: width, height: fitted.height)
     }
 
     final class QuietSelectableTextView: UITextView {
@@ -2421,6 +2468,23 @@ private struct SelectablePassageTextView: UIViewRepresentable {
         override func editMenu(for textRange: UITextRange, suggestedActions: [UIMenuElement]) -> UIMenu? {
             nil
         }
+
+        /// UIKit scrolls ancestors when a nested text view becomes focused; block that in paged Reel cards.
+        override func scrollRectToVisible(_ rect: CGRect, animated: Bool) {}
+
+        func syncTextContainerWidth() {
+            let width = bounds.width
+            guard width > 0 else { return }
+            textContainer.widthTracksTextView = true
+            textContainer.size = CGSize(width: width, height: .greatestFiniteMagnitude)
+            setContentOffset(.zero, animated: false)
+        }
+
+        override func layoutSubviews() {
+            super.layoutSubviews()
+            syncTextContainerWidth()
+            invalidateIntrinsicContentSize()
+        }
     }
 
     final class Coordinator: NSObject, UITextViewDelegate {
@@ -2429,6 +2493,15 @@ private struct SelectablePassageTextView: UIViewRepresentable {
 
         init(onSelectionChange: @escaping (String) -> Void) {
             self.onSelectionChange = onSelectionChange
+        }
+
+        func applySelection(on textView: UITextView, text: String, selection: String) {
+            if let range = text.range(of: selection) {
+                textView.selectedRange = NSRange(range, in: text)
+            } else {
+                textView.selectedRange = NSRange(location: 0, length: (text as NSString).length)
+            }
+            textView.setContentOffset(.zero, animated: false)
         }
 
         func textViewDidChangeSelection(_ textView: UITextView) {
