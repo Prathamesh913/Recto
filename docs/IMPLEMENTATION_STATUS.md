@@ -5,7 +5,7 @@ Darwin iPhoneOS 27.1 SDK.
 
 | PRD slice | Scope | Status | Verification |
 | --- | --- | --- | --- |
-| 1. Foundation & storage | SwiftPM app + `RectoCore` + `RectoData`, theme tokens, migrations, SHA-256 / partial-MD5, durable file store | Implemented | `swift test --package-path Packages/RectoCore` (124 tests), `swift test --package-path Packages/RectoData` (11 tests) |
+| 1. Foundation & storage | SwiftPM app + `RectoCore` + `RectoData`, theme tokens, migrations, SHA-256 / partial-MD5, durable file store | Implemented | `swift test --package-path Packages/RectoCore` (125 tests), `swift test --package-path Packages/RectoData` (11 tests) |
 | 2. Ingestion & library UI | Copy-mode multi-file document picker via UIKit, coordinated staging, Open In, metadata/cover extraction, fallback covers, status tabs + cover Reel + cardless Folio panel, bottom scrubber with preview and haptics, grouped Index sheet, search sheet, collections/tags, sort, FTS5 search, inline editor | Implemented | Core/Data tests for hashing, duplicate identity, filters, sort, FTS5, collections/tags; app compiles arm64 iOS 17+ with zero warnings |
 | 3. Core EPUB reader | Readium navigator wrapper, auto-hiding HUD, dual footer, chapter scrubber, jump stack / Back Pill, tap zones, brightness edge, TOC, in-book search | Implemented | App compiles arm64 iOS 17+ (debug + release) with zero warnings; gesture and WebKit behavior requires on-device check |
 | 4. Typography & CSS engine | Global/per-book overrides, 4 themes, fonts, size/leading/margins/alignment/flow, 3 CSS tiers, table CSS, image lightbox, footnote sheet | Implemented | Core tests cover inheritance, clamping, theme/ink tokens, strict CSS generation; first-paint CSS injection via `TransformingContainer`; on-device rendering requires check |
@@ -20,8 +20,36 @@ uses the FlareStore/AltStore route instead:
 
 - Toolchain upgraded to xtool 1.26.0 with slim SDK `epoch=4,darwinTools=1.1.0,oam=1.4.1`.
 - `xtool dev build -c release --ipa` passed with zero warnings and produced a
-  42.02 MB unsigned `Recto.ipa` (version 1.0.55, build 56).
-- Published **v1.0.55 (56)** to `Prathamesh913/Recto` — **Reel Beat Packing &
+  42.63 MB unsigned `Recto.ipa` (version 1.0.56, build 57).
+- Published **v1.0.56 (57)** to `Prathamesh913/Recto` — **Reel Reader Polish**:
+  - **Progressive blur & safe margins** (`ReelReaderView.swift`): added
+    `ProgressiveBlurEdge` (masked `.ultraThinMaterial` + wash-color veil) behind
+    top and bottom floating chrome, with measured safe-area padding and
+    `trailing: 72` so pages sit cleanly at rest and glide beneath the blur
+    when swiping.
+  - **Normal-mode highlight selector & precise line selection**
+    (`ReelReaderView.swift`): highlighter button opens `ReelHighlightSheet`
+    with normal-mode color swatches, underline toggle, Add/Edit Note, Copy,
+    Delete, and a pre-selected native `UITextView` for narrowing to exact lines.
+    Saved highlights render inline in their actual color or underline style via
+    `AttributedString`.
+  - **Removed beat counts** (`ReelReaderView.swift`): removed `"Beat N"`
+    eyebrows and `"1 / 56 ·"` readouts, showing clean percentage, ETA, and WPM.
+  - **Viewport-accurate pagination** (`ReelReaderView.swift`): added
+    `ReelViewportPaginator` measuring `Literata` font metrics via
+    `NSAttributedString.boundingRect` against the real card viewport so each
+    card matches normal reader page density without clipping.
+  - **Inline EPUB images & diagrams** (`ReelBeats.swift`, `ReelBeatsTests.swift`,
+    `ReelReaderView.swift`): added `ReelContentBlock` (`.text`, `.sceneBreak`,
+    `.image`, `.svg`) and `extractBlocks(fromHTML:)`, capturing `<img>`,
+    `<svg><image xlink:href="..."/></svg>` wrappers, and substantial inline
+    SVGs on dedicated Editorial Wash cards via `ReelImageLoader` (Readium
+    `RelativeURL.resolve`), warm Dark-mode paper backing, and tap-to-open
+    `ImageLightboxView`.
+  - Release SHA-256: `69dee4300bb03a883a14c35eb59d2921bcad6e8fa5f96a4d6e8aed606bd940c1`;
+    FlareStore feed size (`44,700,223` bytes) and digest verified against the
+    release asset.
+- Previous release: **v1.0.55 (56)** to `Prathamesh913/Recto` — **Reel Beat Packing &
   Accurate Chapter ETA**:
   - **Logical Reel beat packing** (`ReelBeats.swift`, `ReelBeatsTests.swift`,
     `ReelReaderView.swift`): added `packParagraphs: Bool = true` and raised
