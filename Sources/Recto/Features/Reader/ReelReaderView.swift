@@ -315,6 +315,9 @@ struct ReelReaderView: View {
                             isSelecting: isSelectingThisCard,
                             initialSelection: isSelectingThisCard ? (inlineSelection?.selectedText ?? beat.text) : beat.text,
                             selectAllTrigger: isSelectingThisCard ? (inlineSelection?.selectAllTrigger ?? 0) : 0,
+                            selectionPreviewColor: palette.highlightBackground(
+                                for: inlineSelection?.existingAnnotation?.colorKey ?? model.lastUsedColor
+                            ),
                             bodyFontSize: reelBodyFontSize,
                             topInset: topContentInset,
                             bottomInset: bottomContentInset,
@@ -445,6 +448,13 @@ struct ReelReaderView: View {
                 label: "Background theme"
             ) {
                 showThemePicker = true
+            }
+
+            circularGlassButton(
+                systemName: "list.bullet",
+                label: "Contents and annotations"
+            ) {
+                model.activeSheet = .inBook
             }
 
             circularGlassButton(
@@ -1998,6 +2008,7 @@ private struct ReelBeatCard: View {
     let isSelecting: Bool
     let initialSelection: String
     let selectAllTrigger: Int
+    let selectionPreviewColor: Color
     let bodyFontSize: CGFloat
     let topInset: CGFloat
     let bottomInset: CGFloat
@@ -2091,6 +2102,7 @@ private struct ReelBeatCard: View {
                     fontSize: textSize,
                     inkColor: palette.ink,
                     accentColor: palette.isGrayscale ? RectoColors.textPrimary : RectoColors.accent,
+                    previewHighlightColor: UIColor(selectionPreviewColor),
                     onSelectionChange: onSelectionChange
                 )
                 .frame(maxWidth: .infinity, alignment: .topLeading)
@@ -2403,10 +2415,17 @@ private struct SelectablePassageTextView: UIViewRepresentable {
     let fontSize: CGFloat
     let inkColor: Color
     let accentColor: Color
+    let previewHighlightColor: UIColor
     let onSelectionChange: (String) -> Void
 
     func makeCoordinator() -> Coordinator {
-        Coordinator(onSelectionChange: onSelectionChange)
+        Coordinator(
+            text: text,
+            fontSize: fontSize,
+            inkColor: UIColor(inkColor),
+            previewHighlightColor: previewHighlightColor,
+            onSelectionChange: onSelectionChange
+        )
     }
 
     func makeUIView(context: Context) -> QuietSelectableTextView {
@@ -2420,30 +2439,17 @@ private struct SelectablePassageTextView: UIViewRepresentable {
         textView.textContainer.lineFragmentPadding = 0
         textView.tintColor = UIColor(accentColor)
 
-        let paragraph = NSMutableParagraphStyle()
-        paragraph.lineSpacing = ReelViewportPaginator.lineSpacing
-        paragraph.paragraphSpacing = ReelViewportPaginator.paragraphSpacing
-        let font = ReelViewportPaginator.literataFont(size: fontSize)
-        textView.attributedText = NSAttributedString(
-            string: text,
-            attributes: [
-                .font: font,
-                .foregroundColor: UIColor(inkColor),
-                .paragraphStyle: paragraph,
-                .kern: -0.1,
-            ]
-        )
-
         context.coordinator.lastTrigger = selectAllTrigger
-        context.coordinator.applySelection(on: textView, text: text, selection: initialSelection)
+        context.coordinator.focusSelection(on: textView, matching: initialSelection)
         return textView
     }
 
     func updateUIView(_ uiView: QuietSelectableTextView, context: Context) {
         uiView.syncTextContainerWidth()
+        context.coordinator.previewHighlightColor = previewHighlightColor
         if context.coordinator.lastTrigger != selectAllTrigger {
             context.coordinator.lastTrigger = selectAllTrigger
-            context.coordinator.applySelection(on: uiView, text: text, selection: text)
+            context.coordinator.focusSelection(on: uiView, matching: text)
             onSelectionChange(text)
         }
     }
@@ -2488,30 +2494,87 @@ private struct SelectablePassageTextView: UIViewRepresentable {
     }
 
     final class Coordinator: NSObject, UITextViewDelegate {
+        let sourceText: String
+        let font: UIFont
+        let inkColor: UIColor
+        var previewHighlightColor: UIColor
         let onSelectionChange: (String) -> Void
         var lastTrigger = 0
 
-        init(onSelectionChange: @escaping (String) -> Void) {
+        init(
+            text: String,
+            fontSize: CGFloat,
+            inkColor: UIColor,
+            previewHighlightColor: UIColor,
+            onSelectionChange: @escaping (String) -> Void
+        ) {
+            self.sourceText = text
+            self.font = ReelViewportPaginator.literataFont(size: fontSize)
+            self.inkColor = inkColor
+            self.previewHighlightColor = previewHighlightColor
             self.onSelectionChange = onSelectionChange
         }
 
-        func applySelection(on textView: UITextView, text: String, selection: String) {
-            if let range = text.range(of: selection) {
-                textView.selectedRange = NSRange(range, in: text)
-            } else {
-                textView.selectedRange = NSRange(location: 0, length: (text as NSString).length)
+        private var baseAttributes: [NSAttributedString.Key: Any] {
+            let paragraph = NSMutableParagraphStyle()
+            paragraph.lineSpacing = ReelViewportPaginator.lineSpacing
+            paragraph.paragraphSpacing = ReelViewportPaginator.paragraphSpacing
+            return [
+                .font: font,
+                .foregroundColor: inkColor,
+                .paragraphStyle: paragraph,
+                .kern: -0.1,
+            ]
+        }
+
+        private func selectionRange(matching phrase: String, in text: String) -> NSRange {
+            if let range = text.range(of: phrase), !phrase.isEmpty {
+                return NSRange(range, in: text)
             }
+            return NSRange(location: 0, length: (text as NSString).length)
+        }
+
+        private func applyPreview(to textView: UITextView, selection: NSRange) {
+            let mutable = NSMutableAttributedString(string: sourceText, attributes: baseAttributes)
+            let safe = selection.clamped(to: sourceText.utf16.count)
+            if safe.length > 0 {
+                mutable.addAttribute(.backgroundColor, value: previewHighlightColor, range: safe)
+            }
+            let preserved = textView.selectedRange
+            textView.attributedText = mutable
+            textView.selectedRange = preserved
+        }
+
+        func focusSelection(on textView: UITextView, matching phrase: String) {
+            let range = selectionRange(matching: phrase, in: sourceText)
+            applyPreview(to: textView, selection: range)
+            textView.selectedRange = range
             textView.setContentOffset(.zero, animated: false)
+            DispatchQueue.main.async {
+                if !textView.isFirstResponder {
+                    _ = textView.becomeFirstResponder()
+                }
+                textView.selectedRange = range
+                textView.setContentOffset(.zero, animated: false)
+            }
         }
 
         func textViewDidChangeSelection(_ textView: UITextView) {
             let range = textView.selectedRange
+            applyPreview(to: textView, selection: range)
             guard range.length > 0,
-                  let text = textView.text,
-                  let swiftRange = Range(range, in: text) else {
+                  let swiftRange = Range(range, in: sourceText) else {
                 return
             }
-            onSelectionChange(String(text[swiftRange]))
+            onSelectionChange(String(sourceText[swiftRange]))
         }
+    }
+}
+
+private extension NSRange {
+    func clamped(to utf16Length: Int) -> NSRange {
+        let loc = max(0, min(location, utf16Length))
+        let end = max(loc, min(location + length, utf16Length))
+        return NSRange(location: loc, length: end - loc)
     }
 }

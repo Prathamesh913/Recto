@@ -353,6 +353,11 @@ struct ReaderContentView: View {
 
     /// Returns VoiceOver focus to the HUD opener on dismissal, or to the
     /// reading surface when the sheet came from a selection/annotation flow.
+    private func openContentsAndAnnotations() {
+        sheetOpener = .contents
+        model.activeSheet = .inBook
+    }
+
     private func restoreFocusAfterReaderSheet() {
         if let opener = sheetOpener {
             sheetOpener = nil
@@ -370,11 +375,26 @@ struct ReaderContentView: View {
 
     private var footer: some View {
         HStack(spacing: RectoSpacing.xs) {
-            Text(model.chapterTitle.isEmpty ? " " : model.chapterTitle)
-                .font(.system(size: 11, weight: .regular))
-                .foregroundStyle(theme.mutedInkColor)
-                .lineLimit(1)
-                .truncationMode(.tail)
+            if model.isComic {
+                Text(model.chapterTitle.isEmpty ? " " : model.chapterTitle)
+                    .font(.system(size: 11, weight: .regular))
+                    .foregroundStyle(theme.mutedInkColor)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+            } else {
+                Button(action: openContentsAndAnnotations) {
+                    Text(model.chapterTitle.isEmpty ? "Contents" : model.chapterTitle)
+                        .font(.system(size: 11, weight: .regular))
+                        .foregroundStyle(theme.mutedInkColor)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                        .frame(minHeight: 44)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Contents and annotations")
+                .accessibilityHint("Opens the table of contents and chapter list")
+            }
             Spacer(minLength: RectoSpacing.xs)
             Button {
                 model.cycleFooterMode()
@@ -428,10 +448,25 @@ struct ReaderContentView: View {
             .padding(.horizontal, RectoSpacing.xs)
 
             HStack(spacing: RectoSpacing.xs) {
-                Text(model.chapterTitle.isEmpty ? " " : model.chapterTitle)
-                    .font(.footnote.weight(.medium))
-                    .foregroundStyle(theme.bodyInkColor)
-                    .lineLimit(1)
+                if model.isComic {
+                    Text(model.chapterTitle.isEmpty ? " " : model.chapterTitle)
+                        .font(.footnote.weight(.medium))
+                        .foregroundStyle(theme.bodyInkColor)
+                        .lineLimit(1)
+                } else {
+                    Button(action: openContentsAndAnnotations) {
+                        Text(model.chapterTitle.isEmpty ? "Contents" : model.chapterTitle)
+                            .font(.footnote.weight(.medium))
+                            .foregroundStyle(theme.bodyInkColor)
+                            .lineLimit(1)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .frame(minHeight: 36)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Contents and annotations")
+                    .accessibilityHint("Opens the table of contents and chapter list")
+                }
                 Spacer(minLength: RectoSpacing.xs)
                 if model.isComic, model.comicPages.count > 1 {
                     Button {
