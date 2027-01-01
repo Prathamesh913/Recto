@@ -16,12 +16,22 @@
       "iconURL": "https://raw.githubusercontent.com/Prathamesh913/Recto/main/icon.png",
       "tintColor": "BC432B",
       "category": "productivity",
-      "size": 45195847,
+      "size": 45195743,
       "appPermissions": {
         "entitlements": [],
         "privacy": {}
       },
       "versions": [
+        {
+          "version": "1.0.62",
+          "buildVersion": "63",
+          "date": "2027-01-01",
+          "localizedDescription": "Reel Highlighter Crash Fix: prevents crash when tapping the Reel pen/highlighter by breaking UITextView selection delegate loops during preview tinting, deferring first-responder focus until the card is on-screen, and scheduling selection callbacks outside UIViewRepresentable updates (preview tint from 1.0.61 unchanged).",
+          "downloadURL": "https://github.com/Prathamesh913/Recto/releases/download/v1.0.62-b63/Recto.ipa",
+          "size": 45195743,
+          "sha256": "3655b1c5b9f9bc6970422bf9b5ef1e7e349da2e514cd8dace2717ef069b79cc0",
+          "minOSVersion": "17.0"
+        },
         {
           "version": "1.0.61",
           "buildVersion": "62",
