@@ -2440,7 +2440,11 @@ private struct SelectablePassageTextView: UIViewRepresentable {
         textView.tintColor = UIColor(accentColor)
 
         context.coordinator.lastTrigger = selectAllTrigger
-        context.coordinator.focusSelection(on: textView, matching: initialSelection)
+        let coordinator = context.coordinator
+        let initial = initialSelection
+        DispatchQueue.main.async {
+            coordinator.focusSelection(on: textView, matching: initial)
+        }
         return textView
     }
 
@@ -2450,7 +2454,10 @@ private struct SelectablePassageTextView: UIViewRepresentable {
         if context.coordinator.lastTrigger != selectAllTrigger {
             context.coordinator.lastTrigger = selectAllTrigger
             context.coordinator.focusSelection(on: uiView, matching: text)
-            onSelectionChange(text)
+            let reported = text
+            DispatchQueue.main.async {
+                onSelectionChange(reported)
+            }
         }
     }
 
@@ -2500,6 +2507,8 @@ private struct SelectablePassageTextView: UIViewRepresentable {
         var previewHighlightColor: UIColor
         let onSelectionChange: (String) -> Void
         var lastTrigger = 0
+        private var isProgrammaticUpdate = false
+        private var lastReportedSelection = ""
 
         init(
             text: String,
@@ -2540,33 +2549,43 @@ private struct SelectablePassageTextView: UIViewRepresentable {
             if safe.length > 0 {
                 mutable.addAttribute(.backgroundColor, value: previewHighlightColor, range: safe)
             }
-            let preserved = textView.selectedRange
+            let preserved = selection.clamped(to: sourceText.utf16.count)
+            isProgrammaticUpdate = true
             textView.attributedText = mutable
             textView.selectedRange = preserved
+            textView.setContentOffset(.zero, animated: false)
+            isProgrammaticUpdate = false
         }
 
         func focusSelection(on textView: UITextView, matching phrase: String) {
             let range = selectionRange(matching: phrase, in: sourceText)
             applyPreview(to: textView, selection: range)
+            lastReportedSelection = phrase
+            guard textView.window != nil else { return }
+            if !textView.isFirstResponder {
+                _ = textView.becomeFirstResponder()
+            }
+            isProgrammaticUpdate = true
             textView.selectedRange = range
             textView.setContentOffset(.zero, animated: false)
-            DispatchQueue.main.async {
-                if !textView.isFirstResponder {
-                    _ = textView.becomeFirstResponder()
-                }
-                textView.selectedRange = range
-                textView.setContentOffset(.zero, animated: false)
-            }
+            isProgrammaticUpdate = false
         }
 
         func textViewDidChangeSelection(_ textView: UITextView) {
-            let range = textView.selectedRange
+            guard !isProgrammaticUpdate else { return }
+            let range = textView.selectedRange.clamped(to: sourceText.utf16.count)
             applyPreview(to: textView, selection: range)
             guard range.length > 0,
                   let swiftRange = Range(range, in: sourceText) else {
                 return
             }
-            onSelectionChange(String(sourceText[swiftRange]))
+            let selected = String(sourceText[swiftRange])
+            guard selected != lastReportedSelection else { return }
+            lastReportedSelection = selected
+            let report = onSelectionChange
+            DispatchQueue.main.async {
+                report(selected)
+            }
         }
     }
 }
