@@ -20,8 +20,19 @@ uses the FlareStore/AltStore route instead:
 
 - Toolchain upgraded to xtool 1.26.0 with slim SDK `epoch=4,darwinTools=1.1.0,oam=1.4.1`.
 - `xtool dev build -c release --ipa` passed with zero warnings and produced a
-  43.04 MB unsigned `Recto.ipa` (version 1.0.60, build 61).
-- Published **v1.0.60 (61)** to `Prathamesh913/Recto` — **Reel Reliability &
+  43.10 MB unsigned `Recto.ipa` (version 1.0.61, build 62).
+- Published **v1.0.61 (62)** to `Prathamesh913/Recto` — **Reel Selection Preview
+  & Quick Contents**:
+  - **Selection preview tint** (`ReelReaderView.swift`): paints the selected
+    passage with the active highlight ink while the Reel pen toolbar is open;
+    restores text-view focus without scrolling the paged card.
+  - **Quick Contents** (`ReaderView.swift`, `ReelReaderView.swift`): tap the
+    chapter title in the EPUB footer or HUD bottom bar, or the list button in the
+    Reel top bar, to open **Contents & Annotations** on the chapter list.
+  - Release SHA-256: `61166257e92862baaf4b462f4e8f15653b12d076004a0106dcd0163c48ae2c87`;
+    FlareStore feed size (`45,195,847` bytes) and digest verified against the
+    release asset.
+- Previous release: **v1.0.60 (61)** to `Prathamesh913/Recto` — **Reel Reliability &
   Highlight Fix**:
   - **Position restore race & navigator clobber** (`ReaderView.swift`,
     `ReaderViewModel.swift`, `ReelReaderView.swift`): Reel waits until
