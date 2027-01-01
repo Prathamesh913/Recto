@@ -16,12 +16,22 @@
       "iconURL": "https://raw.githubusercontent.com/Prathamesh913/Recto/main/icon.png",
       "tintColor": "BC432B",
       "category": "productivity",
-      "size": 45132975,
+      "size": 45195847,
       "appPermissions": {
         "entitlements": [],
         "privacy": {}
       },
       "versions": [
+        {
+          "version": "1.0.61",
+          "buildVersion": "62",
+          "date": "2027-01-01",
+          "localizedDescription": "Reel Selection Preview & Quick Contents: shows a visible highlight-color preview when the Reel pen opens with whole-page selection (restores focused selection without scrolling the card); tap the chapter title in normal reader footer or HUD bar to open Contents & Annotations; adds a Contents button to the Reel top bar for chapter jumps.",
+          "downloadURL": "https://github.com/Prathamesh913/Recto/releases/download/v1.0.61-b62/Recto.ipa",
+          "size": 45195847,
+          "sha256": "61166257e92862baaf4b462f4e8f15653b12d076004a0106dcd0163c48ae2c87",
+          "minOSVersion": "17.0"
+        },
         {
           "version": "1.0.60",
           "buildVersion": "61",
