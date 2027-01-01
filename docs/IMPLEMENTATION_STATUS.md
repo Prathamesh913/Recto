@@ -20,8 +20,17 @@ uses the FlareStore/AltStore route instead:
 
 - Toolchain upgraded to xtool 1.26.0 with slim SDK `epoch=4,darwinTools=1.1.0,oam=1.4.1`.
 - `xtool dev build -c release --ipa` passed with zero warnings and produced a
-  43.10 MB unsigned `Recto.ipa` (version 1.0.61, build 62).
-- Published **v1.0.61 (62)** to `Prathamesh913/Recto` — **Reel Selection Preview
+  43.10 MB unsigned `Recto.ipa` (version 1.0.62, build 63).
+- Published **v1.0.62 (63)** to `Prathamesh913/Recto` — **Reel Highlighter Crash
+  Fix**:
+  - **Pen/highlighter stability** (`ReelReaderView.swift`): breaks
+    `UITextViewDelegate` recursion when applying preview tint, defers keyboard
+    focus until the selectable text view is in a window, and schedules
+    `onSelectionChange` off the `UIViewRepresentable` update path.
+  - Release SHA-256: `3655b1c5b9f9bc6970422bf9b5ef1e7e349da2e514cd8dace2717ef069b79cc0`;
+    FlareStore feed size (`45,195,743` bytes) and digest verified against the
+    release asset.
+- Previous release: **v1.0.61 (62)** to `Prathamesh913/Recto` — **Reel Selection Preview
   & Quick Contents**:
   - **Selection preview tint** (`ReelReaderView.swift`): paints the selected
     passage with the active highlight ink while the Reel pen toolbar is open;

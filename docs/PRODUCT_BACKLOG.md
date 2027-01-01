@@ -5,8 +5,8 @@
 > Technical history and release digests live in [`IMPLEMENTATION_STATUS.md`](IMPLEMENTATION_STATUS.md).  
 > Behavioral UI notes live in [`OPEN_UI.md`](OPEN_UI.md).
 
-**Last updated:** 2026-12-30  
-**Current shipped baseline:** **v1.0.61 (62)** (`0cdec96`) — `RectoCore` 126 tests, `RectoData` 11 tests, unsigned IPA via FlareStore (`xtool` on Linux).
+**Last updated:** 2027-01-01  
+**Current shipped baseline:** **v1.0.62 (63)** (`0705aaf`) — `RectoCore` 126 tests, `RectoData` 11 tests, unsigned IPA via FlareStore (`xtool` on Linux).
 
 ---
 
@@ -103,6 +103,7 @@ Evaluated deliberately and parked so we don't re-litigate them without a trigger
 
 ## 6. Recent Shipped Milestones (Reference)
 
+- **v1.0.62 (63)** — **Reel Highlighter Crash Fix**: tapping the Reel pen no longer crashes; selection preview tint and inline highlight toolbar from 1.0.61 preserved.
 - **v1.0.61 (62)** — **Reel Selection Preview & Quick Contents**: visible highlight-color preview when Reel pen opens whole-page selection; tap chapter title in EPUB footer or HUD for Contents & Annotations; Reel top-bar Contents button.
 - **v1.0.60 (61)** — **Reel Reliability & Highlight Fix**: waits for saved progress before Reel bootstrap; ignores hidden Readium navigator overwrites while Reel is active; restores exact cards via locator `position`; denser viewport pagination matching normal reader; haptics only on chapter-boundary transitions; fixes highlighter pen collapsing the page (UITextView scroll-to-visible jump).
 - **v1.0.59 (60)** — **Reel Position Persistence & Theme Picker**: saves and restores exact Reel chapter/page across closes/reopens (fixing stale hidden-navigator overwrites) and syncs back to normal page view; lets `Match App Theme` follow iOS System Light/Dark mode live; adds compact Reel top-bar theme picker with `Match App Theme` plus `Paper`, `Sepia`, `Slate`, `OLED`, and `E-Ink` swatches.
